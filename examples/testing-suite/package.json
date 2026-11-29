@@ -13,7 +13,7 @@
   },
   "scripts": {
     "compile": "tsx tasks/compile.ts",
-    "lint": "eslint . --ext .ts --ignore-path ../../.eslintignore",
+    "lint": "oxlint -c ../../.oxlintrc.json",
     "test": "vitest run"
   },
   "dependencies": {

@@ -25,13 +25,11 @@ import { Contract } from '../Contract.js';
 
 export const DEFAULT_VM_TARGET = VmTarget.BCH_2026_05;
 
-/* eslint-disable @typescript-eslint/indent */
 export type VM = AuthenticationVirtualMachine<
   ResolvedTransactionCommon,
   AuthenticationProgramCommon,
   AuthenticationProgramStateCommon
 >;
-/* eslint-enable @typescript-eslint/indent */
 
 export const createVirtualMachine = (vmTarget: VmTarget): VM => {
   switch (vmTarget) {
