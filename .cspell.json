@@ -294,8 +294,9 @@
     "ignorePaths": [
         // Do not spellcheck NPM files
         "**/package*.json",
-        "yarn.lock",
-        "yarn-error.log",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "*.log",
         // Do not spellcheck some other config files
         "**/.gitattributes",
         "**/.gitignore",

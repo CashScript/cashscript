@@ -23,22 +23,25 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v3
 
-      - name: Setup node
-        uses: actions/setup-node@v3
+      # Installs the pnpm version from the packageManager field in package.json
+      - name: Setup pnpm and node
+        uses: pnpm/setup@v3
         with:
-          node-version: 22
+          runtime: node@22
+          cache: true
+          install: false
 
       - name: Install dependencies
-        run: yarn
+        run: pnpm install
 
       - name: Run tests
-        run: yarn test -- -- --coverage --coverage.provider=v8
+        run: pnpm test --coverage --coverage.provider=v8
 
       - name: Run linter
-        run: yarn lint
+        run: pnpm lint
 
       - name: Run spellchecker
-        run: yarn spellcheck
+        run: pnpm spellcheck
 
       - name: Upload coverage reports to Codecov
         uses: codecov/codecov-action@v5

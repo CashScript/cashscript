@@ -1,4 +1,4 @@
-import { generateLibauthSourceOutputs } from 'cashscript/dist/utils.js';
+import { generateLibauthSourceOutputs } from '../src/utils.js';
 import { MockNetworkProvider, SighashType, SignatureAlgorithm, SignatureTemplate, TransactionBuilder } from '../src/index.js';
 import { aliceAddress, alicePriv, alicePub, aliceWif } from './fixture/vars.js';
 import { binToHex, decodeTransactionUnsafe, hexToBin } from '@bitauth/libauth';

@@ -1,0 +1,11 @@
+packages:
+  - packages/*
+  - examples
+  - examples/testing-suite
+
+overrides:
+  ws: ^8.21.3
+
+# Dependencies that are allowed to run install scripts
+allowBuilds:
+  esbuild: true

@@ -10,6 +10,8 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['src/**/*.ts'],
+      // Tested (and covered) in the cashc package, because its tests need the compiler
+      exclude: ['src/bitauth-script.ts'],
     },
   },
 });

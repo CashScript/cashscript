@@ -2,6 +2,7 @@
   "name": "cashscript.org",
   "version": "1.0.0",
   "private": true,
+  "packageManager": "pnpm@12.25.1",
   "scripts": {
     "start": "docusaurus start",
     "start:next": "NEXT=true docusaurus start",
@@ -22,6 +23,8 @@
   },
   "devDependencies": {
     "@docusaurus/tsconfig": "^3.9.2",
+    "@docusaurus/types": "^3.9.2",
+    "@types/react": "^19.2.7",
     "typescript": "^5.9.2"
   },
   "browserslist": {

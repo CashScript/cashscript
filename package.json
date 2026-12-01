@@ -2,11 +2,7 @@
   "name": "root",
   "private": true,
   "type": "module",
-  "workspaces": [
-    "packages/*",
-    "examples",
-    "examples/testing-suite"
-  ],
+  "packageManager": "pnpm@12.25.1",
   "devDependencies": {
     "@types/node": "^24",
     "@typescript-eslint/eslint-plugin": "^7.0.0",
@@ -15,22 +11,19 @@
     "eslint": "^8.54.0",
     "eslint-config-airbnb-typescript": "^18.0.0",
     "eslint-plugin-import": "^2.31.0",
-    "lerna": "^3.22.1",
     "tsx": "^4.23.12",
     "typescript": "^5.9.2",
-    "vite": "^8.3.0"
-  },
-  "resolutions": {
-    "ws": "^8.21.3"
+    "vite": "^8.3.0",
+    "vitest": "^5.0.1"
   },
   "scripts": {
-    "test": "lerna run test --ignore cashscript-examples --ignore testing-suite",
-    "lint": "lerna run lint --ignore cashscript-examples --ignore testing-suite",
+    "test": "pnpm -r --filter './packages/*' run test",
+    "lint": "pnpm -r --filter './packages/*' run lint",
     "examples": "tsx examples/p2pkh.ts && tsx examples/transfer_with_timeout.ts && tsx examples/hodl_vault.ts",
-    "postinstall": "lerna bootstrap && yarn build",
+    "postinstall": "pnpm build",
     "spellcheck": "cspell lint '**' --no-progress --must-find-files",
     "update-version": "tsx update-version.ts",
-    "publish-all": "lerna publish from-package",
-    "build": "lerna run build --ignore cashscript-examples --ignore testing-suite"
+    "publish-all": "pnpm -r publish",
+    "build": "pnpm -r --filter './packages/*' run build"
   }
 }

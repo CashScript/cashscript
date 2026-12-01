@@ -38,17 +38,17 @@
   "scripts": {
     "antlr": "antlr -Dlanguage=TypeScript -visitor -no-listener src/grammar/CashScript.g4",
     "postantlr": "find src/grammar -type f -name 'CashScriptVisitor.ts' | xargs sed -i '' 's|\\(import .* \".*/.*\\)\";|\\1\\.js\";|g'",
-    "build": "yarn clean && yarn compile",
+    "build": "pnpm clean && pnpm compile",
     "clean": "rm -rf ./dist",
     "compile": "tsc -p tsconfig.build.json",
     "lint": "eslint . --ext .ts --ignore-path ../../.eslintignore",
-    "prepare": "yarn build",
-    "prepublishOnly": "yarn test && yarn lint",
+    "prepack": "pnpm build",
+    "prepublishOnly": "pnpm test && pnpm lint",
     "test": "vitest run"
   },
   "dependencies": {
     "@bitauth/libauth": "^3.1.0-next.8",
-    "@cashscript/utils": "^0.14.0",
+    "@cashscript/utils": "workspace:^",
     "antlr4": "^4.13.2",
     "commander": "^14.0.0",
     "semver": "^7.8.5"
@@ -62,6 +62,5 @@
     "tsx": "^4.23.12",
     "typescript": "^5.9.2",
     "vitest": "^5.0.1"
-  },
-  "gitHead": "bf02a4b641d5d03c035d052247a545109c17b708"
+  }
 }

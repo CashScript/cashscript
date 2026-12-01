@@ -31,12 +31,12 @@
     "test": "test"
   },
   "scripts": {
-    "build": "yarn clean && yarn compile",
+    "build": "pnpm clean && pnpm compile",
     "clean": "rm -rf ./dist",
     "compile": "tsc -p tsconfig.build.json",
     "lint": "eslint . --ext .ts --ignore-path ../../.eslintignore",
-    "prepare": "yarn build",
-    "prepublishOnly": "yarn test && yarn lint",
+    "prepack": "pnpm build",
+    "prepublishOnly": "pnpm test && pnpm lint",
     "test": "vitest run"
   },
   "dependencies": {
@@ -47,6 +47,5 @@
     "eslint": "^8.54.0",
     "typescript": "^5.9.2",
     "vitest": "^5.0.1"
-  },
-  "gitHead": "bf02a4b641d5d03c035d052247a545109c17b708"
+  }
 }

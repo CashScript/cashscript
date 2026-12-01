@@ -11,43 +11,43 @@ CashScript is a high-level language for Bitcoin Cash smart contracts, consisting
 ## Common Commands
 
 ```bash
-# Install all dependencies (also runs bootstrap + build)
-yarn
+# Install all dependencies (also builds all packages)
+pnpm install
 
 # Build all packages (required after code changes to propagate across packages)
-yarn build
+pnpm build
 
 # Run all tests (uses vitest)
-yarn test
+pnpm test
 
 # Run tests for a single package
-cd packages/cashc && yarn test
-cd packages/utils && yarn test
+cd packages/cashc && pnpm test
+cd packages/utils && pnpm test
 
 # Run a specific test by name
-yarn test -t 'test name from it/describe block'
+pnpm test -t 'test name from it/describe block'
 
 # Run a single test file directly
-yarn vitest run packages/utils/test/bitauth-script.test.ts
+pnpm vitest run packages/utils/test/source-map.test.ts
 
 # Lint all packages
-yarn lint
+pnpm lint
 
 # Spellcheck
-yarn spellcheck
+pnpm spellcheck
 
 # Regenerate ANTLR parser after grammar changes (from packages/cashc)
-yarn antlr
+pnpm antlr
 
 # Run cashscript tests against real chipnet instead of mocknet
-TESTS_USE_CHIPNET=true yarn test
+TESTS_USE_CHIPNET=true pnpm test
 ```
 
 ## Architecture
 
 ### Monorepo Structure
 
-Yarn workspaces + Lerna with three main packages:
+pnpm workspaces with three main packages:
 
 - **`packages/cashc`** — Compiler: `.cash` source → artifact JSON
 - **`packages/cashscript`** — SDK: load artifacts, build and send transactions

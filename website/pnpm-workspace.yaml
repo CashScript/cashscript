@@ -1,0 +1,7 @@
+# The website is a standalone project with its own lockfile, it is not part of the root workspace
+
+# Dependencies that are allowed (or not) to run install scripts
+allowBuilds:
+  # These install scripts only print a funding message
+  core-js: false
+  core-js-pure: false

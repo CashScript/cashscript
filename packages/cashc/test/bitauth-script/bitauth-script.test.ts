@@ -1,9 +1,10 @@
 import { binToHex, createCompilerBch } from '@bitauth/libauth';
-import { Artifact } from '../src/artifact.js';
-import { asmToScript, scriptToBytecode } from '../src/script.js';
-import { formatBitAuthScript } from '../src/bitauth-script.js';
+import { Artifact, asmToScript, scriptToBytecode } from '@cashscript/utils';
+// The formatter is part of @cashscript/utils, but its tests need the compiler, which utils cannot depend on.
+// It is imported from source so that these tests count towards its coverage (see vitest.config.ts).
+import { formatBitAuthScript } from '../../../utils/src/bitauth-script.js';
+import { compileFile, compileString } from '../../src/internal.js';
 import { FunctionFixture, fixtures, functionFixtures } from './fixtures/bitauth-script.fixture.js';
-import { compileFile, compileString } from 'cashc/dist/internal.js';
 
 describe('Libauth Script formatting', () => {
   fixtures.forEach((fixture) => {

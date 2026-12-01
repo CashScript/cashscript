@@ -36,7 +36,7 @@ const areaRules: { area: Area; prefix: string }[] = [
 const kindRules: { kind: Kind; matches: (filePath: string) => boolean }[] = [
   {
     kind: 'generated',
-    matches: (filePath) => baseName(filePath) === 'yarn.lock' || isGeneratedGrammar(filePath),
+    matches: (filePath) => baseName(filePath) === 'pnpm-lock.yaml' || isGeneratedGrammar(filePath),
   },
   { kind: 'dependencies', matches: (filePath) => baseName(filePath) === 'package.json' },
   { kind: 'tests', matches: (filePath) => filePath.includes('/test/') || filePath.endsWith('.test.ts') },
@@ -45,7 +45,7 @@ const kindRules: { kind: Kind; matches: (filePath: string) => boolean }[] = [
     kind: 'config',
     matches: (filePath) => filePath.startsWith('.github/')
       || baseName(filePath).startsWith('.')
-      || /^(tsconfig.*\.json|vitest\.(config|setup)\.ts|lerna\.json|docusaurus\.config\.ts|sidebars\.ts)$/
+      || /^(tsconfig.*\.json|vitest\.(config|setup)\.ts|pnpm-workspace\.yaml|docusaurus\.config\.ts|sidebars\.ts)$/
         .test(baseName(filePath))
       || ['AGENTS.md', 'CLAUDE.md'].includes(baseName(filePath)),
   },
@@ -252,7 +252,7 @@ function splitVersionLines(change: FileChange): FileChange[] {
 }
 
 function isVersionedFile(filePath: string): boolean {
-  return ['package.json', 'lerna.json'].includes(baseName(filePath)) || filePath === versionConstantPath;
+  return baseName(filePath) === 'package.json' || filePath === versionConstantPath;
 }
 
 // A package's own version, a workspace package's version in a dependency list, or the compiler's version constant.
@@ -289,7 +289,7 @@ function kindOf(filePath: string): Kind {
   return kindRules.find((rule) => rule.matches(filePath))?.kind ?? 'source';
 }
 
-// The ANTLR output next to the grammar is regenerated with `yarn antlr`, only the .g4 file is written by hand.
+// The ANTLR output next to the grammar is regenerated with `pnpm antlr`, only the .g4 file is written by hand.
 function isGeneratedGrammar(filePath: string): boolean {
   return filePath.startsWith('packages/cashc/src/grammar/') && !filePath.endsWith('.g4');
 }

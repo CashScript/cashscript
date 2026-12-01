@@ -106,12 +106,12 @@ The "Hello World" of CashScript contracts is defining the P2PKH pattern inside a
 
 ### Running the examples
 
-To run the examples, clone this repository and navigate to the `examples/` directory. Since the examples depend on the SDK, be sure to run `npm install` or `yarn` inside the `examples/` directory, which installs all required packages.
+To run the examples, clone this repository and navigate to the `examples/` directory. The examples are part of this repository's [pnpm](https://pnpm.io/) workspace and use the local version of the SDK, so be sure to run `pnpm install` inside the `examples/` directory, which installs all required packages and builds the SDK.
 
 ```bash
 git clone git@github.com:CashScript/cashscript.git
 cd cashscript/examples
-npm install
+pnpm install
 ```
 
 All `.ts` files in the [`examples/`](/examples) directory can then be executed with `tsx`.

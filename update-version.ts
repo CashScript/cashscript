@@ -3,10 +3,10 @@ import fs from 'fs';
 import { URL } from 'url';
 
 // USAGE:
-// $ yarn run update-version 'X.X.X'
+// $ pnpm update-version 'X.X.X'
 
 const version = process.argv[2];
-execSync(`yarn lerna version --no-push --no-git-tag-version --force-publish --yes ${version}`);
+execSync(`pnpm version ${version} -r --no-git-checks`, { stdio: 'inherit' });
 
 const indexFilePath = new URL('packages/cashc/src/index.ts', import.meta.url);
 const data = fs.readFileSync(indexFilePath, 'utf8');
