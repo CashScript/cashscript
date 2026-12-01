@@ -5,7 +5,7 @@ export default {
     { name: 'send', inputs: [] },
   ],
   bytecode: 'OP_TXLOCKTIME OP_CHECKLOCKTIMEVERIFY OP_DROP OP_TXLOCKTIME OP_1 OP_GREATERTHANOREQUAL',
-  source: 'pragma cashscript ^0.13.0;\n\ncontract LocktimeGuard() {\n    function send() {\n        require(tx.locktime >= 1);\n    }\n}\n',
+  source: 'pragma cashscript ^0.14.0;\n\ncontract LocktimeGuard() {\n    function send() {\n        require(tx.locktime >= 1);\n    }\n}\n',
   fingerprint: 'a3d1694d60dde564f2b2196099adbc82b6198017c035223a58c368a12e865826',
   debug: {
     bytecode: 'c5b175c551a2',
@@ -19,11 +19,11 @@ export default {
   },
   compiler: {
     name: 'cashc',
-    version: '0.13.0',
+    version: '0.14.0',
     options: {
       enforceFunctionParameterTypes: true,
       enforceLocktimeGuard: true,
     },
   },
-  updatedAt: '2026-05-19T10:21:15.336Z',
+  updatedAt: '2026-12-01T15:53:22.837Z',
 } as const;

@@ -33,11 +33,11 @@ export default {
   },
   compiler: {
     name: 'cashc',
-    version: '0.13.0',
+    version: '0.14.0',
     options: {
       enforceFunctionParameterTypes: false,
       enforceLocktimeGuard: true,
     },
   },
-  updatedAt: '2026-05-19T09:14:33.899Z',
+  updatedAt: '2026-12-01T15:53:24.085Z',
 } as const;
