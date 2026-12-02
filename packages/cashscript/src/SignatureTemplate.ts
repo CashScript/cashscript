@@ -1,11 +1,6 @@
 import { decodePrivateKeyWif, hexToBin, isHex, secp256k1 } from '@bitauth/libauth';
 import { hash256, scriptToBytecode } from '@cashscript/utils';
-import {
-  GenerateUnlockingBytecodeOptions,
-  SighashType,
-  SignatureAlgorithm,
-  P2PKHUnlocker,
-} from './interfaces.js';
+import { GenerateUnlockingBytecodeOptions, SighashType, SignatureAlgorithm, P2PKHUnlocker } from './interfaces.js';
 import { createSighashPreimage, publicKeyToP2PKHLockingBytecode, toSigningSerializationType } from './utils.js';
 
 /**
@@ -70,9 +65,10 @@ export default class SignatureTemplate {
    * @returns The raw signature bytes (without an appended sighash type byte).
    */
   signMessageHash(payload: Uint8Array): Uint8Array {
-    const signature = this.signatureAlgorithm === SignatureAlgorithm.SCHNORR
-      ? secp256k1.signMessageHashSchnorr(this.privateKey, payload) as Uint8Array
-      : secp256k1.signMessageHashDER(this.privateKey, payload) as Uint8Array;
+    const signature =
+      this.signatureAlgorithm === SignatureAlgorithm.SCHNORR
+        ? (secp256k1.signMessageHashSchnorr(this.privateKey, payload) as Uint8Array)
+        : (secp256k1.signMessageHashDER(this.privateKey, payload) as Uint8Array);
 
     return signature;
   }

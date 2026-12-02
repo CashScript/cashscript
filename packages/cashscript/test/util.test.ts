@@ -1,15 +1,6 @@
 import { binToHex } from '@bitauth/libauth';
-import {
-  asmToBytecode,
-  asmToScript,
-  bytecodeToAsm,
-  placeholder,
-} from '@cashscript/utils';
-import {
-  scriptToAddress,
-  createUnlockingBytecode,
-  getInputSize,
-} from '../src/utils.js';
+import { asmToBytecode, asmToScript, bytecodeToAsm, placeholder } from '@cashscript/utils';
+import { scriptToAddress, createUnlockingBytecode, getInputSize } from '../src/utils.js';
 import { Network } from '../src/interfaces.js';
 import { alicePkh, alicePub } from './fixture/vars.js';
 

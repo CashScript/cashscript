@@ -15,15 +15,7 @@ import {
   NonFungibleTokenCapability,
   SigningSerializationFlag,
 } from '@bitauth/libauth';
-import {
-  encodeInt,
-  hash160,
-  hash256,
-  Op,
-  Script,
-  scriptToBytecode,
-  encodeNullDataScript,
-} from '@cashscript/utils';
+import { encodeInt, hash160, hash256, Op, Script, scriptToBytecode, encodeNullDataScript } from '@cashscript/utils';
 import {
   Utxo,
   Output,
@@ -244,7 +236,7 @@ export function generateLibauthSourceOutputs(inputs: UnlockableUtxo[]): LibauthO
 function isTokenAddress(address: string): boolean {
   const result = decodeCashAddress(address);
   if (typeof result === 'string') throw new Error(result);
-  const supportsTokens = (result.type === 'p2pkhWithTokens' || result.type === 'p2shWithTokens');
+  const supportsTokens = result.type === 'p2pkhWithTokens' || result.type === 'p2shWithTokens';
   return supportsTokens;
 }
 
@@ -303,13 +295,8 @@ export function createUnlockingBytecode(
   return scriptToBytecode(inputScript);
 }
 
-export function createOpReturnOutput(
-  opReturnData: string[],
-): Output {
-  const script = [
-    Op.OP_RETURN,
-    ...opReturnData.map((output: string) => toBin(output)),
-  ];
+export function createOpReturnOutput(opReturnData: string[]): Output {
+  const script = [Op.OP_RETURN, ...opReturnData.map((output: string) => toBin(output))];
 
   return { to: encodeNullDataScript(script), amount: 0n };
 }
@@ -344,9 +331,7 @@ export function toRegExp(reasons: string[]): RegExp {
   return new RegExp(reasons.join('|').replace(/\(/g, '\\(').replace(/\)/g, '\\)'));
 }
 
-export function scriptToAddress(
-  script: Script, network: string, addressType: AddressType, tokenSupport: boolean,
-): string {
+export function scriptToAddress(script: Script, network: string, addressType: AddressType, tokenSupport: boolean): string {
   const bytecode = scriptToP2SHLockingBytecode(script, addressType);
   const prefix = getNetworkPrefix(network);
 
@@ -358,7 +343,7 @@ export function scriptToAddress(
 
 export function scriptToP2SHLockingBytecode(script: Script, addressType: AddressType): Uint8Array {
   const scriptBytecode = scriptToBytecode(script);
-  const scriptHash = (addressType === 'p2sh20') ? hash160(scriptBytecode) : hash256(scriptBytecode);
+  const scriptHash = addressType === 'p2sh20' ? hash160(scriptBytecode) : hash256(scriptBytecode);
   const addressContents = { payload: scriptHash, type: LockingBytecodeType[addressType] };
   const lockingBytecode = addressContentsToLockingBytecode(addressContents);
   return lockingBytecode;
@@ -386,12 +371,12 @@ export function utxoTokenComparator(a: Utxo, b: Utxo): number {
 }
 
 /**
-* Helper function to convert an address to a locking script
-*
-* @param address   Address to convert to locking script
-*
-* @returns a locking script corresponding to the passed address
-*/
+ * Helper function to convert an address to a locking script
+ *
+ * @param address   Address to convert to locking script
+ *
+ * @returns a locking script corresponding to the passed address
+ */
 export function addressToLockScript(address: string): Uint8Array {
   const result = cashAddressToLockingBytecode(address);
   if (typeof result === 'string') throw new Error(result);
@@ -428,12 +413,13 @@ const randomBytesHex = (length: number): string => binToHex(crypto.getRandomValu
  * @param defaults - Values that override the randomly generated fields.
  * @returns A synthetic UTXO with random `txid`, `vout`, and `satoshis`.
  */
-export const randomUtxo = <T extends Partial<Utxo>>(defaults?: T): Utxo & T => ({
-  txid: randomBytesHex(32),
-  vout: Math.floor(Math.random() * 10),
-  satoshis: 100_000n + randomInt(),
-  ...defaults,
-} as Utxo & T);
+export const randomUtxo = <T extends Partial<Utxo>>(defaults?: T): Utxo & T =>
+  ({
+    txid: randomBytesHex(32),
+    vout: Math.floor(Math.random() * 10),
+    satoshis: 100_000n + randomInt(),
+    ...defaults,
+  }) as Utxo & T;
 
 /**
  * Generate random fungible `TokenDetails` for use in tests and examples. Fields can be overridden
@@ -479,27 +465,26 @@ export function findLastIndex<T>(array: Array<T>, predicate: (value: T, index: n
 }
 
 // JSON.stringify version that can serialize otherwise unsupported types (bigint and Uint8Array)
-export const extendedStringify = (obj: any, spaces?: number): string => JSON.stringify(
-  obj,
-  (_, v) => {
-    if (typeof v === 'bigint') {
-      return `${v.toString()}`;
-    }
-    if (v instanceof Uint8Array) {
-      return `${binToHex(v)}`;
-    }
-    return v;
-  },
-  spaces,
-);
+export const extendedStringify = (obj: any, spaces?: number): string =>
+  JSON.stringify(
+    obj,
+    (_, v) => {
+      if (typeof v === 'bigint') {
+        return `${v.toString()}`;
+      }
+      if (v instanceof Uint8Array) {
+        return `${binToHex(v)}`;
+      }
+      return v;
+    },
+    spaces,
+  );
 
-export const zip = <T, U>(a: readonly T[], b: readonly U[]): [T, U][] => (
-  Array.from(Array(Math.max(b.length, a.length)), (_, i) => [a[i], b[i]])
-);
+export const zip = <T, U>(a: readonly T[], b: readonly U[]): [T, U][] =>
+  Array.from(Array(Math.max(b.length, a.length)), (_, i) => [a[i], b[i]]);
 
-export const isFungibleTokenUtxo = (utxo: Utxo): boolean => (
-  utxo.token !== undefined && utxo.token.amount > 0n && utxo.token.nft === undefined
-);
+export const isFungibleTokenUtxo = (utxo: Utxo): boolean =>
+  utxo.token !== undefined && utxo.token.amount > 0n && utxo.token.nft === undefined;
 
 export const isNonTokenUtxo = (utxo: Utxo): boolean => utxo.token === undefined;
 

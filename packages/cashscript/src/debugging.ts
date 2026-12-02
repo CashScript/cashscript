@@ -1,5 +1,30 @@
-import { AuthenticationErrorBch2025Additions, AuthenticationErrorCommon, AuthenticationInstruction, AuthenticationProgramCommon, AuthenticationProgramStateCommon, WalletTemplate, WalletTemplateScriptUnlocking, binToHex, createCompiler, decodeAuthenticationInstructions, encodeAuthenticationInstruction, walletTemplateToCompilerConfiguration } from '@bitauth/libauth';
-import { Artifact, LogData, LogEntry, Op, PrimitiveType, StackItem, asmToBytecode, bytecodeToAsm, decodeBool, decodeInt, decodeString } from '@cashscript/utils';
+import {
+  AuthenticationErrorBch2025Additions,
+  AuthenticationErrorCommon,
+  AuthenticationInstruction,
+  AuthenticationProgramCommon,
+  AuthenticationProgramStateCommon,
+  WalletTemplate,
+  WalletTemplateScriptUnlocking,
+  binToHex,
+  createCompiler,
+  decodeAuthenticationInstructions,
+  encodeAuthenticationInstruction,
+  walletTemplateToCompilerConfiguration,
+} from '@bitauth/libauth';
+import {
+  Artifact,
+  LogData,
+  LogEntry,
+  Op,
+  PrimitiveType,
+  StackItem,
+  asmToBytecode,
+  bytecodeToAsm,
+  decodeBool,
+  decodeInt,
+  decodeString,
+} from '@cashscript/utils';
 import { findLastIndex, toRegExp } from './utils.js';
 import { FailedRequireError, FailedTransactionError, FailedTransactionEvaluationError } from './Errors.js';
 import { attributeLogEntry, buildCallStack, getActiveBytecode, resolveFrame } from './debug-frame.js';
@@ -13,14 +38,14 @@ export type DebugResults = Record<string, DebugResult>;
 // debugs the template, optionally logging the execution data
 export const debugTemplate = (template: WalletTemplate, artifacts: Artifact[]): DebugResults => {
   // If a contract has the same name, but a different bytecode, then it is considered a name collision
-  const hasArtifactNameCollision = artifacts.some(
-    (artifact) => (
-      artifacts.some((other) => other.contractName === artifact.contractName && other.bytecode !== artifact.bytecode)
-    ),
+  const hasArtifactNameCollision = artifacts.some((artifact) =>
+    artifacts.some((other) => other.contractName === artifact.contractName && other.bytecode !== artifact.bytecode),
   );
 
   if (hasArtifactNameCollision) {
-    throw new Error('There are multiple artifacts with the same contractName. Please make sure that all artifacts have unique names.');
+    throw new Error(
+      'There are multiple artifacts with the same contractName. Please make sure that all artifacts have unique names.',
+    );
   }
 
   const results: DebugResults = {};
@@ -32,7 +57,12 @@ export const debugTemplate = (template: WalletTemplate, artifacts: Artifact[]): 
     const matchingArtifact = artifacts.find((artifact) => unlockingScriptId.startsWith(artifact.contractName));
 
     for (const scenarioId of scenarioIds) {
-      results[`${unlockingScriptId}.${scenarioId}`] = debugSingleScenario(template, matchingArtifact, unlockingScriptId, scenarioId);
+      results[`${unlockingScriptId}.${scenarioId}`] = debugSingleScenario(
+        template,
+        matchingArtifact,
+        unlockingScriptId,
+        scenarioId,
+      );
     }
   }
 
@@ -42,7 +72,10 @@ export const debugTemplate = (template: WalletTemplate, artifacts: Artifact[]): 
 };
 
 const debugSingleScenario = (
-  template: WalletTemplate, artifact: Artifact | undefined, unlockingScriptId: string, scenarioId: string,
+  template: WalletTemplate,
+  artifact: Artifact | undefined,
+  unlockingScriptId: string,
+  scenarioId: string,
 ): DebugResult => {
   const { vm, program } = createProgram(template, unlockingScriptId, scenarioId);
 
@@ -61,8 +94,9 @@ const debugSingleScenario = (
   // we only need to check that there are no 'false' items in the control stack.
   // https://libauth.org/types/AuthenticationProgramStateControlStack.html
   // https://github.com/bitjson/bch-loops#control-stack
-  const executedDebugSteps = lockingScriptDebugResult
-    .filter((debugStep) => debugStep.controlStack.every(item => item !== false));
+  const executedDebugSteps = lockingScriptDebugResult.filter((debugStep) =>
+    debugStep.controlStack.every((item) => item !== false),
+  );
 
   // P2PKH inputs do not have an artifact, so we skip the console.log handling
   if (artifact) {
@@ -70,22 +104,22 @@ const debugSingleScenario = (
     // - inside loops, the same log statement may be executed multiple times in different debug steps
     // - the same ip may be executed by multiple function frames, so they are matched against the active frame's logs.
     // - multiple log statements may exist for the same ip, so we need to handle all of them.
-    const executedLogs = executedDebugSteps
-      .flatMap((debugStep, index) => {
-        const frame = resolveFrame(artifact, debugStep);
-        const logEntries = frame.logs.filter((log) => log.ip === debugStep.ip);
-        if (logEntries.length === 0) return [];
+    const executedLogs = executedDebugSteps.flatMap((debugStep, index) => {
+      const frame = resolveFrame(artifact, debugStep);
+      const logEntries = frame.logs.filter((log) => log.ip === debugStep.ip);
+      if (logEntries.length === 0) return [];
 
-        const reversedPriorDebugSteps = executedDebugSteps.slice(0, index + 1).reverse();
-        const frameBytecode = getActiveBytecode(debugStep.instructions);
+      const reversedPriorDebugSteps = executedDebugSteps.slice(0, index + 1).reverse();
+      const frameBytecode = getActiveBytecode(debugStep.instructions);
 
-        return logEntries.map((logEntry) => {
-          const decodedLogData = logEntry.data
-            .map((dataEntry) => decodeLogDataEntry(dataEntry, reversedPriorDebugSteps, vm, frameBytecode));
+      return logEntries.map((logEntry) => {
+        const decodedLogData = logEntry.data.map((dataEntry) =>
+          decodeLogDataEntry(dataEntry, reversedPriorDebugSteps, vm, frameBytecode),
+        );
 
-          return { ...attributeLogEntry(artifact, frame, logEntry), decodedLogData };
-        });
+        return { ...attributeLogEntry(artifact, frame, logEntry), decodedLogData };
       });
+    });
 
     for (const { logEntry, decodedLogData, sourceName } of executedLogs) {
       const inputIndex = extractInputIndexFromScenario(scenarioId);
@@ -115,7 +149,10 @@ const debugSingleScenario = (
     const isNullFail = lastExecutedDebugStep.error.includes(AuthenticationErrorCommon.nonNullSignatureFailure);
     const requireStatementIp = failingIp + (isNullFail && isSignatureCheckWithoutVerify(failingInstruction) ? 1 : 0);
 
-    const { program: { inputIndex }, error } = lastExecutedDebugStep;
+    const {
+      program: { inputIndex },
+      error,
+    } = lastExecutedDebugStep;
 
     // If there is no artifact, this is a P2PKH debug error, error can occur when final CHECKSIG fails with NULLFAIL or when
     // public key does not match pkh in EQUALVERIFY
@@ -136,14 +173,19 @@ const debugSingleScenario = (
 
       // Note that we use failingIp here rather than requireStatementIp, see comment above
       throw new FailedRequireError(
-        artifact, failingIp, requireStatement, inputIndex, getBitauthUri(template), error, frame, callStack,
+        artifact,
+        failingIp,
+        requireStatement,
+        inputIndex,
+        getBitauthUri(template),
+        error,
+        frame,
+        callStack,
       );
     }
 
     // Note that we use failingIp here rather than requireStatementIp, see comment above
-    throw new FailedTransactionEvaluationError(
-      artifact, failingIp, inputIndex, getBitauthUri(template), error, frame,
-    );
+    throw new FailedTransactionEvaluationError(artifact, failingIp, inputIndex, getBitauthUri(template), error, frame);
   }
 
   // Evaluate the final program state to see if it evaluated successfully
@@ -162,7 +204,9 @@ const debugSingleScenario = (
     // console.warn('message', finalExecutedVerifyIp);
     // console.warn(artifact.debug?.requires);
 
-    const { program: { inputIndex } } = lastExecutedDebugStep;
+    const {
+      program: { inputIndex },
+    } = lastExecutedDebugStep;
 
     // If there is no artifact, this is a P2PKH debug error, final verify can only occur when final CHECKSIG failed
     // Note: due to P2PKHUnlocker implementation, this cannot happen in practice
@@ -175,7 +219,11 @@ const debugSingleScenario = (
 
     if (requireStatement) {
       const callStack = buildCallStack(
-        artifact, lastExecutedDebugStep, frame, requireStatement, sourcemapInstructionPointer,
+        artifact,
+        lastExecutedDebugStep,
+        frame,
+        requireStatement,
+        sourcemapInstructionPointer,
       );
 
       throw new FailedRequireError(
@@ -191,7 +239,12 @@ const debugSingleScenario = (
     }
 
     throw new FailedTransactionEvaluationError(
-      artifact, sourcemapInstructionPointer, inputIndex, getBitauthUri(template), evaluationResult, frame,
+      artifact,
+      sourcemapInstructionPointer,
+      inputIndex,
+      getBitauthUri(template),
+      evaluationResult,
+      frame,
     );
   }
 
@@ -206,7 +259,7 @@ const extractInputIndexFromScenario = (scenarioId: string): number => {
 };
 
 type Program = AuthenticationProgramCommon;
-type CreateProgramResult = { vm: VM, program: Program };
+type CreateProgramResult = { vm: VM; program: Program };
 
 // internal util. instantiates the virtual machine and compiles the template into a program
 const createProgram = (template: WalletTemplate, unlockingScriptId: string, scenarioId: string): CreateProgramResult => {
@@ -352,10 +405,7 @@ const calculateCleanupSize = (instructions: Array<AuthenticationInstruction | un
 };
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-const logDebugSteps = (
-  debugSteps: AuthenticationProgramStateCommon[],
-  instructions: AuthenticationInstruction[],
-): void => {
+const logDebugSteps = (debugSteps: AuthenticationProgramStateCommon[], instructions: AuthenticationInstruction[]): void => {
   debugSteps.map((step) => {
     const opcode = instructions[step.ip] ? bytecodeToAsm(encodeAuthenticationInstruction(instructions[step.ip])) : 'null';
     console.warn(step.ip, opcode, step.stack, step.error);

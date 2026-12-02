@@ -1,4 +1,13 @@
-import { Contract, FailedTransactionEvaluationError, MockNetworkProvider, SignatureAlgorithm, SignatureTemplate, TransactionBuilder, UnlockerLockingBytecodeMismatchError, VmTarget } from '../src/index.js';
+import {
+  Contract,
+  FailedTransactionEvaluationError,
+  MockNetworkProvider,
+  SignatureAlgorithm,
+  SignatureTemplate,
+  TransactionBuilder,
+  UnlockerLockingBytecodeMismatchError,
+  VmTarget,
+} from '../src/index.js';
 import { DEFAULT_VM_TARGET, getLockScriptName } from '../src/libauth-template/utils.js';
 import { aliceAddress, alicePriv, alicePub, bobPriv, bobPub } from './fixture/vars.js';
 import { randomUtxo } from '../src/utils.js';
@@ -39,10 +48,7 @@ describe('Debugging tests', () => {
     const contractUtxo = provider.addUtxo(contractTestLogs.address, randomUtxo());
 
     const contractTestLogInsideLoop = new Contract(artifactTestLogInsideLoop, [], { provider });
-    const contractTestLogInsideLoopUtxo = provider.addUtxo(
-      contractTestLogInsideLoop.address,
-      randomUtxo(),
-    );
+    const contractTestLogInsideLoopUtxo = provider.addUtxo(contractTestLogInsideLoop.address, randomUtxo());
 
     it('should log correct values', async () => {
       const transaction = new TransactionBuilder({ provider })
@@ -50,7 +56,9 @@ describe('Debugging tests', () => {
         .addOutput({ to: contractTestLogs.address, amount: 10000n });
 
       // console.log(ownerSig, owner, num, beef, 1, "test", true);
-      const expectedLog = new RegExp(`^\\[Input #0] Test.cash:10 0x[0-9a-f]{130} 0x${binToHex(alicePub)} 1000 0xbeef 1 test true$`);
+      const expectedLog = new RegExp(
+        `^\\[Input #0] Test.cash:10 0x[0-9a-f]{130} 0x${binToHex(alicePub)} 1000 0xbeef 1 test true$`,
+      );
       expect(transaction).toLog(expectedLog);
     });
 
@@ -61,7 +69,9 @@ describe('Debugging tests', () => {
         .addOutput({ to: contractTestLogs.address, amount: 10000n });
 
       // console.log(ownerSig, owner, num, beef, 1, "test", true);
-      const expectedLog = new RegExp(`^\\[Input #0] Test.cash:10 0x[0-9a-f]{130} 0x${binToHex(alicePub)} 100 0xbeef 1 test true$`);
+      const expectedLog = new RegExp(
+        `^\\[Input #0] Test.cash:10 0x[0-9a-f]{130} 0x${binToHex(alicePub)} 100 0xbeef 1 test true$`,
+      );
       expect(transaction).toLog(expectedLog);
     });
 
@@ -71,7 +81,9 @@ describe('Debugging tests', () => {
         .addInput(contractUtxo, contractTestLogs.unlock.transfer(new SignatureTemplate(incorrectPriv), 1000n))
         .addOutput({ to: contractTestLogs.address, amount: 10000n });
 
-      const expectedLog = new RegExp(`^\\[Input #0] Test.cash:10 0x[0-9a-f]{130} 0x${binToHex(alicePub)} 1000 0xbeef 1 test true$`);
+      const expectedLog = new RegExp(
+        `^\\[Input #0] Test.cash:10 0x[0-9a-f]{130} 0x${binToHex(alicePub)} 1000 0xbeef 1 test true$`,
+      );
       expect(transaction).not.toLog(expectedLog);
     });
 
@@ -99,10 +111,7 @@ describe('Debugging tests', () => {
         { provider },
       );
 
-      const utxo = provider.addUtxo(
-        contractTestMultipleConstructorParameters.address,
-        randomUtxo(),
-      );
+      const utxo = provider.addUtxo(contractTestMultipleConstructorParameters.address, randomUtxo());
 
       const transaction = new TransactionBuilder({ provider })
         .addInput(utxo, contractTestMultipleConstructorParameters.unlock.secondFunction())
@@ -244,16 +253,10 @@ describe('Debugging tests', () => {
     const contractTestRequiresUtxo = provider.addUtxo(contractTestRequires.address, randomUtxo());
 
     const contractTestMultiLineRequires = new Contract(artifactTestMultilineRequires, [], { provider });
-    const contractTestMultiLineRequiresUtxo = provider.addUtxo(
-      contractTestMultiLineRequires.address,
-      randomUtxo(),
-    );
+    const contractTestMultiLineRequiresUtxo = provider.addUtxo(contractTestMultiLineRequires.address, randomUtxo());
 
     const contractTestRequireInsideLoop = new Contract(artifactTestRequireInsideLoop, [], { provider });
-    const contractTestRequireInsideLoopUtxo = provider.addUtxo(
-      contractTestRequireInsideLoop.address,
-      randomUtxo(),
-    );
+    const contractTestRequireInsideLoopUtxo = provider.addUtxo(contractTestRequireInsideLoop.address, randomUtxo());
 
     // test_require
     it('should fail with error message when require statement fails in a multi-function contract', async () => {
@@ -261,24 +264,25 @@ describe('Debugging tests', () => {
         .addInput(contractTestRequiresUtxo, contractTestRequires.unlock.test_require())
         .addOutput({ to: contractTestRequires.address, amount: 1000n });
 
-      expect(transaction).toFailRequireWith('Test.cash:13 Require statement failed at input 0 in contract Test.cash at line 13 with the following message: 1 should equal 2.');
+      expect(transaction).toFailRequireWith(
+        'Test.cash:13 Require statement failed at input 0 in contract Test.cash at line 13 with the following message: 1 should equal 2.',
+      );
       expect(transaction).toFailRequireWith('Failing statement: require(1 == 2, "1 should equal 2")');
     });
 
     // test_require_single_function
     it('should fail with error message when require statement fails in single function', async () => {
       const contractSingleFunction = new Contract(artifactTestSingleFunction, [], { provider });
-      const contractSingleFunctionUtxo = provider.addUtxo(
-        contractSingleFunction.address,
-        randomUtxo(),
-      );
+      const contractSingleFunctionUtxo = provider.addUtxo(contractSingleFunction.address, randomUtxo());
 
       const transaction = new TransactionBuilder({ provider })
         .addInput(contractSingleFunctionUtxo, contractSingleFunction.unlock.test_require_single_function())
         .addOutput({ to: contractSingleFunction.address, amount: 1000n })
         .addOutput({ to: contractSingleFunction.address, amount: 1000n });
 
-      expect(transaction).toFailRequireWith('Test.cash:4 Require statement failed at input 0 in contract Test.cash at line 4 with the following message: should have 1 output.');
+      expect(transaction).toFailRequireWith(
+        'Test.cash:4 Require statement failed at input 0 in contract Test.cash at line 4 with the following message: should have 1 output.',
+      );
       expect(transaction).toFailRequireWith('Failing statement: require(tx.outputs.length == 1, "should have 1 output")');
     });
 
@@ -292,7 +296,9 @@ describe('Debugging tests', () => {
         .addInput(contractFinalRequireVariableUtxo, contractFinalRequireVariable.unlock.test_final_require_variable(1n))
         .addOutput({ to: contractFinalRequireVariable.address, amount: 1000n });
 
-      expect(transaction).toFailRequireWith('Test.cash:5 Require statement failed at input 0 in contract Test.cash at line 5.');
+      expect(transaction).toFailRequireWith(
+        'Test.cash:5 Require statement failed at input 0 in contract Test.cash at line 5.',
+      );
       expect(transaction).toFailRequireWith('Failing statement: require(isLarge)');
     });
 
@@ -302,7 +308,9 @@ describe('Debugging tests', () => {
         .addInput(contractTestRequiresUtxo, contractTestRequires.unlock.test_multiple_require_statements())
         .addOutput({ to: contractTestRequires.address, amount: 1000n });
 
-      expect(transaction).toFailRequireWith('Test.cash:21 Require statement failed at input 0 in contract Test.cash at line 21 with the following message: 1 should equal 2.');
+      expect(transaction).toFailRequireWith(
+        'Test.cash:21 Require statement failed at input 0 in contract Test.cash at line 21 with the following message: 1 should equal 2.',
+      );
       expect(transaction).toFailRequireWith('Failing statement: require(1 == 2, "1 should equal 2")');
       expect(transaction).not.toFailRequireWith(/1 should equal 1/);
     });
@@ -313,7 +321,9 @@ describe('Debugging tests', () => {
         .addInput(contractTestRequiresUtxo, contractTestRequires.unlock.test_multiple_require_statements_final_fails())
         .addOutput({ to: contractTestRequires.address, amount: 1000n });
 
-      expect(transaction).toFailRequireWith('Test.cash:27 Require statement failed at input 0 in contract Test.cash at line 27 with the following message: 1 should equal 2.');
+      expect(transaction).toFailRequireWith(
+        'Test.cash:27 Require statement failed at input 0 in contract Test.cash at line 27 with the following message: 1 should equal 2.',
+      );
       expect(transaction).toFailRequireWith('Failing statement: require(1 == 2, "1 should equal 2")');
       expect(transaction).not.toFailRequireWith(/1 should equal 1/);
     });
@@ -332,7 +342,9 @@ describe('Debugging tests', () => {
         .addInput(contractTestRequiresUtxo, contractTestRequires.unlock.test_multiple_require_statements_no_message_final())
         .addOutput({ to: contractTestRequires.address, amount: 1000n });
 
-      expect(transaction).toFailRequireWith('Test.cash:32 Require statement failed at input 0 in contract Test.cash at line 32.');
+      expect(transaction).toFailRequireWith(
+        'Test.cash:32 Require statement failed at input 0 in contract Test.cash at line 32.',
+      );
       expect(transaction).toFailRequireWith('Failing statement: require(1 == 2)');
       expect(transaction).not.toFailRequireWith(/1 should equal 1/);
     });
@@ -343,7 +355,9 @@ describe('Debugging tests', () => {
         .addInput(contractTestRequiresUtxo, contractTestRequires.unlock.test_timeops_as_final_require())
         .addOutput({ to: contractTestRequires.address, amount: 1000n });
 
-      expect(transaction).toFailRequireWith('Test.cash:37 Require statement failed at input 0 in contract Test.cash at line 37 with the following message: time should be HUGE.');
+      expect(transaction).toFailRequireWith(
+        'Test.cash:37 Require statement failed at input 0 in contract Test.cash at line 37 with the following message: time should be HUGE.',
+      );
       expect(transaction).toFailRequireWith('Failing statement: require(tx.time >= 100000000, "time should be HUGE")');
       expect(transaction).not.toFailRequireWith(/1 should equal 1/);
     });
@@ -354,21 +368,27 @@ describe('Debugging tests', () => {
         .addInput(contractTestRequiresUtxo, contractTestRequires.unlock.test_final_require_in_if_statement(1n))
         .addOutput({ to: contractTestRequires.address, amount: 1000n });
 
-      expect(transactionIfBranch).toFailRequireWith('Test.cash:43 Require statement failed at input 0 in contract Test.cash at line 43 with the following message: 1 should equal 2.');
+      expect(transactionIfBranch).toFailRequireWith(
+        'Test.cash:43 Require statement failed at input 0 in contract Test.cash at line 43 with the following message: 1 should equal 2.',
+      );
       expect(transactionIfBranch).toFailRequireWith('Failing statement: require(1 == a, "1 should equal 2")');
 
       const transactionElseIfBranch = new TransactionBuilder({ provider })
         .addInput(contractTestRequiresUtxo, contractTestRequires.unlock.test_final_require_in_if_statement(2n))
         .addOutput({ to: contractTestRequires.address, amount: 1000n });
 
-      expect(transactionElseIfBranch).toFailRequireWith('Test.cash:46 Require statement failed at input 0 in contract Test.cash at line 46 with the following message: 1 should equal 3.');
+      expect(transactionElseIfBranch).toFailRequireWith(
+        'Test.cash:46 Require statement failed at input 0 in contract Test.cash at line 46 with the following message: 1 should equal 3.',
+      );
       expect(transactionElseIfBranch).toFailRequireWith('Failing statement: require(1 == b, "1 should equal 3")');
 
       const transactionElseBranch = new TransactionBuilder({ provider })
         .addInput(contractTestRequiresUtxo, contractTestRequires.unlock.test_final_require_in_if_statement(3n))
         .addOutput({ to: contractTestRequires.address, amount: 1000n });
 
-      expect(transactionElseBranch).toFailRequireWith('Test.cash:49 Require statement failed at input 0 in contract Test.cash at line 49 with the following message: switch should equal 4.');
+      expect(transactionElseBranch).toFailRequireWith(
+        'Test.cash:49 Require statement failed at input 0 in contract Test.cash at line 49 with the following message: switch should equal 4.',
+      );
       expect(transactionElseBranch).toFailRequireWith('Failing statement: require(switch == c, "switch should equal 4")');
     });
 
@@ -381,7 +401,9 @@ describe('Debugging tests', () => {
         )
         .addOutput({ to: contractTestRequires.address, amount: 1000n });
 
-      expect(transaction).toFailRequireWith('Test.cash:62 Require statement failed at input 0 in contract Test.cash at line 62 with the following message: sum should equal 10.');
+      expect(transaction).toFailRequireWith(
+        'Test.cash:62 Require statement failed at input 0 in contract Test.cash at line 62 with the following message: sum should equal 10.',
+      );
       expect(transaction).toFailRequireWith('Failing statement: require(a + b + c + d + e == 10, "sum should equal 10")');
     });
 
@@ -394,18 +416,23 @@ describe('Debugging tests', () => {
         )
         .addOutput({ to: contractTestRequires.address, amount: 1000n });
 
-      expect(checkSigTransaction).toFailRequireWith('Test.cash:77 Require statement failed at input 0 in contract Test.cash at line 77 with the following message: Signatures do not match.');
-      expect(checkSigTransaction).toFailRequireWith('Failing statement: require(checkSig(s, pk), "Signatures do not match")');
+      expect(checkSigTransaction).toFailRequireWith(
+        'Test.cash:77 Require statement failed at input 0 in contract Test.cash at line 77 with the following message: Signatures do not match.',
+      );
+      expect(checkSigTransaction).toFailRequireWith(
+        'Failing statement: require(checkSig(s, pk), "Signatures do not match")',
+      );
 
       const checkSigTransactionNullSignature = new TransactionBuilder({ provider })
-        .addInput(
-          contractTestRequiresUtxo,
-          contractTestRequires.unlock.test_fail_checksig(hexToBin(''), bobPub),
-        )
+        .addInput(contractTestRequiresUtxo, contractTestRequires.unlock.test_fail_checksig(hexToBin(''), bobPub))
         .addOutput({ to: contractTestRequires.address, amount: 1000n });
 
-      expect(checkSigTransactionNullSignature).toFailRequireWith('Test.cash:77 Require statement failed at input 0 in contract Test.cash at line 77 with the following message: Signatures do not match.');
-      expect(checkSigTransactionNullSignature).toFailRequireWith('Failing statement: require(checkSig(s, pk), "Signatures do not match")');
+      expect(checkSigTransactionNullSignature).toFailRequireWith(
+        'Test.cash:77 Require statement failed at input 0 in contract Test.cash at line 77 with the following message: Signatures do not match.',
+      );
+      expect(checkSigTransactionNullSignature).toFailRequireWith(
+        'Failing statement: require(checkSig(s, pk), "Signatures do not match")',
+      );
     });
 
     // test_fail_checksig_final_verify
@@ -417,8 +444,12 @@ describe('Debugging tests', () => {
         )
         .addOutput({ to: contractTestRequires.address, amount: 1000n });
 
-      expect(checkSigTransaction).toFailRequireWith('Test.cash:82 Require statement failed at input 0 in contract Test.cash at line 82 with the following message: Signatures do not match.');
-      expect(checkSigTransaction).toFailRequireWith('Failing statement: require(checkSig(s, pk), "Signatures do not match")');
+      expect(checkSigTransaction).toFailRequireWith(
+        'Test.cash:82 Require statement failed at input 0 in contract Test.cash at line 82 with the following message: Signatures do not match.',
+      );
+      expect(checkSigTransaction).toFailRequireWith(
+        'Failing statement: require(checkSig(s, pk), "Signatures do not match")',
+      );
     });
 
     // test_fail_checkdatasig
@@ -426,22 +457,38 @@ describe('Debugging tests', () => {
       const checkDataSigTransaction = new TransactionBuilder({ provider })
         .addInput(
           contractTestRequiresUtxo,
-          contractTestRequires.unlock.test_fail_checkdatasig(new SignatureTemplate(alicePriv).generateSignature(hexToBin('0xbeef')).slice(0, -1), '0xbeef', bobPub),
+          contractTestRequires.unlock.test_fail_checkdatasig(
+            new SignatureTemplate(alicePriv).generateSignature(hexToBin('0xbeef')).slice(0, -1),
+            '0xbeef',
+            bobPub,
+          ),
         )
         .addOutput({ to: contractTestRequires.address, amount: 1000n });
 
-      expect(checkDataSigTransaction).toFailRequireWith('Test.cash:86 Require statement failed at input 0 in contract Test.cash at line 86 with the following message: Data Signatures do not match.');
-      expect(checkDataSigTransaction).toFailRequireWith('Failing statement: require(checkDataSig(s, message, pk), "Data Signatures do not match")');
+      expect(checkDataSigTransaction).toFailRequireWith(
+        'Test.cash:86 Require statement failed at input 0 in contract Test.cash at line 86 with the following message: Data Signatures do not match.',
+      );
+      expect(checkDataSigTransaction).toFailRequireWith(
+        'Failing statement: require(checkDataSig(s, message, pk), "Data Signatures do not match")',
+      );
 
       const checkDataSigTransactionWrongMessage = new TransactionBuilder({ provider })
         .addInput(
           contractTestRequiresUtxo,
-          contractTestRequires.unlock.test_fail_checkdatasig(new SignatureTemplate(alicePriv).generateSignature(hexToBin('0xc0ffee')).slice(0, -1), '0xbeef', alicePub),
+          contractTestRequires.unlock.test_fail_checkdatasig(
+            new SignatureTemplate(alicePriv).generateSignature(hexToBin('0xc0ffee')).slice(0, -1),
+            '0xbeef',
+            alicePub,
+          ),
         )
         .addOutput({ to: contractTestRequires.address, amount: 1000n });
 
-      expect(checkDataSigTransactionWrongMessage).toFailRequireWith('Test.cash:86 Require statement failed at input 0 in contract Test.cash at line 86 with the following message: Data Signatures do not match.');
-      expect(checkDataSigTransactionWrongMessage).toFailRequireWith('Failing statement: require(checkDataSig(s, message, pk), "Data Signatures do not match")');
+      expect(checkDataSigTransactionWrongMessage).toFailRequireWith(
+        'Test.cash:86 Require statement failed at input 0 in contract Test.cash at line 86 with the following message: Data Signatures do not match.',
+      );
+      expect(checkDataSigTransactionWrongMessage).toFailRequireWith(
+        'Failing statement: require(checkDataSig(s, message, pk), "Data Signatures do not match")',
+      );
     });
 
     // test_fail_checkmultisig
@@ -458,33 +505,35 @@ describe('Debugging tests', () => {
         )
         .addOutput({ to: contractTestRequires.address, amount: 1000n });
 
-      expect(checkmultiSigTransaction).toFailRequireWith('Test.cash:90 Require statement failed at input 0 in contract Test.cash at line 90 with the following message: Multi Signatures do not match.');
-      expect(checkmultiSigTransaction).toFailRequireWith('Failing statement: require(checkMultiSig([s1, s2], [pk1, pk2]), "Multi Signatures do not match")');
+      expect(checkmultiSigTransaction).toFailRequireWith(
+        'Test.cash:90 Require statement failed at input 0 in contract Test.cash at line 90 with the following message: Multi Signatures do not match.',
+      );
+      expect(checkmultiSigTransaction).toFailRequireWith(
+        'Failing statement: require(checkMultiSig([s1, s2], [pk1, pk2]), "Multi Signatures do not match")',
+      );
     });
 
     // test_fail_large_cleanup
     it('should fail with correct error message when a require statement fails in a function with a large cleanup', async () => {
       const transaction = new TransactionBuilder({ provider })
-        .addInput(
-          contractTestMultiLineRequiresUtxo,
-          contractTestMultiLineRequires.unlock.test_fail_large_cleanup(),
-        )
+        .addInput(contractTestMultiLineRequiresUtxo, contractTestMultiLineRequires.unlock.test_fail_large_cleanup())
         .addOutput({ to: contractTestMultiLineRequires.address, amount: 1000n });
 
-      expect(transaction).toFailRequireWith('Test.cash:22 Require statement failed at input 0 in contract Test.cash at line 22 with the following message: 1 should equal 2.');
+      expect(transaction).toFailRequireWith(
+        'Test.cash:22 Require statement failed at input 0 in contract Test.cash at line 22 with the following message: 1 should equal 2.',
+      );
       expect(transaction).toFailRequireWith('Failing statement: require(1 == 2, "1 should equal 2")');
     });
 
     // test_fail_multiline_require
     it('should fail with correct error message and statement when a multiline require statement fails', async () => {
       const transaction = new TransactionBuilder({ provider })
-        .addInput(
-          contractTestMultiLineRequiresUtxo,
-          contractTestMultiLineRequires.unlock.test_fail_multiline_require(),
-        )
+        .addInput(contractTestMultiLineRequiresUtxo, contractTestMultiLineRequires.unlock.test_fail_multiline_require())
         .addOutput({ to: contractTestMultiLineRequires.address, amount: 1000n });
 
-      expect(transaction).toFailRequireWith('Test.cash:26 Require statement failed at input 0 in contract Test.cash at line 26 with the following message: 1 should equal 2.');
+      expect(transaction).toFailRequireWith(
+        'Test.cash:26 Require statement failed at input 0 in contract Test.cash at line 26 with the following message: 1 should equal 2.',
+      );
       expect(transaction).toFailRequireWith(`Failing statement: require(
       1 == 2,
       "1 should equal 2"
@@ -500,7 +549,9 @@ describe('Debugging tests', () => {
         )
         .addOutput({ to: contractTestMultiLineRequires.address, amount: 1000n });
 
-      expect(transaction).toFailRequireWith('Test.cash:35 Require statement failed at input 0 in contract Test.cash at line 35 with the following message: 1 should equal 2.');
+      expect(transaction).toFailRequireWith(
+        'Test.cash:35 Require statement failed at input 0 in contract Test.cash at line 35 with the following message: 1 should equal 2.',
+      );
       expect(transaction).toFailRequireWith(`Failing statement: require(
       1 == 2,
       "1 should equal 2"
@@ -517,7 +568,9 @@ describe('Debugging tests', () => {
         )
         .addOutput({ to: contractTestMultiLineRequires.address, amount: 1000n });
 
-      expect(transaction).toFailRequireWith('Test.cash:51 Require statement failed at input 0 in contract Test.cash at line 51.');
+      expect(transaction).toFailRequireWith(
+        'Test.cash:51 Require statement failed at input 0 in contract Test.cash at line 51.',
+      );
       expect(transaction).toFailRequireWith(`Failing statement: require(
       !(
         0x000000
@@ -542,7 +595,9 @@ describe('Debugging tests', () => {
         )
         .addOutput({ to: contractTestMultiLineRequires.address, amount: 1000n });
 
-      expect(transaction).toFailRequireWith('Test.cash:69 Require statement failed at input 0 in contract Test.cash at line 69.');
+      expect(transaction).toFailRequireWith(
+        'Test.cash:69 Require statement failed at input 0 in contract Test.cash at line 69.',
+      );
       expect(transaction).toFailRequireWith(`Failing statement: require(
       new LockingBytecodeP2PKH(
         hash160(0x000000)
@@ -560,8 +615,10 @@ describe('Debugging tests', () => {
         .addInput(contractTestRequireInsideLoopUtxo, contractTestRequireInsideLoop.unlock.test_require_inside_loop())
         .addOutput({ to: contractTestRequireInsideLoop.address, amount: 10000n });
 
-      expect(transaction).toFailRequireWith('Test.cash:7 Require statement failed at input 0 in contract Test.cash at line 7 with the following message: i should be less than 6.');
-      expect(transaction).toFailRequireWith('Failing statement: require(i < 6, \'i should be less than 6\')');
+      expect(transaction).toFailRequireWith(
+        'Test.cash:7 Require statement failed at input 0 in contract Test.cash at line 7 with the following message: i should be less than 6.',
+      );
+      expect(transaction).toFailRequireWith("Failing statement: require(i < 6, 'i should be less than 6')");
     });
 
     it('should fail a require statement inside a while loop', async () => {
@@ -569,8 +626,10 @@ describe('Debugging tests', () => {
         .addInput(contractTestRequireInsideLoopUtxo, contractTestRequireInsideLoop.unlock.test_require_inside_while_loop())
         .addOutput({ to: contractTestRequireInsideLoop.address, amount: 10000n });
 
-      expect(transaction).toFailRequireWith('Test.cash:16 Require statement failed at input 0 in contract Test.cash at line 16 with the following message: while i should be less than 6.');
-      expect(transaction).toFailRequireWith('Failing statement: require(i < 6, \'while i should be less than 6\')');
+      expect(transaction).toFailRequireWith(
+        'Test.cash:16 Require statement failed at input 0 in contract Test.cash at line 16 with the following message: while i should be less than 6.',
+      );
+      expect(transaction).toFailRequireWith("Failing statement: require(i < 6, 'while i should be less than 6')");
     });
 
     it('should fail a require statement inside a for loop', async () => {
@@ -578,8 +637,10 @@ describe('Debugging tests', () => {
         .addInput(contractTestRequireInsideLoopUtxo, contractTestRequireInsideLoop.unlock.test_require_inside_for_loop())
         .addOutput({ to: contractTestRequireInsideLoop.address, amount: 10000n });
 
-      expect(transaction).toFailRequireWith('Test.cash:26 Require statement failed at input 0 in contract Test.cash at line 26 with the following message: for i should be less than 2.');
-      expect(transaction).toFailRequireWith('Failing statement: require(i < 2, \'for i should be less than 2\')');
+      expect(transaction).toFailRequireWith(
+        'Test.cash:26 Require statement failed at input 0 in contract Test.cash at line 26 with the following message: for i should be less than 2.',
+      );
+      expect(transaction).toFailRequireWith("Failing statement: require(i < 2, 'for i should be less than 2')");
     });
 
     it('should fail the correct require statement inside complex nested loops', async () => {
@@ -587,8 +648,10 @@ describe('Debugging tests', () => {
         .addInput(contractTestRequireInsideLoopUtxo, contractTestRequireInsideLoop.unlock.test_require_inside_loop_complex())
         .addOutput({ to: contractTestRequireInsideLoop.address, amount: 10000n });
 
-      expect(transaction).toFailRequireWith('Test.cash:41 Require statement failed at input 0 in contract Test.cash at line 41 with the following message: k should be less than 2.');
-      expect(transaction).toFailRequireWith('Failing statement: require(k < 2, \'k should be less than 2\')');
+      expect(transaction).toFailRequireWith(
+        'Test.cash:41 Require statement failed at input 0 in contract Test.cash at line 41 with the following message: k should be less than 2.',
+      );
+      expect(transaction).toFailRequireWith("Failing statement: require(k < 2, 'k should be less than 2')");
     });
   });
 
@@ -599,21 +662,17 @@ describe('Debugging tests', () => {
     const contractTestRequiresUtxo = provider.addUtxo(contractTestRequires.address, randomUtxo());
 
     const contractTestMultiLineRequires = new Contract(artifactTestMultilineRequires, [], { provider });
-    const contractTestMultiLineRequiresUtxo = provider.addUtxo(
-      contractTestMultiLineRequires.address,
-      randomUtxo(),
-    );
+    const contractTestMultiLineRequiresUtxo = provider.addUtxo(contractTestMultiLineRequires.address, randomUtxo());
 
     // test_invalid_split_range
     it('should fail with correct error message when an invalid OP_SPLIT range is used', async () => {
       const transaction = new TransactionBuilder({ provider })
-        .addInput(
-          contractTestRequiresUtxo,
-          contractTestRequires.unlock.test_invalid_split_range(),
-        )
+        .addInput(contractTestRequiresUtxo, contractTestRequires.unlock.test_invalid_split_range())
         .addOutput({ to: contractTestRequires.address, amount: 1000n });
 
-      expect(() => transaction.debug()).toThrow('Test.cash:68 Error in transaction at input 0 in contract Test.cash at line 68.');
+      expect(() => transaction.debug()).toThrow(
+        'Test.cash:68 Error in transaction at input 0 in contract Test.cash at line 68.',
+      );
       expect(() => transaction.debug()).toThrow('Failing statement: test.split(4)');
       expect(() => transaction.debug()).toThrow(`Reason: ${AuthenticationErrorCommon.invalidSplitIndex}`);
     });
@@ -621,13 +680,12 @@ describe('Debugging tests', () => {
     // test_invalid_input_index
     it('should fail with correct error message when an invalid input index is used', async () => {
       const transaction = new TransactionBuilder({ provider })
-        .addInput(
-          contractTestRequiresUtxo,
-          contractTestRequires.unlock.test_invalid_input_index(),
-        )
+        .addInput(contractTestRequiresUtxo, contractTestRequires.unlock.test_invalid_input_index())
         .addOutput({ to: contractTestRequires.address, amount: 1000n });
 
-      expect(() => transaction.debug()).toThrow('Test.cash:73 Error in transaction at input 0 in contract Test.cash at line 73.');
+      expect(() => transaction.debug()).toThrow(
+        'Test.cash:73 Error in transaction at input 0 in contract Test.cash at line 73.',
+      );
       expect(() => transaction.debug()).toThrow('Failing statement: tx.inputs[5].value');
       expect(() => transaction.debug()).toThrow(`Reason: ${AuthenticationErrorCommon.invalidTransactionUtxoIndex}`);
     });
@@ -635,13 +693,12 @@ describe('Debugging tests', () => {
     // test_multiline_non_require_error
     it('should fail with correct error message and statement when a multiline non-require statement fails', async () => {
       const transaction = new TransactionBuilder({ provider })
-        .addInput(
-          contractTestMultiLineRequiresUtxo,
-          contractTestMultiLineRequires.unlock.test_multiline_non_require_error(),
-        )
+        .addInput(contractTestMultiLineRequiresUtxo, contractTestMultiLineRequires.unlock.test_multiline_non_require_error())
         .addOutput({ to: contractTestMultiLineRequires.address, amount: 1000n });
 
-      expect(() => transaction.debug()).toThrow('Test.cash:43 Error in transaction at input 0 in contract Test.cash at line 43.');
+      expect(() => transaction.debug()).toThrow(
+        'Test.cash:43 Error in transaction at input 0 in contract Test.cash at line 43.',
+      );
       expect(() => transaction.debug()).toThrow(`Failing statement: tx.outputs[
         5
       ].value`);
@@ -710,90 +767,70 @@ describe('Debugging tests', () => {
 
     it('should fail the TestExtensions test if an incorrect log is expected', async () => {
       const transaction = new TransactionBuilder({ provider })
-        .addInput(
-          contractTestRequiresUtxo,
-          contractTestRequires.unlock.test_logs(),
-        )
+        .addInput(contractTestRequiresUtxo, contractTestRequires.unlock.test_logs())
         .addOutput({ to: contractTestRequires.address, amount: 10000n });
 
-      expect(
-        () => expect(transaction).toLog('^This is definitely not the log$'),
-      ).toThrow(/Expected: .*This is definitely not the log.*\nReceived: (.|\n)*?\[Input #0] Test.cash:4 Hello World/);
+      expect(() => expect(transaction).toLog('^This is definitely not the log$')).toThrow(
+        /Expected: .*This is definitely not the log.*\nReceived: (.|\n)*?\[Input #0] Test.cash:4 Hello World/,
+      );
     });
 
     it('should fail the TestExtensions test if a log is logged that is NOT expected', async () => {
       const transaction = new TransactionBuilder({ provider })
-        .addInput(
-          contractTestRequiresUtxo,
-          contractTestRequires.unlock.test_logs(),
-        )
+        .addInput(contractTestRequiresUtxo, contractTestRequires.unlock.test_logs())
         .addOutput({ to: contractTestRequires.address, amount: 10000n });
 
-      expect(
-        () => expect(transaction).not.toLog('^\\[Input #0] Test.cash:4 Hello World$'),
-      ).toThrow(
+      expect(() => expect(transaction).not.toLog('^\\[Input #0] Test.cash:4 Hello World$')).toThrow(
         /Expected: not .*\[Input #0] Test.cash:4 Hello World.*\nReceived: (.|\n)*?\[Input #0] Test.cash:4 Hello World/,
       );
 
-      expect(
-        () => expect(transaction).not.toLog(),
-      ).toThrow(/Expected: not .*undefined.*\nReceived: (.|\n)*?\[Input #0] Test.cash:4 Hello World/);
+      expect(() => expect(transaction).not.toLog()).toThrow(
+        /Expected: not .*undefined.*\nReceived: (.|\n)*?\[Input #0] Test.cash:4 Hello World/,
+      );
     });
 
     it('should fail the TestExtensions test if a log is expected where no log is logged', async () => {
       const transaction = new TransactionBuilder({ provider })
-        .addInput(
-          contractTestRequiresUtxo,
-          contractTestRequires.unlock.test_no_logs(),
-        )
+        .addInput(contractTestRequiresUtxo, contractTestRequires.unlock.test_no_logs())
         .addOutput({ to: contractTestRequires.address, amount: 10000n });
 
-      expect(
-        () => expect(transaction).toLog('Hello World'),
-      ).toThrow(/Expected: .*Hello World.*\nReceived: (.|\n)*?undefined/);
+      expect(() => expect(transaction).toLog('Hello World')).toThrow(
+        /Expected: .*Hello World.*\nReceived: (.|\n)*?undefined/,
+      );
     });
 
     it('should fail the TestExtensions test if an incorrect require error message is expected', async () => {
       const transaction = new TransactionBuilder({ provider })
-        .addInput(
-          contractTestRequiresUtxo,
-          contractTestRequires.unlock.test_require(),
-        )
+        .addInput(contractTestRequiresUtxo, contractTestRequires.unlock.test_require())
         .addOutput({ to: contractTestRequires.address, amount: 10000n });
 
-      expect(
-        () => expect(transaction).toFailRequireWith('1 should equal 3'),
-      ).toThrow(/Expected pattern: .*1 should equal 3.*\nReceived string: (.|\n)*?1 should equal 2/);
+      expect(() => expect(transaction).toFailRequireWith('1 should equal 3')).toThrow(
+        /Expected pattern: .*1 should equal 3.*\nReceived string: (.|\n)*?1 should equal 2/,
+      );
     });
 
     it('should fail the TestExtensions test if a require error message is expected where no error is thrown', async () => {
       const transaction = new TransactionBuilder({ provider })
-        .addInput(
-          contractTestRequiresUtxo,
-          contractTestRequires.unlock.test_require_no_failure(),
-        )
+        .addInput(contractTestRequiresUtxo, contractTestRequires.unlock.test_require_no_failure())
         .addOutput({ to: contractTestRequires.address, amount: 10000n });
 
-      expect(
-        () => expect(transaction).toFailRequireWith('1 should equal 3'),
-      ).toThrow(/Contract function did not fail a require statement/);
+      expect(() => expect(transaction).toFailRequireWith('1 should equal 3')).toThrow(
+        /Contract function did not fail a require statement/,
+      );
     });
 
     it('should fail the TestExtensions test if an error is thrown where it is NOT expected', async () => {
       const transaction = new TransactionBuilder({ provider })
-        .addInput(
-          contractTestRequiresUtxo,
-          contractTestRequires.unlock.test_require(),
-        )
+        .addInput(contractTestRequiresUtxo, contractTestRequires.unlock.test_require())
         .addOutput({ to: contractTestRequires.address, amount: 10000n });
 
-      expect(
-        () => expect(transaction).not.toFailRequireWith('1 should equal 2'),
-      ).toThrow(/Expected pattern: not .*1 should equal 2.*\nReceived string: (.|\n)*?1 should equal 2/);
+      expect(() => expect(transaction).not.toFailRequireWith('1 should equal 2')).toThrow(
+        /Expected pattern: not .*1 should equal 2.*\nReceived string: (.|\n)*?1 should equal 2/,
+      );
 
-      expect(
-        () => expect(transaction).not.toFailRequire(),
-      ).toThrow(/Contract function failed a require statement\.*\nReceived string: (.|\n)*?1 should equal 2/);
+      expect(() => expect(transaction).not.toFailRequire()).toThrow(
+        /Contract function failed a require statement\.*\nReceived string: (.|\n)*?1 should equal 2/,
+      );
     });
   });
 
@@ -818,9 +855,9 @@ describe('Debugging tests', () => {
 
       const utxos = await provider.getUtxos(aliceAddress);
 
-      expect(() => (
-        new TransactionBuilder({ provider }).addInputs(utxos, new SignatureTemplate(bobPriv).unlockP2PKH())
-      )).toThrow(UnlockerLockingBytecodeMismatchError);
+      expect(() =>
+        new TransactionBuilder({ provider }).addInputs(utxos, new SignatureTemplate(bobPriv).unlockP2PKH()),
+      ).toThrow(UnlockerLockingBytecodeMismatchError);
     });
   });
 
@@ -844,7 +881,9 @@ describe('Debugging tests', () => {
 
       expect(transaction.getLibauthTemplate().supported[0]).toBe(vmTarget ?? DEFAULT_VM_TARGET);
 
-      const expectedLog = new RegExp(`^\\[Input #0] Test.cash:10 0x[0-9a-f]{130} 0x${binToHex(alicePub)} 1000 0xbeef 1 test true$`);
+      const expectedLog = new RegExp(
+        `^\\[Input #0] Test.cash:10 0x[0-9a-f]{130} 0x${binToHex(alicePub)} 1000 0xbeef 1 test true$`,
+      );
       expect(transaction).toLog(expectedLog);
     });
   });
@@ -854,8 +893,12 @@ describe('VM Resources', () => {
   it('Should output VM resource usage', async () => {
     const provider = new MockNetworkProvider();
 
-    const contractSingleFunction = new Contract({ ...artifactTestSingleFunction, contractName: 'SingleFunction' }, [], { provider });
-    const contractZeroHandling = new Contract({ ...artifactTestZeroHandling, contractName: 'ZeroHandling' }, [0n], { provider });
+    const contractSingleFunction = new Contract({ ...artifactTestSingleFunction, contractName: 'SingleFunction' }, [], {
+      provider,
+    });
+    const contractZeroHandling = new Contract({ ...artifactTestZeroHandling, contractName: 'ZeroHandling' }, [0n], {
+      provider,
+    });
 
     provider.addUtxo(contractSingleFunction.address, randomUtxo());
     provider.addUtxo(contractZeroHandling.address, randomUtxo());
@@ -915,7 +958,9 @@ describe('Debugging tests - user-defined function frames', () => {
 
     // The artifact's inline ranges tie the merged require back to the function's own frame, so
     // inlining is transparent: the failure reads like the defined variant below
-    expect(transaction).toFailRequireWith('Test.cash:4 Require statement failed at input 0 in contract Test, function checkValue (Test.cash, line 4) with the following message: value must be positive.');
+    expect(transaction).toFailRequireWith(
+      'Test.cash:4 Require statement failed at input 0 in contract Test, function checkValue (Test.cash, line 4) with the following message: value must be positive.',
+    );
     expect(transaction).toFailRequireWith('Failing statement: require(value > 0, "value must be positive")');
   });
 
@@ -924,7 +969,9 @@ describe('Debugging tests - user-defined function frames', () => {
       .addInput(contractUtxo, contract.unlock.spend(100n))
       .addOutput({ to: contract.address, amount: 10000n });
 
-    expect(transaction).toFailRequireWith('Test.cash:10 Require statement failed at input 0 in contract Test.cash at line 10 with the following message: x must be small.');
+    expect(transaction).toFailRequireWith(
+      'Test.cash:10 Require statement failed at input 0 in contract Test.cash at line 10 with the following message: x must be small.',
+    );
     expect(transaction).toFailRequireWith('Failing statement: require(x < 100, "x must be small")');
   });
 
@@ -936,7 +983,9 @@ describe('Debugging tests - user-defined function frames', () => {
       .addInput(nestedUtxo, nestedContract.unlock.spend(0n))
       .addOutput({ to: nestedContract.address, amount: 10000n });
 
-    expect(transaction).toFailRequireWith('Test.cash:3 Require statement failed at input 0 in contract Test, function assertPositive (Test.cash, line 3) with the following message: value must be positive.');
+    expect(transaction).toFailRequireWith(
+      'Test.cash:3 Require statement failed at input 0 in contract Test, function assertPositive (Test.cash, line 3) with the following message: value must be positive.',
+    );
     expect(transaction).toFailRequireWith(`  at assertPositive (Test.cash:3) — require(value > 0, "value must be positive");
   at validate (Test.cash:7) — assertPositive(amount)
   at Test.cash:13 — validate(x)`);
@@ -952,7 +1001,9 @@ describe('Debugging tests - user-defined function frames', () => {
 
     // The trace is identical to the inlined variant: runtime callers come from the VM's control
     // stack instead of inline ranges, but the displayed stack is the same
-    expect(transaction).toFailRequireWith('Test.cash:3 Require statement failed at input 0 in contract Test, function assertPositive (Test.cash, line 3) with the following message: value must be positive.');
+    expect(transaction).toFailRequireWith(
+      'Test.cash:3 Require statement failed at input 0 in contract Test, function assertPositive (Test.cash, line 3) with the following message: value must be positive.',
+    );
     expect(transaction).toFailRequireWith(`  at assertPositive (Test.cash:3) — require(value > 0, "value must be positive");
   at validate (Test.cash:7) — assertPositive(amount)
   at Test.cash:13 — validate(x)`);
@@ -966,8 +1017,11 @@ describe('Debugging tests - user-defined function frames', () => {
       .addInput(nestedUtxo, nestedContract.unlock.spend(0n))
       .addOutput({ to: nestedContract.address, amount: 10000n });
 
-    expect(transaction).toFailRequireWith('nested_helpers.cash:3 Require statement failed at input 0 in contract Test, function assertPositive (nested_helpers.cash, line 3) with the following message: value must be positive.');
-    expect(transaction).toFailRequireWith(`  at assertPositive (nested_helpers.cash:3) — require(value > 0, "value must be positive");
+    expect(transaction).toFailRequireWith(
+      'nested_helpers.cash:3 Require statement failed at input 0 in contract Test, function assertPositive (nested_helpers.cash, line 3) with the following message: value must be positive.',
+    );
+    expect(transaction)
+      .toFailRequireWith(`  at assertPositive (nested_helpers.cash:3) — require(value > 0, "value must be positive");
   at validate (nested_helpers.cash:7) — assertPositive(amount)
   at Test.cash:6 — validate(x)`);
   });
@@ -982,7 +1036,9 @@ describe('Debugging tests - user-defined function frames', () => {
 
     // The invoke of bigCheck sits inside the inlined wrapper's body within the contract; the
     // inline range and the invoke's position within it give wrapper its own hop
-    expect(transaction).toFailRequireWith('Test.cash:3 Require statement failed at input 0 in contract Test, function bigCheck (Test.cash, line 3) with the following message: v must be positive.');
+    expect(transaction).toFailRequireWith(
+      'Test.cash:3 Require statement failed at input 0 in contract Test, function bigCheck (Test.cash, line 3) with the following message: v must be positive.',
+    );
     expect(transaction).toFailRequireWith(`  at bigCheck (Test.cash:3) — require(v > 0, "v must be positive");
   at wrapper (Test.cash:8) — bigCheck(v)
   at Test.cash:13 — wrapper(x)`);
@@ -999,7 +1055,9 @@ describe('Debugging tests - user-defined function frames', () => {
     // The inlined innerCheck attributes through deepHelper's inline ranges; the runtime hops come
     // from the VM's control stack, with the inlined middle recovered from the position of the
     // deepHelper invoke within middle's inline range in outerHelper
-    expect(transaction).toFailRequireWith('Test.cash:3 Require statement failed at input 0 in contract Test, function innerCheck (Test.cash, line 3) with the following message: v must be positive.');
+    expect(transaction).toFailRequireWith(
+      'Test.cash:3 Require statement failed at input 0 in contract Test, function innerCheck (Test.cash, line 3) with the following message: v must be positive.',
+    );
     expect(transaction).toFailRequireWith(`  at innerCheck (Test.cash:3) — require(v > 0, "v must be positive");
   at deepHelper (Test.cash:7) — innerCheck(v)
   at middle (Test.cash:12) — deepHelper(v)
@@ -1015,7 +1073,9 @@ describe('Debugging tests - user-defined function frames', () => {
       .addInput(multilineUtxo, multilineContract.unlock.spend(0n))
       .addOutput({ to: multilineContract.address, amount: 10000n });
 
-    expect(transaction).toFailRequireWith('Test.cash:3 Require statement failed at input 0 in contract Test, function checkRange (Test.cash, line 3) with the following message: value must be positive.');
+    expect(transaction).toFailRequireWith(
+      'Test.cash:3 Require statement failed at input 0 in contract Test, function checkRange (Test.cash, line 3) with the following message: value must be positive.',
+    );
     expect(transaction).toFailRequireWith(`Failing statement: require(
     value > 0,
     "value must be positive"
@@ -1031,7 +1091,9 @@ describe('Debugging tests - user-defined function frames', () => {
 
     // Inlining is transparent for debugging: the failure reads exactly like the defined
     // (OP_DEFINE'd) form of the same function — see the defined variants below
-    expect(transaction).toFailRequireWith('function_helpers.cash:3 Require statement failed at input 0 in contract Test, function assertPositive (function_helpers.cash, line 3) with the following message: value must be positive.');
+    expect(transaction).toFailRequireWith(
+      'function_helpers.cash:3 Require statement failed at input 0 in contract Test, function assertPositive (function_helpers.cash, line 3) with the following message: value must be positive.',
+    );
     expect(transaction).toFailRequireWith('Failing statement: require(value > 0, "value must be positive")');
   });
 
@@ -1056,7 +1118,9 @@ describe('Debugging tests - user-defined function frames', () => {
       .addInput(importedDefinedUtxo, importedDefinedContract.unlock.spend(0n))
       .addOutput({ to: importedDefinedContract.address, amount: 10000n });
 
-    expect(transaction).toFailRequireWith('function_helpers.cash:3 Require statement failed at input 0 in contract Test, function assertPositive (function_helpers.cash, line 3) with the following message: value must be positive.');
+    expect(transaction).toFailRequireWith(
+      'function_helpers.cash:3 Require statement failed at input 0 in contract Test, function assertPositive (function_helpers.cash, line 3) with the following message: value must be positive.',
+    );
     expect(transaction).toFailRequireWith('Failing statement: require(value > 0, "value must be positive")');
   });
 
@@ -1076,7 +1140,9 @@ describe('Debugging tests - user-defined function frames', () => {
       .addInput(multiReturnUtxo, multiReturnContract.unlock.spend(14n))
       .addOutput({ to: multiReturnContract.address, amount: 10000n });
 
-    expect(failingTransaction).toFailRequireWith('Test.cash:10 Require statement failed at input 0 in contract Test.cash at line 10 with the following message: remainder should be 1.');
+    expect(failingTransaction).toFailRequireWith(
+      'Test.cash:10 Require statement failed at input 0 in contract Test.cash at line 10 with the following message: remainder should be 1.',
+    );
   });
 
   it('logs intermediate results that get optimised out inside a function', () => {

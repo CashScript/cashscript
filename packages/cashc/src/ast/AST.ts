@@ -65,9 +65,7 @@ export class ConstantDefinitionNode extends Node implements Named, Typed {
 }
 
 export class ImportNode extends Node {
-  constructor(
-    public path: string,
-  ) {
+  constructor(public path: string) {
     super();
   }
 
@@ -135,9 +133,9 @@ export class ParameterNode extends Node implements Named, Typed {
 
 export type DefinitionNode = VariableDefinitionNode | ConstantDefinitionNode | FunctionDefinitionNode | ParameterNode;
 
-export abstract class StatementNode extends Node { }
-export abstract class ControlStatementNode extends StatementNode { }
-export abstract class NonControlStatementNode extends StatementNode { }
+export abstract class StatementNode extends Node {}
+export abstract class ControlStatementNode extends StatementNode {}
+export abstract class NonControlStatementNode extends StatementNode {}
 
 export class VariableDefinitionNode extends NonControlStatementNode implements Named, Typed {
   symbol?: Symbol;
@@ -220,9 +218,7 @@ export class RequireNode extends NonControlStatementNode {
 }
 
 export class ConsoleStatementNode extends NonControlStatementNode {
-  constructor(
-    public parameters: ConsoleParameterNode[],
-  ) {
+  constructor(public parameters: ConsoleParameterNode[]) {
     super();
   }
 
@@ -232,9 +228,7 @@ export class ConsoleStatementNode extends NonControlStatementNode {
 }
 
 export class FunctionCallStatementNode extends NonControlStatementNode {
-  constructor(
-    public functionCall: FunctionCallNode,
-  ) {
+  constructor(public functionCall: FunctionCallNode) {
     super();
   }
 
@@ -244,9 +238,7 @@ export class FunctionCallStatementNode extends NonControlStatementNode {
 }
 
 export class ReturnNode extends NonControlStatementNode {
-  constructor(
-    public expressions: ExpressionNode[],
-  ) {
+  constructor(public expressions: ExpressionNode[]) {
     super();
   }
 
@@ -315,9 +307,7 @@ export class ForNode extends ControlStatementNode {
 export class BlockNode extends Node {
   symbolTable?: SymbolTable;
 
-  constructor(
-    public statements?: StatementNode[],
-  ) {
+  constructor(public statements?: StatementNode[]) {
     super();
   }
 
@@ -425,9 +415,7 @@ export class UnaryOpNode extends ExpressionNode {
 }
 
 export class NullaryOpNode extends ExpressionNode {
-  constructor(
-    public operator: NullaryOperator,
-  ) {
+  constructor(public operator: NullaryOperator) {
     super();
   }
 
@@ -437,9 +425,7 @@ export class NullaryOpNode extends ExpressionNode {
 }
 
 export class ArrayNode extends ExpressionNode {
-  constructor(
-    public elements: ExpressionNode[],
-  ) {
+  constructor(public elements: ExpressionNode[]) {
     super();
   }
 
@@ -451,9 +437,7 @@ export class ArrayNode extends ExpressionNode {
 export class IdentifierNode extends ExpressionNode implements Named {
   symbol?: Symbol;
 
-  constructor(
-    public name: string,
-  ) {
+  constructor(public name: string) {
     super();
   }
 
@@ -474,9 +458,7 @@ export abstract class LiteralNode<T = any> extends ExpressionNode {
 }
 
 export class BoolLiteralNode extends LiteralNode<boolean> {
-  constructor(
-    public value: boolean,
-  ) {
+  constructor(public value: boolean) {
     super();
     this.type = PrimitiveType.BOOL;
   }
@@ -487,9 +469,7 @@ export class BoolLiteralNode extends LiteralNode<boolean> {
 }
 
 export class IntLiteralNode extends LiteralNode<bigint> {
-  constructor(
-    public value: bigint,
-  ) {
+  constructor(public value: bigint) {
     super();
     this.type = PrimitiveType.INT;
   }
@@ -514,9 +494,7 @@ export class StringLiteralNode extends LiteralNode<string> {
 }
 
 export class HexLiteralNode extends LiteralNode<Uint8Array> {
-  constructor(
-    public value: Uint8Array,
-  ) {
+  constructor(public value: Uint8Array) {
     super();
     this.type = new BytesType(value.byteLength);
   }

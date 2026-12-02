@@ -9,7 +9,8 @@ const fixtureModules = await loadFixtureModules();
 
 describe('Code generation & target code optimisation', () => {
   it('should have a fixture module for every valid contract file', () => {
-    const cashFiles = fs.readdirSync(new URL('../valid-contract-files', import.meta.url))
+    const cashFiles = fs
+      .readdirSync(new URL('../valid-contract-files', import.meta.url))
       .filter((fn) => fn.endsWith('.cash'))
       .map((fn) => `valid-contract-files/${fn}`);
 

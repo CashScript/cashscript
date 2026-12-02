@@ -1,13 +1,5 @@
 import { hexToBin, VmNumberError } from '@bitauth/libauth';
-import {
-  decodeBool,
-  decodeInt,
-  decodeString,
-  encodeBool,
-  encodeInt,
-  encodeString,
-  placeholder,
-} from '../src/index.js';
+import { decodeBool, decodeInt, decodeString, encodeBool, encodeInt, encodeString, placeholder } from '../src/index.js';
 
 describe('data utils', () => {
   describe('encodeBool()', () => {

@@ -5,10 +5,7 @@ import { ThrowingErrorListener, CashScriptErrorListener, ForwardingErrorListener
 import CashScriptLexer from './grammar/CashScriptLexer.js';
 import CashScriptParser from './grammar/CashScriptParser.js';
 
-export function parseCode(
-  code: string,
-  errorListener: CashScriptErrorListener = ThrowingErrorListener.INSTANCE,
-): Ast {
+export function parseCode(code: string, errorListener: CashScriptErrorListener = ThrowingErrorListener.INSTANCE): Ast {
   const syntaxErrorListener = new ForwardingErrorListener(errorListener);
 
   // Lexing (throwing on errors)

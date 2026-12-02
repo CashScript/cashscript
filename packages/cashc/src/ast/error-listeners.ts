@@ -62,12 +62,7 @@ export class ThrowingErrorListener<TSymbol> extends ErrorListener<TSymbol> {
   }
 }
 
-function createParseError(
-  line: number,
-  charPositionInLine: number,
-  message: string,
-  offendingSymbol?: unknown,
-): ParseError {
+function createParseError(line: number, charPositionInLine: number, message: string, offendingSymbol?: unknown): ParseError {
   const capitalisedMessage = message.charAt(0).toUpperCase() + message.slice(1);
   const token = getToken(offendingSymbol);
   const location = getTokenLocation(token) ?? createEmptyLocation(line, charPositionInLine);
@@ -75,10 +70,7 @@ function createParseError(
   return new ParseError(capitalisedMessage, location);
 }
 
-function normaliseSyntaxErrorMessage(
-  message: string,
-  offendingSymbol: unknown,
-): string {
+function normaliseSyntaxErrorMessage(message: string, offendingSymbol: unknown): string {
   const token = getToken(offendingSymbol);
   const tokenText = getTokenText(token);
   if (!tokenText) return message;

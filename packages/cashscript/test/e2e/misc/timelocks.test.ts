@@ -1,12 +1,5 @@
 import { Contract, SignatureTemplate, ElectrumNetworkProvider, MockNetworkProvider } from '../../../src/index.js';
-import {
-  bobAddress,
-  bobPub,
-  carolPkh,
-  carolPub,
-  carolAddress,
-  carolPriv,
-} from '../../fixture/vars.js';
+import { bobAddress, bobPub, carolPkh, carolPub, carolAddress, carolPriv } from '../../fixture/vars.js';
 import { Network } from '../../../src/interfaces.js';
 import { utxoComparator, calculateDust, randomUtxo, isNonTokenUtxo } from '../../../src/utils.js';
 import p2pkhArtifact from '../../fixture/p2pkh.artifact.js';
@@ -15,9 +8,7 @@ import { TransactionBuilder } from '../../../src/TransactionBuilder.js';
 import { addUtxo, getTxOutputs } from '../../test-util.js';
 
 describe('Timelocks', () => {
-  const provider = process.env.TESTS_USE_CHIPNET
-    ? new ElectrumNetworkProvider(Network.CHIPNET)
-    : new MockNetworkProvider();
+  const provider = process.env.TESTS_USE_CHIPNET ? new ElectrumNetworkProvider(Network.CHIPNET) : new MockNetworkProvider();
 
   let p2pkhInstance: Contract<typeof p2pkhArtifact>;
   let twtInstance: Contract<typeof twtArtifact>;

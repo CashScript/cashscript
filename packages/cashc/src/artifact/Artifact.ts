@@ -1,6 +1,4 @@
-import {
-  Artifact, CompilerOptions, DebugInformation, Script, scriptToAsm,
-} from '@cashscript/utils';
+import { Artifact, CompilerOptions, DebugInformation, Script, scriptToAsm } from '@cashscript/utils';
 import { version } from '../index.js';
 import { Ast } from '../ast/AST.js';
 
@@ -15,8 +13,10 @@ export function generateArtifact(
   const { contract } = ast;
   if (!contract) throw new Error('Internal error: cannot generate an artifact for a source file with no contract');
 
-  const constructorInputs = contract.parameters
-    .map((parameter) => ({ name: parameter.name, type: parameter.type.toString() }));
+  const constructorInputs = contract.parameters.map((parameter) => ({
+    name: parameter.name,
+    type: parameter.type.toString(),
+  }));
 
   const abi = contract.functions.map((func) => ({
     name: func.name,

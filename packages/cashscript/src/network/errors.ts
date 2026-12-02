@@ -1,6 +1,9 @@
 // Base class for errors returned by a network provider when broadcasting a transaction.
 export class NetworkProviderError extends Error {
-  constructor(message: string, public originalError: string) {
+  constructor(
+    message: string,
+    public originalError: string,
+  ) {
     super(message);
   }
 }

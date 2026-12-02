@@ -6,9 +6,7 @@ import { aliceAddress } from '../fixture/vars.js';
 import artifact from '../fixture/announcement.artifact.js';
 
 describe('Announcement', () => {
-  const provider = process.env.TESTS_USE_CHIPNET
-    ? new ElectrumNetworkProvider(Network.CHIPNET)
-    : new MockNetworkProvider();
+  const provider = process.env.TESTS_USE_CHIPNET ? new ElectrumNetworkProvider(Network.CHIPNET) : new MockNetworkProvider();
 
   const announcement = new Contract(artifact, [], { provider });
   const minerFee = 1000n;
@@ -33,7 +31,9 @@ describe('Announcement', () => {
 
       // then
       await expect(txPromise).rejects.toThrow(FailedRequireError);
-      await expect(txPromise).rejects.toThrow('Announcement.cash:16 Require statement failed at input 0 in contract Announcement.cash at line 16.');
+      await expect(txPromise).rejects.toThrow(
+        'Announcement.cash:16 Require statement failed at input 0 in contract Announcement.cash at line 16.',
+      );
       await expect(txPromise).rejects.toThrow('Failing statement: require(tx.outputs[0].value == 0)');
     });
 
@@ -50,7 +50,9 @@ describe('Announcement', () => {
 
       // then
       await expect(txPromise).rejects.toThrow(FailedRequireError);
-      await expect(txPromise).rejects.toThrow('Announcement.cash:17 Require statement failed at input 0 in contract Announcement.cash at line 17.');
+      await expect(txPromise).rejects.toThrow(
+        'Announcement.cash:17 Require statement failed at input 0 in contract Announcement.cash at line 17.',
+      );
       await expect(txPromise).rejects.toThrow('Failing statement: require(tx.outputs[0].lockingBytecode == announcement)');
     });
 
@@ -70,7 +72,9 @@ describe('Announcement', () => {
 
       // then
       await expect(txPromise).rejects.toThrow(FailedRequireError);
-      await expect(txPromise).rejects.toThrow('Announcement.cash:25 Require statement failed at input 0 in contract Announcement.cash at line 25.');
+      await expect(txPromise).rejects.toThrow(
+        'Announcement.cash:25 Require statement failed at input 0 in contract Announcement.cash at line 25.',
+      );
       await expect(txPromise).rejects.toThrow('Failing statement: require(tx.outputs[1].value == changeAmount)');
     });
 
@@ -89,8 +93,12 @@ describe('Announcement', () => {
 
       // then
       await expect(txPromise).rejects.toThrow(FailedRequireError);
-      await expect(txPromise).rejects.toThrow('Announcement.cash:24 Require statement failed at input 0 in contract Announcement.cash at line 24.');
-      await expect(txPromise).rejects.toThrow('Failing statement: require(tx.outputs[1].lockingBytecode == tx.inputs[this.activeInputIndex].lockingBytecode)');
+      await expect(txPromise).rejects.toThrow(
+        'Announcement.cash:24 Require statement failed at input 0 in contract Announcement.cash at line 24.',
+      );
+      await expect(txPromise).rejects.toThrow(
+        'Failing statement: require(tx.outputs[1].lockingBytecode == tx.inputs[this.activeInputIndex].lockingBytecode)',
+      );
     });
 
     it('should succeed when announcing correct announcement', async () => {

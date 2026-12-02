@@ -76,15 +76,18 @@ export const getSighashTypeName = (sighashType: SighashType): string => {
     [SighashType.SIGHASH_ALL]: 'all_outputs',
     [SighashType.SIGHASH_ALL | SighashType.SIGHASH_ANYONECANPAY]: 'all_outputs_single_input',
     [SighashType.SIGHASH_ALL | SighashType.SIGHASH_UTXOS]: 'all_outputs_all_utxos',
-    [SighashType.SIGHASH_ALL | SighashType.SIGHASH_ANYONECANPAY | SighashType.SIGHASH_UTXOS]: 'all_outputs_single_input_INVALID_all_utxos',
+    [SighashType.SIGHASH_ALL | SighashType.SIGHASH_ANYONECANPAY | SighashType.SIGHASH_UTXOS]:
+      'all_outputs_single_input_INVALID_all_utxos',
     [SighashType.SIGHASH_SINGLE]: 'corresponding_output',
     [SighashType.SIGHASH_SINGLE | SighashType.SIGHASH_ANYONECANPAY]: 'corresponding_output_single_input',
     [SighashType.SIGHASH_SINGLE | SighashType.SIGHASH_UTXOS]: 'corresponding_output_all_utxos',
-    [SighashType.SIGHASH_SINGLE | SighashType.SIGHASH_ANYONECANPAY | SighashType.SIGHASH_UTXOS]: 'corresponding_output_single_input_INVALID_all_utxos',
+    [SighashType.SIGHASH_SINGLE | SighashType.SIGHASH_ANYONECANPAY | SighashType.SIGHASH_UTXOS]:
+      'corresponding_output_single_input_INVALID_all_utxos',
     [SighashType.SIGHASH_NONE]: 'no_outputs',
     [SighashType.SIGHASH_NONE | SighashType.SIGHASH_ANYONECANPAY]: 'no_outputs_single_input',
     [SighashType.SIGHASH_NONE | SighashType.SIGHASH_UTXOS]: 'no_outputs_all_utxos',
-    [SighashType.SIGHASH_NONE | SighashType.SIGHASH_ANYONECANPAY | SighashType.SIGHASH_UTXOS]: 'no_outputs_single_input_INVALID_all_utxos',
+    [SighashType.SIGHASH_NONE | SighashType.SIGHASH_ANYONECANPAY | SighashType.SIGHASH_UTXOS]:
+      'no_outputs_single_input_INVALID_all_utxos',
   };
 
   return sighashTypeNames[sighashType];
@@ -100,19 +103,21 @@ export const formatParametersForDebugging = (types: readonly AbiInput[], args: E
   // We reverse the arguments because the order of the arguments in the bytecode is reversed
   const typesAndArguments = zip(types, args).reverse();
 
-  return typesAndArguments.map(([input, arg]) => {
-    if (arg instanceof SignatureTemplate) {
-      const signatureAlgorithmName = getSignatureAlgorithmName(arg.signatureAlgorithm);
-      const sighashTypeName = getSighashTypeName(arg.sighashType);
-      return `<${input.name}.${signatureAlgorithmName}.${sighashTypeName}> // ${input.type}`;
-    }
+  return typesAndArguments
+    .map(([input, arg]) => {
+      if (arg instanceof SignatureTemplate) {
+        const signatureAlgorithmName = getSignatureAlgorithmName(arg.signatureAlgorithm);
+        const sighashTypeName = getSighashTypeName(arg.sighashType);
+        return `<${input.name}.${signatureAlgorithmName}.${sighashTypeName}> // ${input.type}`;
+      }
 
-    const typeStr = input.type === 'bytes' ? `bytes${arg.length}` : input.type;
+      const typeStr = input.type === 'bytes' ? `bytes${arg.length}` : input.type;
 
-    // we output these values as pushdata, comment will contain the type and the value of the variable
-    // e.g. <timeout> // int = <0xa08601>
-    return `<${input.name}> // ${typeStr} = <${`0x${binToHex(arg)}`}>`;
-  }).join('\n');
+      // we output these values as pushdata, comment will contain the type and the value of the variable
+      // e.g. <timeout> // int = <0xa08601>
+      return `<${input.name}> // ${typeStr} = <${`0x${binToHex(arg)}`}>`;
+    })
+    .join('\n');
 };
 
 export const formatBytecodeForDebugging = (artifact: Artifact): string => {
@@ -135,10 +140,12 @@ export const serialiseTokenDetails = (
   return {
     amount: token.amount.toString(),
     category: token.category instanceof Uint8Array ? binToHex(token.category) : token.category,
-    nft: token.nft ? {
-      capability: token.nft.capability,
-      commitment: token.nft.commitment instanceof Uint8Array ? binToHex(token.nft.commitment) : token.nft.commitment,
-    } : undefined,
+    nft: token.nft
+      ? {
+          capability: token.nft.capability,
+          commitment: token.nft.commitment instanceof Uint8Array ? binToHex(token.nft.commitment) : token.nft.commitment,
+        }
+      : undefined,
   };
 };
 
@@ -154,8 +161,8 @@ interface LibauthTemplateTokenDetails {
 export const getSignatureAndPubkeyFromP2PKHInput = (
   libauthInput: Input,
 ): { signature: Uint8Array; publicKey: Uint8Array } => {
-  const inputData = (assertSuccess(
-    decodeAuthenticationInstructions(libauthInput.unlockingBytecode))
+  const inputData = assertSuccess(
+    decodeAuthenticationInstructions(libauthInput.unlockingBytecode),
   ) as AuthenticationInstructionPush[];
   const signature = inputData[0].data;
   const publicKey = inputData[1].data;

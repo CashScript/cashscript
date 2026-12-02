@@ -4,10 +4,10 @@
 // see https://github.com/bitcoin/bips/blob/master/bip-0068.mediawiki#compatibility
 
 const SEQUENCE_FINAL = 0xffffffff;
-const SEQUENCE_LOCKTIME_DISABLE_FLAG = (1 << 31);
+const SEQUENCE_LOCKTIME_DISABLE_FLAG = 1 << 31;
 const SEQUENCE_LOCKTIME_GRANULARITY = 9;
 const SEQUENCE_LOCKTIME_MASK = 0x0000ffff;
-const SEQUENCE_LOCKTIME_TYPE_FLAG = (1 << 22);
+const SEQUENCE_LOCKTIME_TYPE_FLAG = 1 << 22;
 
 const BLOCKS_MAX = SEQUENCE_LOCKTIME_MASK;
 const SECONDS_MOD = 1 << SEQUENCE_LOCKTIME_GRANULARITY;

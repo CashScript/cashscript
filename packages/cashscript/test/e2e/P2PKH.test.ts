@@ -1,29 +1,20 @@
 import { binToHex } from '@bitauth/libauth';
 import {
-  Contract, SignatureTemplate, MockNetworkProvider, ElectrumNetworkProvider,
+  Contract,
+  SignatureTemplate,
+  MockNetworkProvider,
+  ElectrumNetworkProvider,
   FailedRequireError,
   TransactionBuilder,
 } from '../../src/index.js';
-import {
-  bobAddress,
-  bobPub,
-  bobPriv,
-  bobPkh,
-  alicePriv,
-  alicePub,
-  aliceAddress,
-} from '../fixture/vars.js';
+import { bobAddress, bobPub, bobPriv, bobPkh, alicePriv, alicePub, aliceAddress } from '../fixture/vars.js';
 import { addUtxo, gatherUtxos, getTxOutputs } from '../test-util.js';
 import { Network } from '../../src/interfaces.js';
-import {
-  createOpReturnOutput, randomUtxo,
-} from '../../src/utils.js';
+import { createOpReturnOutput, randomUtxo } from '../../src/utils.js';
 import artifact from '../fixture/p2pkh.artifact.js';
 
 describe('P2PKH-no-tokens', () => {
-  const provider = process.env.TESTS_USE_CHIPNET
-    ? new ElectrumNetworkProvider(Network.CHIPNET)
-    : new MockNetworkProvider();
+  const provider = process.env.TESTS_USE_CHIPNET ? new ElectrumNetworkProvider(Network.CHIPNET) : new MockNetworkProvider();
 
   // define contract in the describe block so artifact typings aren't lost
   const p2pkhContract = new Contract(artifact, [bobPkh], { provider });
@@ -53,7 +44,9 @@ describe('P2PKH-no-tokens', () => {
 
       // then
       await expect(txPromise).rejects.toThrow(FailedRequireError);
-      await expect(txPromise).rejects.toThrow('P2PKH.cash:4 Require statement failed at input 0 in contract P2PKH.cash at line 4.');
+      await expect(txPromise).rejects.toThrow(
+        'P2PKH.cash:4 Require statement failed at input 0 in contract P2PKH.cash at line 4.',
+      );
       await expect(txPromise).rejects.toThrow('Failing statement: require(hash160(pk) == pkh)');
     });
 
@@ -72,7 +65,9 @@ describe('P2PKH-no-tokens', () => {
 
       // then
       await expect(txPromise).rejects.toThrow(FailedRequireError);
-      await expect(txPromise).rejects.toThrow('P2PKH.cash:5 Require statement failed at input 0 in contract P2PKH.cash at line 5.');
+      await expect(txPromise).rejects.toThrow(
+        'P2PKH.cash:5 Require statement failed at input 0 in contract P2PKH.cash at line 5.',
+      );
       await expect(txPromise).rejects.toThrow('Failing statement: require(checkSig(s, pk))');
     });
 
@@ -97,23 +92,26 @@ describe('P2PKH-no-tokens', () => {
 
     // TODO: this fails on mocknet, because mocknet doesn't check inputs vs outputs,
     // we should add a sanity check in our own code
-    it.runIf(Boolean(process.env.TESTS_USE_CHIPNET))('should fail when not enough satoshis are provided in utxos', async () => {
-      // given
-      const to = p2pkhContract.address;
-      const amount = 1000n;
-      const { utxos, total, changeAmount } = gatherUtxos(await p2pkhContract.getUtxos(), { amount });
-      const failureAmount = total + 1n;
+    it.runIf(Boolean(process.env.TESTS_USE_CHIPNET))(
+      'should fail when not enough satoshis are provided in utxos',
+      async () => {
+        // given
+        const to = p2pkhContract.address;
+        const amount = 1000n;
+        const { utxos, total, changeAmount } = gatherUtxos(await p2pkhContract.getUtxos(), { amount });
+        const failureAmount = total + 1n;
 
-      // when
-      const txPromise = new TransactionBuilder({ provider })
-        .addInputs(utxos, p2pkhContract.unlock.spend(bobPub, new SignatureTemplate(bobPriv)))
-        .addOutput({ to, amount: failureAmount })
-        .addOutput({ to, amount: changeAmount })
-        .send();
+        // when
+        const txPromise = new TransactionBuilder({ provider })
+          .addInputs(utxos, p2pkhContract.unlock.spend(bobPub, new SignatureTemplate(bobPriv)))
+          .addOutput({ to, amount: failureAmount })
+          .addOutput({ to, amount: changeAmount })
+          .send();
 
-      // then
-      await expect(txPromise).rejects.toThrow();
-    });
+        // then
+        await expect(txPromise).rejects.toThrow();
+      },
+    );
 
     it('should succeed when providing UTXOs to .addInputs', async () => {
       // given
@@ -131,10 +129,9 @@ describe('P2PKH-no-tokens', () => {
       // then
       expect.hasAssertions();
       tx.inputs.forEach((input) => {
-        expect(utxos.find((utxo) => (
-          utxo.txid === binToHex(input.outpointTransactionHash)
-          && utxo.vout === input.outpointIndex
-        ))).toBeTruthy();
+        expect(
+          utxos.find((utxo) => utxo.txid === binToHex(input.outpointTransactionHash) && utxo.vout === input.outpointIndex),
+        ).toBeTruthy();
       });
     });
 

@@ -1,11 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import {
-  SourceFileNode,
-  FunctionDefinitionNode,
-  ConstantDefinitionNode,
-  ImportNode,
-} from './ast/AST.js';
+import { SourceFileNode, FunctionDefinitionNode, ConstantDefinitionNode, ImportNode } from './ast/AST.js';
 import { checkVersionConstraints } from './ast/Pragma.js';
 import type { CashScriptErrorListener } from './ast/error-listeners.js';
 import { ImportResolutionError } from './Errors.js';
@@ -189,10 +184,7 @@ function collectImports(
       const transitiveDefinitions = collect(importedAst.imports, file);
       activePaths.delete(file.logicalPath);
 
-      return [
-        ...transitiveDefinitions,
-        { functions: importedAst.functions, constants: importedAst.constants },
-      ];
+      return [...transitiveDefinitions, { functions: importedAst.functions, constants: importedAst.constants }];
     });
 
   const collected = collect(imports);

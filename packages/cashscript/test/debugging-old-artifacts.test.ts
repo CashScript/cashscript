@@ -3,9 +3,7 @@ import { alicePkh, alicePriv, alicePub, bobPriv } from './fixture/vars.js';
 
 const artifact = {
   contractName: 'P2PKH',
-  constructorInputs: [
-    { name: 'pkh', type: 'bytes20' },
-  ],
+  constructorInputs: [{ name: 'pkh', type: 'bytes20' }],
   abi: [
     {
       name: 'spend',
@@ -16,7 +14,8 @@ const artifact = {
     },
   ],
   bytecode: 'OP_OVER OP_HASH160 OP_EQUALVERIFY OP_CHECKSIG',
-  source: 'pragma cashscript ^0.7.0;\n\ncontract P2PKH(bytes20 pkh) {\n    // Require pk to match stored pkh and signature to match\n    function spend(pubkey pk, sig s) {\n        require(hash160(pk) == pkh);\n        require(checkSig(s, pk));\n    }\n}\n',
+  source:
+    'pragma cashscript ^0.7.0;\n\ncontract P2PKH(bytes20 pkh) {\n    // Require pk to match stored pkh and signature to match\n    function spend(pubkey pk, sig s) {\n        require(hash160(pk) == pkh);\n        require(checkSig(s, pk));\n    }\n}\n',
   compiler: {
     name: 'cashc',
     version: '0.7.0',

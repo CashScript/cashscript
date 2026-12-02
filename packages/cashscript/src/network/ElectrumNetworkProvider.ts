@@ -1,10 +1,6 @@
 import { binToHex, hexToBin, isHex } from '@bitauth/libauth';
 import { sha256 } from '@cashscript/utils';
-import {
-  ElectrumClient,
-  type RequestResponse,
-  type ElectrumClientEvents,
-} from '@electrum-cash/network';
+import { ElectrumClient, type RequestResponse, type ElectrumClientEvents } from '@electrum-cash/network';
 import { SpendableUtxo, Network } from '../interfaces.js';
 import NetworkProvider from './NetworkProvider.js';
 import { addressToLockScript } from '../utils.js';
@@ -15,7 +11,6 @@ import {
   NetworkProviderAbsoluteTimelockError,
   NetworkProviderRelativeTimelockError,
 } from './errors.js';
-
 
 interface OptionsBase {
   manualConnectionManagement?: boolean;
@@ -52,7 +47,10 @@ export default class ElectrumNetworkProvider implements NetworkProvider {
    * @param options - Optional hostname, pre-configured `ElectrumClient`, and/or
    *   `manualConnectionManagement` flag.
    */
-  constructor(public network: Network = Network.MAINNET, options: Options = {}) {
+  constructor(
+    public network: Network = Network.MAINNET,
+    options: Options = {},
+  ) {
     this.electrum = this.instantiateElectrumClient(network, options);
     this.manualConnectionManagement = options?.manualConnectionManagement ?? false;
   }
@@ -92,34 +90,40 @@ export default class ElectrumNetworkProvider implements NetworkProvider {
     const lockingBytecodeBin = typeof lockingBytecode === 'string' ? hexToBin(lockingBytecode) : lockingBytecode;
     const scriptHash = lockingBytecodeToElectrumScriptHash(lockingBytecodeBin);
     const filteringOption = 'include_tokens';
-    const result = await this.performRequest('blockchain.scripthash.listunspent', scriptHash, filteringOption) as ElectrumUtxo[];
+    const result = (await this.performRequest(
+      'blockchain.scripthash.listunspent',
+      scriptHash,
+      filteringOption,
+    )) as ElectrumUtxo[];
 
     const utxos = result.map((utxo) => ({
       txid: utxo.tx_hash,
       vout: utxo.tx_pos,
       satoshis: BigInt(utxo.value),
       lockingBytecode: binToHex(lockingBytecodeBin),
-      token: utxo.token_data ? {
-        ...utxo.token_data,
-        amount: BigInt(utxo.token_data.amount),
-      } : undefined,
+      token: utxo.token_data
+        ? {
+            ...utxo.token_data,
+            amount: BigInt(utxo.token_data.amount),
+          }
+        : undefined,
     }));
 
     return utxos;
   }
 
   async getBlockHeight(): Promise<number> {
-    const { height } = await this.performRequest('blockchain.headers.get_tip') as BlockHeader;
+    const { height } = (await this.performRequest('blockchain.headers.get_tip')) as BlockHeader;
     return height;
   }
 
   async getRawTransaction(txid: string): Promise<string> {
-    return await this.performRequest('blockchain.transaction.get', txid) as string;
+    return (await this.performRequest('blockchain.transaction.get', txid)) as string;
   }
 
   async sendRawTransaction(txHex: string): Promise<string> {
     try {
-      return await this.performRequest('blockchain.transaction.broadcast', txHex) as string;
+      return (await this.performRequest('blockchain.transaction.broadcast', txHex)) as string;
     } catch (e: any) {
       const errorMessage = e.message ?? String(e);
       throw classifyNetworkProviderError(errorMessage);
@@ -163,10 +167,7 @@ export default class ElectrumNetworkProvider implements NetworkProvider {
    * @param parameters - Parameters passed to the method.
    * @returns The raw Electrum server response.
    */
-  async performRequest(
-    name: string,
-    ...parameters: (string | number | boolean)[]
-  ): Promise<RequestResponse> {
+  async performRequest(name: string, ...parameters: (string | number | boolean)[]): Promise<RequestResponse> {
     // Only connect the electrum client when no concurrent requests are running
     if (this.shouldConnect()) {
       await this.electrum.connect();
@@ -225,29 +226,15 @@ interface BlockHeader {
   hex: string;
 }
 
-const MISSING_INPUTS_PATTERNS = [
-  'Missing inputs',
-  'bad-txns-inputs-missingorspent',
-  'bad-txns-inputs-spent',
-];
+const MISSING_INPUTS_PATTERNS = ['Missing inputs', 'bad-txns-inputs-missingorspent', 'bad-txns-inputs-spent'];
 
-const MEMPOOL_CONFLICT_PATTERNS = [
-  'txn-mempool-conflict',
-];
+const MEMPOOL_CONFLICT_PATTERNS = ['txn-mempool-conflict'];
 
-const ALREADY_SUBMITTED_PATTERNS = [
-  'transaction already in block chain',
-  'txn-already-known',
-  'txn-already-in-mempool',
-];
+const ALREADY_SUBMITTED_PATTERNS = ['transaction already in block chain', 'txn-already-known', 'txn-already-in-mempool'];
 
-const ABSOLUTE_TIMELOCK_PATTERNS = [
-  'bad-txns-nonfinal',
-];
+const ABSOLUTE_TIMELOCK_PATTERNS = ['bad-txns-nonfinal'];
 
-const RELATIVE_TIMELOCK_PATTERNS = [
-  'non-BIP68-final',
-];
+const RELATIVE_TIMELOCK_PATTERNS = ['non-BIP68-final'];
 
 function classifyNetworkProviderError(errorMessage: string): Error {
   if (MISSING_INPUTS_PATTERNS.some((pattern) => errorMessage.includes(pattern))) {

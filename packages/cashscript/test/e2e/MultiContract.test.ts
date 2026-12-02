@@ -26,9 +26,7 @@ import { addUtxo, getTxOutputs } from '../test-util.js';
 import SiblingIntrospectionArtifact from '../fixture/SiblingIntrospection.artifact.js';
 
 describe('Multi Contract', () => {
-  const provider = process.env.TESTS_USE_CHIPNET
-    ? new ElectrumNetworkProvider(Network.CHIPNET)
-    : new MockNetworkProvider();
+  const provider = process.env.TESTS_USE_CHIPNET ? new ElectrumNetworkProvider(Network.CHIPNET) : new MockNetworkProvider();
 
   const aliceSignatureTemplate = new SignatureTemplate(alicePriv);
   const bobSignatureTemplate = new SignatureTemplate(bobPriv);
@@ -68,7 +66,9 @@ describe('Multi Contract', () => {
 
       // then
       await expect(txPromise).rejects.toThrow(FailedRequireError);
-      await expect(txPromise).rejects.toThrow('P2PKH.cash:4 Require statement failed at input 0 in contract P2PKH.cash at line 4.');
+      await expect(txPromise).rejects.toThrow(
+        'P2PKH.cash:4 Require statement failed at input 0 in contract P2PKH.cash at line 4.',
+      );
       await expect(txPromise).rejects.toThrow('Failing statement: require(hash160(pk) == pkh)');
     });
 
@@ -93,7 +93,9 @@ describe('Multi Contract', () => {
 
       // then
       await expect(txPromise).rejects.toThrow(FailedRequireError);
-      await expect(txPromise).rejects.toThrow('P2PKH.cash:4 Require statement failed at input 1 in contract P2PKH.cash at line 4.');
+      await expect(txPromise).rejects.toThrow(
+        'P2PKH.cash:4 Require statement failed at input 1 in contract P2PKH.cash at line 4.',
+      );
       await expect(txPromise).rejects.toThrow('Failing statement: require(hash160(pk) == pkh)');
     });
 
@@ -154,7 +156,9 @@ describe('Multi Contract', () => {
 
       // then
       await expect(txPromise).rejects.toThrow(FailedRequireError);
-      await expect(txPromise).rejects.toThrow('P2PKH.cash:4 Require statement failed at input 0 in contract P2PKH.cash at line 4.');
+      await expect(txPromise).rejects.toThrow(
+        'P2PKH.cash:4 Require statement failed at input 0 in contract P2PKH.cash at line 4.',
+      );
       await expect(txPromise).rejects.toThrow('Failing statement: require(hash160(pk) == pkh)');
     });
 
@@ -179,7 +183,9 @@ describe('Multi Contract', () => {
 
       // then
       await expect(txPromise).rejects.toThrow(FailedRequireError);
-      await expect(txPromise).rejects.toThrow('TransferWithTimeout.cash:8 Require statement failed at input 1 in contract TransferWithTimeout.cash at line 8.');
+      await expect(txPromise).rejects.toThrow(
+        'TransferWithTimeout.cash:8 Require statement failed at input 1 in contract TransferWithTimeout.cash at line 8.',
+      );
       await expect(txPromise).rejects.toThrow('Failing statement: require(checkSig(recipientSig, recipient))');
     });
 
@@ -254,8 +260,12 @@ describe('Multi Contract', () => {
 
       // then
       await expect(txPromise).rejects.toThrow(FailedRequireError);
-      await expect(txPromise).rejects.toThrow('SiblingIntrospection.cash:7 Require statement failed at input 0 in contract SiblingIntrospection.cash at line 7 with the following message: output bytecode should match.');
-      await expect(txPromise).rejects.toThrow('Failing statement: require(outputBytecode == expectedLockingBytecode, \'output bytecode should match\')');
+      await expect(txPromise).rejects.toThrow(
+        'SiblingIntrospection.cash:7 Require statement failed at input 0 in contract SiblingIntrospection.cash at line 7 with the following message: output bytecode should match.',
+      );
+      await expect(txPromise).rejects.toThrow(
+        "Failing statement: require(outputBytecode == expectedLockingBytecode, 'output bytecode should match')",
+      );
     });
   });
 });

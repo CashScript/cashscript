@@ -1,16 +1,14 @@
 import { binToHex } from '@bitauth/libauth';
-import { Contract, MockNetworkProvider, NetworkProviderAbsoluteTimelockError, SignatureTemplate } from '../../../src/index.js';
+import {
+  Contract,
+  MockNetworkProvider,
+  NetworkProviderAbsoluteTimelockError,
+  SignatureTemplate,
+} from '../../../src/index.js';
 import { TransactionBuilder } from '../../../src/TransactionBuilder.js';
 import { addressToLockScript, randomUtxo } from '../../../src/utils.js';
 import p2pkhArtifact from '../../fixture/p2pkh.artifact.js';
-import {
-  aliceAddress,
-  alicePkh,
-  alicePriv,
-  alicePub,
-  bobAddress,
-  bobPriv,
-} from '../../fixture/vars.js';
+import { aliceAddress, alicePkh, alicePriv, alicePub, bobAddress, bobPriv } from '../../fixture/vars.js';
 
 describe.skipIf(Boolean(process.env.TESTS_USE_CHIPNET))('MockNetworkProvider', () => {
   describe('when updateUtxoSet is default (true)', () => {
@@ -150,8 +148,9 @@ describe.skipIf(Boolean(process.env.TESTS_USE_CHIPNET))('MockNetworkProvider', (
           .build();
       };
 
-      await expect(heightProvider.sendRawTransaction(buildWithLocktime(1001)))
-        .rejects.toThrow(NetworkProviderAbsoluteTimelockError);
+      await expect(heightProvider.sendRawTransaction(buildWithLocktime(1001))).rejects.toThrow(
+        NetworkProviderAbsoluteTimelockError,
+      );
       await expect(heightProvider.sendRawTransaction(buildWithLocktime(1000))).resolves.toBeTruthy();
 
       // Final sequence numbers disable the locktime, and time-based locktimes are not checked
