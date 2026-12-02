@@ -9,14 +9,22 @@ import {
   assertSuccess,
   decodeAuthenticationInstructions,
   AuthenticationInstructionPush,
+  AuthenticationProgramBch,
   AuthenticationProgramCommon,
+  AuthenticationProgramStateBch2026,
+  AuthenticationProgramStateBchSpec,
   AuthenticationProgramStateCommon,
   AuthenticationVirtualMachine,
+  InstructionSet,
+  OpcodesBch,
+  Operation,
+  ResolvedTransactionBch,
   ResolvedTransactionCommon,
+  createInstructionSetBch2026,
+  createInstructionSetBchSpec,
+  createVirtualMachine as createLibauthVirtualMachine,
   createVirtualMachineBch2023,
   createVirtualMachineBch2025,
-  createVirtualMachineBch2026,
-  createVirtualMachineBchSpec,
 } from '@bitauth/libauth';
 import { EncodedFunctionArgument } from '../Argument.js';
 import { zip } from '../utils.js';
@@ -40,14 +48,55 @@ export const createVirtualMachine = (vmTarget: VmTarget): VM => {
     case 'BCH_2025_05':
       return createVirtualMachineBch2025();
     case 'BCH_2026_05':
-      return createVirtualMachineBch2026();
+      return createLibauthVirtualMachine(
+        chargeFunctionBodyOnDefine(createInstructionSetBch2026<AuthenticationProgramStateBch2026>()),
+      );
     case 'BCH_SPEC':
       // TODO: This typecast is shitty, but it's hard to fix
-      return createVirtualMachineBchSpec() as unknown as VM;
+      return createLibauthVirtualMachine(
+        chargeFunctionBodyOnDefine(createInstructionSetBchSpec<AuthenticationProgramStateBchSpec>()),
+      ) as unknown as VM;
     default:
       throw new Error(`Evaluation is not supported for the ${vmTarget} virtual machine.`);
   }
 };
+
+type InstructionSetBch<State> = InstructionSet<ResolvedTransactionBch, AuthenticationProgramBch, State>;
+
+// Workaround for https://github.com/bitauth/libauth/issues/166: libauth's OP_DEFINE does not add the length of the
+// function body to the operation cost, while BCHN does (as specified by the Functions CHIP). Without this, local
+// evaluation under-reports the operation cost of any contract that defines functions, and accepts transactions that the
+// network rejects for exceeding the operation cost budget.
+export function chargeFunctionBodyOnDefine<State extends AuthenticationProgramStateBch2026>(
+  instructionSet: InstructionSetBch<State>,
+): InstructionSetBch<State> {
+  return {
+    ...instructionSet,
+    operations: {
+      ...instructionSet.operations,
+      [OpcodesBch.OP_DEFINE]: chargeFunctionBody(instructionSet.operations[OpcodesBch.OP_DEFINE]!),
+    },
+  };
+}
+
+// Only the part of the function body that the wrapped OP_DEFINE did not charge itself is added, so the operation cost
+// stays correct (instead of being counted twice) when this runs on a libauth version that includes the fix.
+function chargeFunctionBody<State extends AuthenticationProgramStateBch2026>(define: Operation<State>): Operation<State> {
+  return (state) => {
+    // OP_DEFINE pops <function body> <function identifier>, so these have to be read before it runs
+    const functionBodyLength = state.stack.at(-2)?.length ?? 0;
+    const { functionCount } = state;
+    const { stackPushedBytes } = state.metrics;
+
+    const nextState = define(state);
+
+    const isDefined = nextState.functionCount > functionCount;
+    const chargedBytes = nextState.metrics.stackPushedBytes - stackPushedBytes;
+    if (isDefined) nextState.metrics.stackPushedBytes += Math.max(functionBodyLength - chargedBytes, 0);
+
+    return nextState;
+  };
+}
 
 export const getLockScriptName = (contract: Contract): string => {
   if (contract.contractType === 'p2s') {
