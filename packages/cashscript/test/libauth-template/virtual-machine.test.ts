@@ -10,7 +10,8 @@ import {
   OpcodesBch,
 } from '@bitauth/libauth';
 import { VmTarget } from '../../src/index.js';
-import { chargeFunctionBodyOnDefine, createVirtualMachine, VM } from '../../src/libauth-template/utils.js';
+import { createVirtualMachine, VM } from '../../src/libauth-template/utils.js';
+import { chargeFunctionBodyOnDefine } from '../../src/libauth-template/virtual-machine.js';
 
 const BASE_INSTRUCTION_COST = 100;
 const FUNCTION_BODY = new Uint8Array(1000).fill(OpcodesBch.OP_NOP);
