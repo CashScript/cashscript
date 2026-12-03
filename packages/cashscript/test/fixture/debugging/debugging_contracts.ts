@@ -615,6 +615,25 @@ contract Test() {
 }
 `;
 
+// The loop spends most of the operation cost budget, and the padding sets how much budget the input gets, so a test can
+// find the smallest padding that fits. The function body is longer than the budget that one byte of padding adds (800),
+// so with one byte less the transaction only fits if the function body is not charged on OP_DEFINE
+const CONTRACT_TEST_DEFINE_OPERATION_COST = `
+function checkData(bytes data) {
+  require(data != 0x${'ab'.repeat(1000)}, "data must differ");
+}
+
+contract Test() {
+  function spend(bytes data, int rounds, bytes unused padding) {
+    checkData(data);
+    for (int i = 0; i < rounds; i = i + 1) {
+      require(toPaddedBytes(i, 10000).length == 10000, "padded bytes must be 10000 bytes long");
+    }
+    require(tx.outputs[0].value >= 1000, "Output 0 must keep 1000 sats");
+  }
+}
+`;
+
 export const artifactTestRequires = compileString(CONTRACT_TEST_REQUIRES);
 export const artifactTestSingleFunction = compileString(CONTRACT_TEST_REQUIRE_SINGLE_FUNCTION);
 export const artifactTestMultilineRequires = compileString(CONTRACT_TEST_MULTILINE_REQUIRES);
@@ -642,6 +661,10 @@ export const artifactTestNestedImportedFunctions = compileString(
 export const artifactTestMixedNestedFunctions = compileString(CONTRACT_TEST_MIXED_NESTED_FUNCTIONS);
 export const artifactTestInlinedCallingDefined = compileString(CONTRACT_TEST_INLINED_CALLING_DEFINED);
 export const artifactTestOperationCostOverrun = compileString(CONTRACT_TEST_OPERATION_COST_OVERRUN);
+export const artifactTestDefineOperationCost = compileString(
+  CONTRACT_TEST_DEFINE_OPERATION_COST,
+  { disableInlining: true },
+);
 
 // Compiled from a file so the imported function (function_helpers.cash) keeps its own source provenance.
 export const artifactTestImportedFunctionDebugging = compileFile(new URL('./function_importer.cash', import.meta.url));
