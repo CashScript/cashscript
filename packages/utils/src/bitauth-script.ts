@@ -90,7 +90,11 @@ function segmentScript(params: WalkParams): Segment[] {
     }
 
     const endIndex = findLineGroupEnd(script, index, locationData, tags);
-    segments.push({ kind: 'lineGroup', asm: scriptToBitAuthAsm(script.slice(index, endIndex)), line: getDisplayLine(locationData[index]) });
+    segments.push({
+      kind: 'lineGroup',
+      asm: scriptToBitAuthAsm(script.slice(index, endIndex)),
+      line: getDisplayLine(locationData[index]),
+    });
     index = endIndex;
   }
 
@@ -117,9 +121,9 @@ function annotationSegment(
 // A line group runs until the next opcode that belongs to a tagged range or maps to a different source line
 function findLineGroupEnd(script: Script, start: number, locationData: FullLocationData, tags: SourceTagEntry[]): number {
   const line = getDisplayLine(locationData[start]);
-  const nextBoundary = range(start + 1, script.length - 1).find((index) => (
-    getDisplayLine(locationData[index]) !== line || findTagAt(tags, index) !== undefined
-  ));
+  const nextBoundary = range(start + 1, script.length - 1).find(
+    (index) => getDisplayLine(locationData[index]) !== line || findTagAt(tags, index) !== undefined,
+  );
 
   return nextBoundary ?? script.length;
 }
@@ -159,14 +163,17 @@ function renderSegments(segments: Segment[], params: WalkParams): Row[] {
 
 function deriveFunctionSectionLines(segments: Segment[], sourceLines: string[]): Set<number> {
   const localFunctionSegments = segments.filter(
-    (segment): segment is FunctionDefinitionSegment => segment.kind === 'functionDefinition' && segment.frame.sourceFile === undefined,
+    (segment): segment is FunctionDefinitionSegment =>
+      segment.kind === 'functionDefinition' && segment.frame.sourceFile === undefined,
   );
 
-  return new Set(localFunctionSegments.flatMap(({ location }) => {
-    let lastLine = location.end.line;
-    while (lastLine < sourceLines.length && sourceLines[lastLine].trim() === '') lastLine += 1;
-    return range(location.start.line, lastLine);
-  }));
+  return new Set(
+    localFunctionSegments.flatMap(({ location }) => {
+      let lastLine = location.end.line;
+      while (lastLine < sourceLines.length && sourceLines[lastLine].trim() === '') lastLine += 1;
+      return range(location.start.line, lastLine);
+    }),
+  );
 }
 
 function renderSegment(state: RenderState, segment: Segment, context: RenderContext): RenderState {
@@ -208,9 +215,7 @@ function renderFunctionDefinition(
   const isImported = frame.sourceFile !== undefined;
   const sourceLines = isImported ? context.sources![frame.sourceFile!].split('\n') : context.sourceLines;
 
-  const headerRows = isImported
-    ? [{ asm: '', comment: `>>> imported from ${frame.sourceFile}` }]
-    : [];
+  const headerRows = isImported ? [{ asm: '', comment: `>>> imported from ${frame.sourceFile}` }] : [];
 
   return {
     rows: [...state.rows, ...headerRows, ...buildFunctionSection(frame, location, sourceLines), BLANK_ROW],
@@ -281,16 +286,10 @@ interface Anchor {
 }
 
 // Compiler-injected prologue checks: emitted before the function body but executing at its top.
-const PROLOGUE_KINDS = [
-  SourceTagKind.LOCKTIME_GUARD,
-  SourceTagKind.PARAMETER_VALIDATION,
-];
+const PROLOGUE_KINDS = [SourceTagKind.LOCKTIME_GUARD, SourceTagKind.PARAMETER_VALIDATION];
 
 // Compiler-injected epilogue checks: emitted after the function/loop body
-const EPILOGUE_KINDS = [
-  SourceTagKind.SCOPE_CLEANUP,
-  SourceTagKind.LOOP_CONDITION,
-];
+const EPILOGUE_KINDS = [SourceTagKind.SCOPE_CLEANUP, SourceTagKind.LOOP_CONDITION];
 
 function deriveAnchor(
   tag: SourceTagEntry,

@@ -28,9 +28,7 @@ program
   .option('-S, --skip-enforce-function-parameter-types', 'Do not enforce function parameter types.')
   .option('-L, --skip-enforce-locktime-guard', 'Do not inject a tx.time guard when tx.locktime is used.')
   .addOption(
-    new Option('-f, --format <format>', 'Specify the format of the output.')
-      .choices(['json', 'ts'])
-      .default('json'),
+    new Option('-f, --format <format>', 'Specify the format of the output.').choices(['json', 'ts']).default('json'),
   )
   .helpOption('-?, --help', 'Display help')
   .parse();
@@ -63,7 +61,9 @@ function run(): void {
     const bytesize = calculateBytesize(script);
 
     if (bytesize > MAX_INPUT_BYTESIZE) {
-      console.warn(`Warning: Your contract is ${bytesize} bytes, which is over the limit of ${MAX_INPUT_BYTESIZE} bytes and will not be accepted by the BCH network`);
+      console.warn(
+        `Warning: Your contract is ${bytesize} bytes, which is over the limit of ${MAX_INPUT_BYTESIZE} bytes and will not be accepted by the BCH network`,
+      );
     }
 
     if (opts.asm) {

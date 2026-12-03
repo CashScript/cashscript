@@ -51,10 +51,8 @@ export const rootFrame = (artifact: Artifact): ResolvedFrame => ({
 export const getActiveBytecode = (instructions: AuthenticationInstruction[]): string =>
   binToHex(encodeAuthenticationInstructions(instructions));
 
-export const resolveFrame = (
-  artifact: Artifact,
-  step: AuthenticationProgramStateCommon,
-): ResolvedFrame => resolveFrameByBytecode(artifact, getActiveBytecode(step.instructions));
+export const resolveFrame = (artifact: Artifact, step: AuthenticationProgramStateCommon): ResolvedFrame =>
+  resolveFrameByBytecode(artifact, getActiveBytecode(step.instructions));
 
 // Only defined frames (id present) execute as standalone VM programs; an inlined callable's
 // frame documents a body that only ever runs spliced into another program
@@ -99,8 +97,9 @@ const resolveInlineAttributionStack = (
   entry: DebugEntry,
   kind: 'requires' | 'logs',
 ): InlineAttribution[] => {
-  const range = parseAndResolveInlineRanges(containerFrame.inlineRanges, artifact.debug?.functions)
-    .find((candidate) => entry.ip >= candidate.startIp && entry.ip <= candidate.endIp);
+  const range = parseAndResolveInlineRanges(containerFrame.inlineRanges, artifact.debug?.functions).find(
+    (candidate) => entry.ip >= candidate.startIp && entry.ip <= candidate.endIp,
+  );
   if (!range) return [];
 
   const frameEntry = findMatchingFrameEntry(containerFrame[kind], range.frame[kind], range, entry);
@@ -109,10 +108,7 @@ const resolveInlineAttributionStack = (
   const frame = resolveDebugFrame(artifact, range.frame);
 
   // The callable may itself contain deeper inlined callables
-  return [
-    ...resolveInlineAttributionStack(artifact, frame, frameEntry, kind),
-    { frame, entry: frameEntry },
-  ];
+  return [...resolveInlineAttributionStack(artifact, frame, frameEntry, kind), { frame, entry: frameEntry }];
 };
 
 // A log merged from an inlined callable is attributed to the callable's own source
@@ -120,7 +116,7 @@ export const attributeLogEntry = (
   artifact: Artifact,
   frame: ResolvedFrame,
   logEntry: LogEntry,
-): { logEntry: LogEntry, sourceName: string } => {
+): { logEntry: LogEntry; sourceName: string } => {
   const inline = resolveInlineAttribution(artifact, frame, logEntry, 'logs');
   if (!inline) return { logEntry, sourceName: frame.sourceName };
 
@@ -133,12 +129,12 @@ export const attributeLogEntry = (
 const findMatchingFrameEntry = (
   containerEntries: readonly DebugEntry[],
   frameEntries: readonly DebugEntry[],
-  range: { startIp: number, endIp: number },
+  range: { startIp: number; endIp: number },
   entry: DebugEntry,
 ): DebugEntry | undefined => {
-  const entriesInRange = containerEntries.filter((candidate) => (
-    candidate.ip >= range.startIp && candidate.ip <= range.endIp
-  ));
+  const entriesInRange = containerEntries.filter(
+    (candidate) => candidate.ip >= range.startIp && candidate.ip <= range.endIp,
+  );
 
   const position = entriesInRange.indexOf(entry);
   if (position === -1) return undefined;
@@ -154,8 +150,9 @@ export const buildCallStack = (
 ): CallStackEntry[] => {
   // These entries represent any called inlined functions at the top of the call stack. These are handled separately,
   // because the failing debug step refers to the frameEntry below, so we manually need to handle "deeper" calls
-  const inlineEntries = resolveInlineAttributionStack(artifact, failingFrame, requireStatement, 'requires')
-    .map(({ frame, entry }) => toCallStackEntry(frame, entry.ip));
+  const inlineEntries = resolveInlineAttributionStack(artifact, failingFrame, requireStatement, 'requires').map(
+    ({ frame, entry }) => toCallStackEntry(frame, entry.ip),
+  );
 
   // This entry is the actual VM-level failing function
   const frameEntry = toCallStackEntry(failingFrame, failingInstructionPointer);
@@ -180,10 +177,7 @@ const expandRuntimeCaller = (
   frame: ResolvedFrame,
   script: Script,
   invokeIp: number,
-): CallStackEntry[] => [
-  ...resolveInlinedCallerHops(artifact, frame, script, invokeIp),
-  toCallStackEntry(frame, invokeIp),
-];
+): CallStackEntry[] => [...resolveInlinedCallerHops(artifact, frame, script, invokeIp), toCallStackEntry(frame, invokeIp)];
 
 // Every defined function already gets expanded in buildCallStack, so this function exists to make sure any inlined
 // callers also get added to the call stack
@@ -193,8 +187,9 @@ const resolveInlinedCallerHops = (
   script: Script,
   invokeIp: number,
 ): CallStackEntry[] => {
-  const inlineRange = parseAndResolveInlineRanges(frame.inlineRanges, artifact.debug?.functions)
-    .find((candidate) => invokeIp >= candidate.startIp && invokeIp <= candidate.endIp);
+  const inlineRange = parseAndResolveInlineRanges(frame.inlineRanges, artifact.debug?.functions).find(
+    (candidate) => invokeIp >= candidate.startIp && invokeIp <= candidate.endIp,
+  );
   if (!inlineRange) return [];
 
   const frameScript = bytecodeToScript(hexToBin(inlineRange.frame.bytecode));
@@ -224,7 +219,10 @@ const isAuthenticationProgramStackFrame = (
 
 const toCallStackEntry = (frame: ResolvedFrame, instructionPointer: number): CallStackEntry => {
   const { lineNumber, statement } = getLocationDataForFrame(frame, instructionPointer);
-  const flattenedStatement = statement.split('\n').map((line) => line.trim()).join(' ');
+  const flattenedStatement = statement
+    .split('\n')
+    .map((line) => line.trim())
+    .join(' ');
 
   return {
     functionName: frame.functionName,
@@ -240,7 +238,7 @@ export const getRequireLocationDataForFrame = (
   frame: ResolvedFrame,
   instructionPointer: number,
   requireLine: number,
-): { lineNumber: number, statement: string } => {
+): { lineNumber: number; statement: string } => {
   const locationData = getLocationDataForFrame(frame, instructionPointer);
   const statementEndLine = locationData.lineNumber + locationData.statement.split('\n').length - 1;
   if (statementEndLine >= requireLine) return locationData;
@@ -252,7 +250,7 @@ export const getRequireLocationDataForFrame = (
 export const getLocationDataForFrame = (
   frame: ResolvedFrame,
   instructionPointer: number,
-): { lineNumber: number, statement: string } => {
+): { lineNumber: number; statement: string } => {
   const locationData = sourceMapToLocationData(frame.sourceMap);
 
   // We subtract the frame's ip offset (the constructor-arg prefix for the root frame, 0 for helper

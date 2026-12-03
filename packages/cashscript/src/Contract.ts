@@ -9,16 +9,17 @@ import {
   hash256,
   scriptToBytecode,
 } from '@cashscript/utils';
+import { ConstructorArgument, encodeFunctionArgument, encodeConstructorArguments, FunctionArgument } from './Argument.js';
 import {
-  ConstructorArgument, encodeFunctionArgument, encodeConstructorArguments, FunctionArgument,
-} from './Argument.js';
-import {
-  Unlocker, ContractOptions, GenerateUnlockingBytecodeOptions, SpendableUtxo, ContractType, ContractFunctionUnlocker,
+  Unlocker,
+  ContractOptions,
+  GenerateUnlockingBytecodeOptions,
+  SpendableUtxo,
+  ContractType,
+  ContractFunctionUnlocker,
 } from './interfaces.js';
 import NetworkProvider from './network/NetworkProvider.js';
-import {
-  addressToLockScript, createUnlockingBytecode, createSighashPreimage, scriptToAddress,
-} from './utils.js';
+import { addressToLockScript, createUnlockingBytecode, createSighashPreimage, scriptToAddress } from './utils.js';
 import SignatureTemplate from './SignatureTemplate.js';
 import { ParamsToTuple, AbiToFunctionMap } from './types/type-inference.js';
 import semver from 'semver';
@@ -129,7 +130,7 @@ class ContractInternal<
     // Note: technically, it is possible to instantiate a Contract like this, which breaks the type safety,
     // but it seems unreasonable for anyone to do this
     // new Contract<any, any, 'p2s'>(artifact), [], { provider })
-    this.contractType = this.options.contractType ?? 'p2sh32' as TContractType;
+    this.contractType = this.options.contractType ?? ('p2sh32' as TContractType);
 
     const expectedProperties = ['abi', 'bytecode', 'constructorInputs', 'contractName', 'compiler'];
     if (!expectedProperties.every((property) => property in artifact)) {
@@ -141,7 +142,9 @@ class ContractInternal<
     }
 
     if (artifact.constructorInputs.length !== constructorArgs.length) {
-      throw new Error(`Incorrect number of arguments passed to ${artifact.contractName} constructor. Expected ${artifact.constructorInputs.length} arguments (${artifact.constructorInputs.map((input) => input.type)}) but got ${constructorArgs.length}`);
+      throw new Error(
+        `Incorrect number of arguments passed to ${artifact.contractName} constructor. Expected ${artifact.constructorInputs.length} arguments (${artifact.constructorInputs.map((input) => input.type)}) but got ${constructorArgs.length}`,
+      );
     }
 
     // Encode arguments (this also performs type checking)
@@ -162,7 +165,8 @@ class ContractInternal<
     }
 
     const contractBytecodeScript = generateContractBytecodeScript(
-      asmToScript(this.artifact.bytecode), this.encodedConstructorArgs,
+      asmToScript(this.artifact.bytecode),
+      this.encodedConstructorArgs,
     );
 
     if (this.contractType !== 'p2s') {
@@ -180,15 +184,18 @@ class ContractInternal<
   private createUnlocker(abiFunction: AbiFunction, selector?: number): ContractFunctionUnlocker {
     return (...args: FunctionArgument[]) => {
       if (abiFunction.inputs.length !== args.length) {
-        throw new Error(`Incorrect number of arguments passed to function ${abiFunction.name}. Expected ${abiFunction.inputs.length} arguments (${abiFunction.inputs.map((input) => input.type)}) but got ${args.length}`);
+        throw new Error(
+          `Incorrect number of arguments passed to function ${abiFunction.name}. Expected ${abiFunction.inputs.length} arguments (${abiFunction.inputs.map((input) => input.type)}) but got ${args.length}`,
+        );
       }
 
-      const encodedArgs = args
-        .map((arg, i) => encodeFunctionArgument(arg, abiFunction.inputs[i].type));
+      const encodedArgs = args.map((arg, i) => encodeFunctionArgument(arg, abiFunction.inputs[i].type));
 
-      const generateUnlockingBytecode = (
-        { transaction, sourceOutputs, inputIndex }: GenerateUnlockingBytecodeOptions,
-      ): Uint8Array => {
+      const generateUnlockingBytecode = ({
+        transaction,
+        sourceOutputs,
+        inputIndex,
+      }: GenerateUnlockingBytecodeOptions): Uint8Array => {
         const bytecode = hexToBin(this.bytecode);
 
         const completeArgs = encodedArgs.map((arg) => {
@@ -217,8 +224,8 @@ export type Contract<
   TResolved extends ResolvedConstraint = DefaultResolved<TArtifact>,
   // The default of the Contract type is unspecified
   TContractType extends ContractType = ContractType,
-// We opt out of the distributive conditional type behavior so users of generic 'Contract' types can access
-// 'address' and 'tokenAddress' (even if they are not 'p2s')
+  // We opt out of the distributive conditional type behavior so users of generic 'Contract' types can access
+  // 'address' and 'tokenAddress' (even if they are not 'p2s')
 > = [TContractType] extends ['p2s']
   ? Omit<ContractInternal<TArtifact, TResolved, TContractType>, 'address' | 'tokenAddress'>
   : ContractInternal<TArtifact, TResolved, TContractType>;

@@ -119,8 +119,7 @@ export const encodeConstructorArguments = (
     throw new Error('Cannot use signatures in constructor');
   }
 
-  const encodedArgs = constructorArgs
-    .map((arg, i) => encodeFunction(arg, artifact.constructorInputs[i].type));
+  const encodedArgs = constructorArgs.map((arg, i) => encodeFunction(arg, artifact.constructorInputs[i].type));
 
   return encodedArgs as Uint8Array[];
 };

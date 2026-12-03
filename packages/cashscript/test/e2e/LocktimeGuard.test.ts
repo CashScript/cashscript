@@ -1,6 +1,12 @@
 import { hexToBin } from '@bitauth/libauth';
 import { compileString } from 'cashc';
-import { Contract, MockNetworkProvider, ElectrumNetworkProvider, SignatureTemplate, TransactionBuilder } from '../../src/index.js';
+import {
+  Contract,
+  MockNetworkProvider,
+  ElectrumNetworkProvider,
+  SignatureTemplate,
+  TransactionBuilder,
+} from '../../src/index.js';
 import { bobAddress, bobPriv } from '../fixture/vars.js';
 import { addUtxo } from '../test-util.js';
 import { Network } from '../../src/interfaces.js';
@@ -8,9 +14,7 @@ import { randomUtxo } from '../../src/utils.js';
 import artifact from '../fixture/tx_locktime_guard.artifact.js';
 
 describe('Locktime Guard', () => {
-  const provider = process.env.TESTS_USE_CHIPNET
-    ? new ElectrumNetworkProvider(Network.CHIPNET)
-    : new MockNetworkProvider();
+  const provider = process.env.TESTS_USE_CHIPNET ? new ElectrumNetworkProvider(Network.CHIPNET) : new MockNetworkProvider();
 
   // define contract in the describe block so artifact typings aren't lost
   const locktimeGuardContract = new Contract(artifact, [], { provider });
@@ -44,8 +48,8 @@ describe('Locktime Guard', () => {
         .addBchChangeOutputIfNeeded({ to: locktimeGuardContract.address, feeRate: 1.0 });
 
       expect(transaction).toFailRequireWith(
-        'LocktimeGuard.cash:4 Require statement failed at input 0 in contract LocktimeGuard.cash at line 4'
-        + ' with the following message: Using tx.locktime requires a non-final sequence number on the spending input.',
+        'LocktimeGuard.cash:4 Require statement failed at input 0 in contract LocktimeGuard.cash at line 4' +
+          ' with the following message: Using tx.locktime requires a non-final sequence number on the spending input.',
       );
       // The guard is compiler-injected and has no user source, so there must be no (empty) failing statement line
       expect(transaction).not.toFailRequireWith('Failing statement:');

@@ -86,9 +86,7 @@ export default class UnusedCodeWarningsTraversal extends AstTraversal {
 
   visitTupleAssignment(node: TupleAssignmentNode): Node {
     this.visit(node.tuple);
-    node.targets
-      .filter((target) => target.isReassignment)
-      .forEach((target) => this.recordWrite(target.identifier));
+    node.targets.filter((target) => target.isReassignment).forEach((target) => this.recordWrite(target.identifier));
     return node;
   }
 

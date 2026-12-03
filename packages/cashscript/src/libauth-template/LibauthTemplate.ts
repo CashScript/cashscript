@@ -12,11 +12,7 @@ import {
   WalletTemplateScriptUnlocking,
   WalletTemplateVariable,
 } from '@bitauth/libauth';
-import {
-  AbiFunction,
-  AbiInput,
-  Artifact,
-} from '@cashscript/utils';
+import { AbiFunction, AbiInput, Artifact } from '@cashscript/utils';
 import { EncodedConstructorArgument, EncodedFunctionArgument, encodeFunctionArguments } from '../Argument.js';
 import { Contract } from '../Contract.js';
 import { DebugResults, debugTemplate } from '../debugging.js';
@@ -35,7 +31,16 @@ import { addressToLockScript, extendedStringify, zip } from '../utils.js';
 import { TransactionBuilder } from '../TransactionBuilder.js';
 import { zlibSync } from 'fflate';
 import MockNetworkProvider from '../network/MockNetworkProvider.js';
-import { addHexPrefixExceptEmpty, DEFAULT_VM_TARGET, formatBytecodeForDebugging, formatParametersForDebugging, getLockScriptName, getSignatureAndPubkeyFromP2PKHInput, getUnlockScriptName, serialiseTokenDetails } from './utils.js';
+import {
+  addHexPrefixExceptEmpty,
+  DEFAULT_VM_TARGET,
+  formatBytecodeForDebugging,
+  formatParametersForDebugging,
+  getLockScriptName,
+  getSignatureAndPubkeyFromP2PKHInput,
+  getUnlockScriptName,
+  serialiseTokenDetails,
+} from './utils.js';
 
 // TODO: Add / improve descriptions throughout the template generation
 
@@ -47,9 +52,8 @@ export const getLibauthTemplate = (
     throw new Error('Cannot use debugging functionality with a transaction that contains custom unlockers');
   }
 
-  const vmTarget = transactionBuilder.provider instanceof MockNetworkProvider
-    ? transactionBuilder.provider.vmTarget
-    : DEFAULT_VM_TARGET;
+  const vmTarget =
+    transactionBuilder.provider instanceof MockNetworkProvider ? transactionBuilder.provider.vmTarget : DEFAULT_VM_TARGET;
 
   const template: WalletTemplate = {
     $schema: 'https://ide.bitauth.com/authentication-template-v0.schema.json',
@@ -67,9 +71,9 @@ export const getLibauthTemplate = (
 
 export const debugLibauthTemplate = (template: WalletTemplate, transaction: TransactionBuilder): DebugResults => {
   const allArtifacts = transaction.inputs
-    .map(input => isContractUnlocker(input.unlocker) ? input.unlocker.contract : undefined)
+    .map((input) => (isContractUnlocker(input.unlocker) ? input.unlocker.contract : undefined))
     .filter((contract): contract is Contract => Boolean(contract))
-    .map(contract => contract.artifact);
+    .map((contract) => contract.artifact);
 
   return debugTemplate(template, allArtifacts);
 };
@@ -80,9 +84,7 @@ export const getBitauthUri = (template: WalletTemplate): string => {
   return `https://ide.bitauth.com/import-template/${payload}`;
 };
 
-const generateAllTemplateEntities = (
-  transactionBuilder: TransactionBuilder,
-): WalletTemplate['entities'] => {
+const generateAllTemplateEntities = (transactionBuilder: TransactionBuilder): WalletTemplate['entities'] => {
   const entities = transactionBuilder.inputs.map((input, inputIndex) => {
     if (isP2PKHUnlocker(input.unlocker)) {
       return generateTemplateEntitiesP2PKH(inputIndex);
@@ -99,9 +101,7 @@ const generateAllTemplateEntities = (
   return entities.reduce((acc, entity) => ({ ...acc, ...entity }), {});
 };
 
-const generateAllTemplateScripts = (
-  transactionBuilder: TransactionBuilder,
-): WalletTemplate['scripts'] => {
+const generateAllTemplateScripts = (transactionBuilder: TransactionBuilder): WalletTemplate['scripts'] => {
   const scripts = transactionBuilder.inputs.map((input, inputIndex) => {
     if (isP2PKHUnlocker(input.unlocker)) {
       return generateTemplateScriptsP2PKH(inputIndex);
@@ -131,7 +131,7 @@ const generateLockingBytecodeParamsMapping = (
   const mapping: Record<string, WalletTemplateScenarioBytecode> = {};
 
   // We can typecast this because we check that all inputs are standard unlockable at the top of this function
-  for (const input of (transactionBuilder.inputs as StandardUnlockableUtxo[])) {
+  for (const input of transactionBuilder.inputs as StandardUnlockableUtxo[]) {
     if (isContractUnlocker(input.unlocker)) {
       const lockScriptName = getLockScriptName(input.unlocker.contract);
       const lockingScriptParams = generateLockingScriptParams(input.unlocker.contract, input, lockScriptName);
@@ -169,9 +169,7 @@ const generateAllTemplateScenarios = (
   return scenarios.reduce((acc, scenario) => ({ ...acc, ...scenario }), {});
 };
 
-const generateTemplateEntitiesP2PKH = (
-  inputIndex: number,
-): WalletTemplate['entities'] => {
+const generateTemplateEntitiesP2PKH = (inputIndex: number): WalletTemplate['entities'] => {
   const lockScriptName = `p2pkh_placeholder_lock_${inputIndex}`;
   const unlockScriptName = `p2pkh_placeholder_unlock_${inputIndex}`;
 
@@ -206,10 +204,7 @@ const generateTemplateEntitiesP2SH = (
     [contract.artifact.contractName + '_input' + inputIndex + '_parameters']: {
       description: 'Contract creation and function parameters',
       name: `${contract.artifact.contractName} (input #${inputIndex})`,
-      scripts: [
-        getLockScriptName(contract),
-        getUnlockScriptName(contract, abiFunction, inputIndex),
-      ],
+      scripts: [getLockScriptName(contract), getUnlockScriptName(contract, abiFunction, inputIndex)],
       variables: {
         ...createWalletTemplateVariables(contract.artifact, abiFunction, encodedFunctionArgs),
         ...generateFunctionIndexTemplateVariable(contract.artifact.abi),
@@ -226,33 +221,31 @@ const createWalletTemplateVariables = (
   encodedFunctionArgs: EncodedFunctionArgument[],
 ): Record<string, WalletTemplateVariable> => {
   const functionParameters = Object.fromEntries<WalletTemplateVariable>(
-    abiFunction.inputs.map((input, index) => ([
+    abiFunction.inputs.map((input, index) => [
       input.name,
       {
         description: `"${input.name}" parameter of function "${abiFunction.name}"`,
         name: input.name,
         type: encodedFunctionArgs[index] instanceof SignatureTemplate ? 'Key' : 'WalletData',
       },
-    ])),
+    ]),
   );
 
   const constructorParameters = Object.fromEntries<WalletTemplateVariable>(
-    artifact.constructorInputs.map((input) => ([
+    artifact.constructorInputs.map((input) => [
       input.name,
       {
         description: `"${input.name}" parameter of this contract`,
         name: input.name,
         type: 'WalletData',
       },
-    ])),
+    ]),
   );
 
   return { ...functionParameters, ...constructorParameters };
 };
 
-const generateTemplateScriptsP2PKH = (
-  inputIndex: number,
-): WalletTemplate['scripts'] => {
+const generateTemplateScriptsP2PKH = (inputIndex: number): WalletTemplate['scripts'] => {
   const lockScriptName = `p2pkh_placeholder_lock_${inputIndex}`;
   const unlockScriptName = `p2pkh_placeholder_unlock_${inputIndex}`;
 
@@ -260,15 +253,13 @@ const generateTemplateScriptsP2PKH = (
     [unlockScriptName]: {
       passes: [`P2PKH_spend_input${inputIndex}_evaluate`],
       name: `P2PKH Unlock (input #${inputIndex})`,
-      script:
-        `<signature_${inputIndex}>\n<public_key_${inputIndex}>`,
+      script: `<signature_${inputIndex}>\n<public_key_${inputIndex}>`,
       unlocks: lockScriptName,
     },
     [lockScriptName]: {
       lockingType: 'standard',
       name: `P2PKH Lock (input #${inputIndex})`,
-      script:
-        `OP_DUP\nOP_HASH160 <$(<public_key_${inputIndex}> OP_HASH160\n)> OP_EQUALVERIFY\nOP_CHECKSIG`,
+      script: `OP_DUP\nOP_HASH160 <$(<public_key_${inputIndex}> OP_HASH160\n)> OP_EQUALVERIFY\nOP_CHECKSIG`,
     },
   };
 
@@ -317,9 +308,10 @@ const generateTemplateUnlockScript = (
   const scenarioIdentifier = `${contract.artifact.contractName}_${abiFunction.name}_input${inputIndex}_evaluate`;
   const functionIndex = contract.artifact.abi.findIndex((func) => func.name === abiFunction.name);
 
-  const functionIndexString = contract.artifact.abi.length > 1
-    ? ['// function index in contract', `<function_index> // int = <${functionIndex}>`, '']
-    : [];
+  const functionIndexString =
+    contract.artifact.abi.length > 1
+      ? ['// function index in contract', `<function_index> // int = <${functionIndex}>`, '']
+      : [];
 
   return {
     // this unlocking script must pass our only scenario
@@ -413,7 +405,13 @@ const generateTemplateScenarioTransaction = (
       outpointIndex: libauthInput.outpointIndex,
       outpointTransactionHash: binToHex(libauthInput.outpointTransactionHash),
       sequenceNumber: libauthInput.sequenceNumber,
-      unlockingBytecode: generateTemplateScenarioBytecode(csInput, libauthInput, inputIndex, 'p2pkh_placeholder_unlock', slotIndex === inputIndex),
+      unlockingBytecode: generateTemplateScenarioBytecode(
+        csInput,
+        libauthInput,
+        inputIndex,
+        'p2pkh_placeholder_unlock',
+        slotIndex === inputIndex,
+      ),
     };
   });
 
@@ -423,7 +421,10 @@ const generateTemplateScenarioTransaction = (
   const outputs = zippedOutputs.map(([csOutput, libauthOutput]) => {
     return {
       lockingBytecode: generateTemplateScenarioTransactionOutputLockingBytecode(
-        csOutput, libauthOutput, contract, lockingBytecodeParamsMapping,
+        csOutput,
+        libauthOutput,
+        contract,
+        lockingBytecodeParamsMapping,
       ),
       token: serialiseTokenDetails(libauthOutput.token),
       valueSatoshis: Number(libauthOutput.valueSatoshis),
@@ -443,7 +444,13 @@ const generateTemplateScenarioSourceOutputs = (
   const zippedInputs = zip(transactionBuilder.inputs, libauthTransaction.inputs);
   return zippedInputs.map(([csInput, libauthInput], inputIndex) => {
     return {
-      lockingBytecode: generateTemplateScenarioBytecodeForSourceOutputs(csInput, libauthInput, inputIndex, 'p2pkh_placeholder_lock', inputIndex === slotIndex),
+      lockingBytecode: generateTemplateScenarioBytecodeForSourceOutputs(
+        csInput,
+        libauthInput,
+        inputIndex,
+        'p2pkh_placeholder_lock',
+        inputIndex === slotIndex,
+      ),
       valueSatoshis: Number(csInput.satoshis),
       token: serialiseTokenDetails(csInput.token),
     };
@@ -461,13 +468,10 @@ const generateLockingScriptParams = (
     };
   }
 
-  const constructorParamsEntries = contract.artifact.constructorInputs
-    .map(({ name }, index) => [
-      name,
-      addHexPrefixExceptEmpty(
-        binToHex(unlocker.contract.encodedConstructorArgs[index]),
-      ),
-    ]);
+  const constructorParamsEntries = contract.artifact.constructorInputs.map(({ name }, index) => [
+    name,
+    addHexPrefixExceptEmpty(binToHex(unlocker.contract.encodedConstructorArgs[index])),
+  ]);
 
   const constructorParams = Object.fromEntries(constructorParamsEntries);
 
@@ -545,7 +549,7 @@ const generateTemplateScenarioKeys = (
 
   const entries = typesAndArguments
     .filter(([, arg]) => arg instanceof SignatureTemplate)
-    .map(([input, arg]) => ([input.name, binToHex((arg as SignatureTemplate).privateKey)] as const));
+    .map(([input, arg]) => [input.name, binToHex((arg as SignatureTemplate).privateKey)] as const);
 
   return Object.fromEntries(entries);
 };
@@ -607,7 +611,8 @@ const generateTemplateScenarioTransactionOutputLockingBytecode = (
   if (lockingBytecodeParams) return lockingBytecodeParams;
 
   if (csOutput.to instanceof Uint8Array) return binToHex(csOutput.to);
-  if (contract && contract.contractType !== 'p2s' && [contract.address, contract.tokenAddress].includes(csOutput.to)) return {};
+  if (contract && contract.contractType !== 'p2s' && [contract.address, contract.tokenAddress].includes(csOutput.to))
+    return {};
   return binToHex(addressToLockScript(csOutput.to));
 };
 
@@ -615,16 +620,12 @@ const generateTemplateScenarioParametersFunctionIndex = (
   abiFunction: AbiFunction,
   abi: readonly AbiFunction[],
 ): Record<string, string> => {
-  const functionIndex = abi.length > 1
-    ? abi.findIndex((func) => func.name === abiFunction.name)
-    : undefined;
+  const functionIndex = abi.length > 1 ? abi.findIndex((func) => func.name === abiFunction.name) : undefined;
 
   return functionIndex !== undefined ? { function_index: functionIndex.toString() } : {};
 };
 
-const generateFunctionIndexTemplateVariable = (
-  abi: readonly AbiFunction[],
-): Record<string, WalletTemplateVariable> => {
+const generateFunctionIndexTemplateVariable = (abi: readonly AbiFunction[]): Record<string, WalletTemplateVariable> => {
   if (abi.length > 1) {
     return {
       function_index: {

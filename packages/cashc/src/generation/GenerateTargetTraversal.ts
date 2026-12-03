@@ -68,13 +68,7 @@ import {
 import AstTraversal from '../ast/AstTraversal.js';
 import { GlobalFunction, Class } from '../ast/Globals.js';
 import { BinaryOperator } from '../ast/Operator.js';
-import {
-  compileBinaryOp,
-  compileCast,
-  compileNullaryOp,
-  compileTimeOp,
-  compileUnaryOp,
-} from './utils.js';
+import { compileBinaryOp, compileCast, compileNullaryOp, compileTimeOp, compileUnaryOp } from './utils.js';
 import { getCompileTimeBytes, isNumericType } from '../utils.js';
 import { collectFunctionCalls, isRecursive, shouldInline } from './inlining.js';
 import type { InternalCompilerOptions } from '../compiler.js';
@@ -171,26 +165,32 @@ export default class GenerateTargetTraversal extends AstTraversal {
 
   private mergeInlinedDebugInfo(): void {
     this.inlineRanges.forEach(({ startIp, frame, line }) => {
-      this.requires.push(...frame.requires.map((entry) => ({
-        ...entry,
-        ip: entry.ip + startIp,
-        line,
-      })));
+      this.requires.push(
+        ...frame.requires.map((entry) => ({
+          ...entry,
+          ip: entry.ip + startIp,
+          line,
+        })),
+      );
 
-      this.consoleLogs.push(...frame.logs.map((entry) => ({
-        ...entry,
-        ip: entry.ip + startIp,
-        data: entry.data.map((item) => (typeof item === 'string' ? item : { ...item, ip: item.ip + startIp })),
-        line,
-      })));
+      this.consoleLogs.push(
+        ...frame.logs.map((entry) => ({
+          ...entry,
+          ip: entry.ip + startIp,
+          data: entry.data.map((item) => (typeof item === 'string' ? item : { ...item, ip: item.ip + startIp })),
+          line,
+        })),
+      );
 
       // Source tags use opcode indices rather than ips, which excludes the constructor arguments
       const startIndex = startIp - this.constructorParameterCount;
-      this.sourceTags.push(...parseSourceTags(frame.sourceTags ?? '').map((entry) => ({
-        ...entry,
-        startIndex: entry.startIndex + startIndex,
-        endIndex: entry.endIndex + startIndex,
-      })));
+      this.sourceTags.push(
+        ...parseSourceTags(frame.sourceTags ?? '').map((entry) => ({
+          ...entry,
+          startIndex: entry.startIndex + startIndex,
+          endIndex: entry.endIndex + startIndex,
+        })),
+      );
     });
 
     // Restore overall program order, since the merged entries were appended after this program's own
@@ -207,7 +207,7 @@ export default class GenerateTargetTraversal extends AstTraversal {
     });
 
     const reachableCalls = [node.contract!, ...node.functions].flatMap((n) => collectFunctionCalls(n));
-    const definedFunctions: Array<{ func: FunctionDefinitionNode, compiledResult: OptimiseBytecodeResult }> = [];
+    const definedFunctions: Array<{ func: FunctionDefinitionNode; compiledResult: OptimiseBytecodeResult }> = [];
     let nextFunctionId = recursiveFunctions.length;
 
     node.functions.forEach((func) => {
@@ -274,11 +274,7 @@ export default class GenerateTargetTraversal extends AstTraversal {
     return optimisedResult;
   }
 
-  private buildDebugFrame(
-    node: FunctionDefinitionNode,
-    optimised: OptimiseBytecodeResult,
-    functionId?: number,
-  ): DebugFrame {
+  private buildDebugFrame(node: FunctionDefinitionNode, optimised: OptimiseBytecodeResult, functionId?: number): DebugFrame {
     return {
       id: functionId,
       name: node.name,
@@ -836,10 +832,10 @@ export default class GenerateTargetTraversal extends AstTraversal {
   visitCast(node: CastNode): Node {
     node.expression = this.visit(node.expression);
 
-    this.emit(
-      compileCast(node.expression.type as PrimitiveType, node.type, node.isUnsafe),
-      { location: node.location, positionHint: PositionHint.END },
-    );
+    this.emit(compileCast(node.expression.type as PrimitiveType, node.type, node.isUnsafe), {
+      location: node.location,
+      positionHint: PositionHint.END,
+    });
     this.popFromStack();
     this.pushToStack('(value)');
     return node;
@@ -866,8 +862,8 @@ export default class GenerateTargetTraversal extends AstTraversal {
 
     // The call leaves one value per declared return type (none for a void function); a multi-return
     // function's values (a TupleType) are subsequently bound by visitTupleAssignment.
-    const returnValueCount = symbol.type === PrimitiveType.VOID ? 0
-      : symbol.type instanceof TupleType ? symbol.type.elementTypes.length : 1;
+    const returnValueCount =
+      symbol.type === PrimitiveType.VOID ? 0 : symbol.type instanceof TupleType ? symbol.type.elementTypes.length : 1;
     for (let i = 0; i < returnValueCount; i += 1) this.pushToStack('(value)');
 
     return node;
@@ -1034,10 +1030,10 @@ export default class GenerateTargetTraversal extends AstTraversal {
     node.left = this.visit(node.left);
     node.right = this.visit(node.right);
     const bothOperandsAreNumeric = isNumericType(node.left.type) && isNumericType(node.right.type);
-    this.emit(
-      compileBinaryOp(node.operator, bothOperandsAreNumeric),
-      { location: node.location, positionHint: PositionHint.END },
-    );
+    this.emit(compileBinaryOp(node.operator, bothOperandsAreNumeric), {
+      location: node.location,
+      positionHint: PositionHint.END,
+    });
     this.popFromStack(2);
     this.pushToStack('(value)');
     if (node.operator === BinaryOperator.SPLIT) this.pushToStack('(value)');

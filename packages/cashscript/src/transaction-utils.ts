@@ -20,9 +20,7 @@ export interface GatherUtxosResult<U extends Utxo = Utxo> {
  * @throws If the available non-token UTXOs do not cover the requested amount.
  */
 export function gatherBchUtxos<U extends Utxo>(utxos: U[], amount: bigint): GatherUtxosResult<U> {
-  const sortedBchUtxos = utxos
-    .filter(isNonTokenUtxo)
-    .toSorted((a, b) => Number(b.satoshis - a.satoshis));
+  const sortedBchUtxos = utxos.filter(isNonTokenUtxo).toSorted((a, b) => Number(b.satoshis - a.satoshis));
 
   const targetUtxos: U[] = [];
   let total = 0n;
@@ -51,7 +49,9 @@ export function gatherBchUtxos<U extends Utxo>(utxos: U[], amount: bigint): Gath
  * @throws If the available fungible token UTXOs do not cover the requested amount.
  */
 export function gatherFungibleTokenUtxos<U extends Utxo>(
-  utxos: U[], tokenCategory: string, amount: bigint,
+  utxos: U[],
+  tokenCategory: string,
+  amount: bigint,
 ): GatherUtxosResult<U> {
   const sortedTokenUtxos = utxos
     .filter((utxo) => isFungibleTokenUtxo(utxo) && utxo.token!.category === tokenCategory)

@@ -58,9 +58,7 @@ class LocktimeGuardRequirementAnalyser extends AstTraversal {
   requiresLocktimeGuard = false;
   private isAlreadyCovered = false;
 
-  constructor(
-    private checkGlobalFunctionRequiresLocktimeGuard: (func: FunctionDefinitionNode) => boolean,
-  ) {
+  constructor(private checkGlobalFunctionRequiresLocktimeGuard: (func: FunctionDefinitionNode) => boolean) {
     super();
   }
 

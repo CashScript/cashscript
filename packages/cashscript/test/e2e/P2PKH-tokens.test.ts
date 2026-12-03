@@ -1,14 +1,13 @@
 import { randomUtxo, randomToken, randomNFT } from '../../src/utils.js';
 import {
-  Contract, SignatureTemplate, ElectrumNetworkProvider, MockNetworkProvider,
+  Contract,
+  SignatureTemplate,
+  ElectrumNetworkProvider,
+  MockNetworkProvider,
   TransactionBuilder,
   NetworkProvider,
 } from '../../src/index.js';
-import {
-  alicePkh,
-  alicePub,
-  alicePriv,
-} from '../fixture/vars.js';
+import { alicePkh, alicePub, alicePriv } from '../fixture/vars.js';
 import { addUtxo, getTxOutputs } from '../test-util.js';
 import { Network, TokenDetails, Utxo } from '../../src/interfaces.js';
 import artifact from '../fixture/p2pkh.artifact.js';
@@ -18,39 +17,61 @@ describe('P2PKH-tokens', () => {
   let provider: NetworkProvider;
 
   beforeAll(async () => {
-    provider = process.env.TESTS_USE_CHIPNET
-      ? new ElectrumNetworkProvider(Network.CHIPNET)
-      : new MockNetworkProvider();
+    provider = process.env.TESTS_USE_CHIPNET ? new ElectrumNetworkProvider(Network.CHIPNET) : new MockNetworkProvider();
 
     p2pkhInstance = new Contract(artifact, [alicePkh], { provider });
     console.log(p2pkhInstance.tokenAddress);
     await addUtxo(provider, p2pkhInstance.address, randomUtxo());
     await addUtxo(provider, p2pkhInstance.address, randomUtxo());
     await addUtxo(provider, p2pkhInstance.address, randomUtxo({ vout: 0 }));
-    await addUtxo(provider, p2pkhInstance.address, randomUtxo({
-      satoshis: 1000n,
-      token: randomToken(),
-    }));
-    await addUtxo(provider, p2pkhInstance.address, randomUtxo({
-      satoshis: 1000n,
-      token: randomToken(),
-    }));
-    await addUtxo(provider, p2pkhInstance.address, randomUtxo({
-      satoshis: 1000n,
-      token: randomNFT(),
-    }));
-    await addUtxo(provider, p2pkhInstance.address, randomUtxo({
-      satoshis: 1000n,
-      token: randomNFT(),
-    }));
-    await addUtxo(provider, p2pkhInstance.address, randomUtxo({
-      satoshis: 1000n,
-      token: { ...randomNFT(), ...randomToken() },
-    }));
-    await addUtxo(provider, p2pkhInstance.address, randomUtxo({
-      satoshis: 1000n,
-      token: { ...randomToken(), ...randomNFT() },
-    }));
+    await addUtxo(
+      provider,
+      p2pkhInstance.address,
+      randomUtxo({
+        satoshis: 1000n,
+        token: randomToken(),
+      }),
+    );
+    await addUtxo(
+      provider,
+      p2pkhInstance.address,
+      randomUtxo({
+        satoshis: 1000n,
+        token: randomToken(),
+      }),
+    );
+    await addUtxo(
+      provider,
+      p2pkhInstance.address,
+      randomUtxo({
+        satoshis: 1000n,
+        token: randomNFT(),
+      }),
+    );
+    await addUtxo(
+      provider,
+      p2pkhInstance.address,
+      randomUtxo({
+        satoshis: 1000n,
+        token: randomNFT(),
+      }),
+    );
+    await addUtxo(
+      provider,
+      p2pkhInstance.address,
+      randomUtxo({
+        satoshis: 1000n,
+        token: { ...randomNFT(), ...randomToken() },
+      }),
+    );
+    await addUtxo(
+      provider,
+      p2pkhInstance.address,
+      randomUtxo({
+        satoshis: 1000n,
+        token: { ...randomToken(), ...randomNFT() },
+      }),
+    );
   });
 
   describe('send (tokens)', () => {
@@ -94,9 +115,7 @@ describe('P2PKH-tokens', () => {
       const to = p2pkhInstance.tokenAddress;
       const amount = 1000n;
       const fee = 1000n;
-      const fullBchBalance = nonTokenUtxos.reduce(
-        (total, utxo) => total + utxo.satoshis, 0n,
-      );
+      const fullBchBalance = nonTokenUtxos.reduce((total, utxo) => total + utxo.satoshis, 0n);
       const changeAmount = fullBchBalance - fee - amount;
 
       const unlocker = p2pkhInstance.unlock.spend(alicePub, new SignatureTemplate(alicePriv));
@@ -112,7 +131,10 @@ describe('P2PKH-tokens', () => {
 
       const txOutputs = getTxOutputs(tx);
       expect(txOutputs).toEqual(
-        expect.arrayContaining([{ to, amount, token: nftUtxo1.token }, { to, amount, token: nftUtxo2.token }]),
+        expect.arrayContaining([
+          { to, amount, token: nftUtxo1.token },
+          { to, amount, token: nftUtxo2.token },
+        ]),
       );
     });
 
@@ -192,7 +214,7 @@ describe('P2PKH-tokens', () => {
       );
     });
 
-    it('should throw an error when trying to send a token the contract doesn\'t have', async () => {
+    it("should throw an error when trying to send a token the contract doesn't have", async () => {
       const contractUtxos = await p2pkhInstance.getUtxos();
       const nonTokenUtxos = contractUtxos.filter(isNonTokenUtxo);
 
@@ -215,7 +237,7 @@ describe('P2PKH-tokens', () => {
       );
     });
 
-    it('should throw an error when trying to send an NFT the contract doesn\'t have', async () => {
+    it("should throw an error when trying to send an NFT the contract doesn't have", async () => {
       const contractUtxos = await p2pkhInstance.getUtxos();
       const nftUtxo = contractUtxos.find(isNftUtxo);
       const nonTokenUtxos = contractUtxos.filter(isNonTokenUtxo);
@@ -301,13 +323,11 @@ describe('P2PKH-tokens', () => {
 });
 
 // We don't include UTXOs that contain BOTH fungible and non-fungible tokens
-const isFungibleTokenUtxo = (utxo: Utxo): boolean => (
-  utxo.token !== undefined && utxo.token.amount > 0n && utxo.token.nft === undefined
-);
+const isFungibleTokenUtxo = (utxo: Utxo): boolean =>
+  utxo.token !== undefined && utxo.token.amount > 0n && utxo.token.nft === undefined;
 
 // We don't include UTXOs that contain BOTH fungible and non-fungible tokens
-const isNftUtxo = (utxo: Utxo): boolean => (
-  utxo.token !== undefined && utxo.token.amount === 0n && utxo.token.nft !== undefined
-);
+const isNftUtxo = (utxo: Utxo): boolean =>
+  utxo.token !== undefined && utxo.token.amount === 0n && utxo.token.nft !== undefined;
 
 const isNonTokenUtxo = (utxo: Utxo): boolean => utxo.token === undefined;

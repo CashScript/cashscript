@@ -1,11 +1,4 @@
-import {
-  BytesType,
-  encodeInt,
-  Op,
-  PrimitiveType,
-  Script,
-  Type,
-} from '@cashscript/utils';
+import { BytesType, encodeInt, Op, PrimitiveType, Script, Type } from '@cashscript/utils';
 import { UnaryOperator, BinaryOperator, NullaryOperator } from '../ast/Operator.js';
 import { TimeOp } from '../ast/Globals.js';
 

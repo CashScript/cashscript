@@ -1,10 +1,5 @@
 import { Contract, ElectrumNetworkProvider, MockNetworkProvider, Network, TransactionBuilder } from '../../src/index.js';
-import {
-  alicePkh,
-  bobPkh,
-  aliceAddress,
-  bobAddress,
-} from '../fixture/vars.js';
+import { alicePkh, bobPkh, aliceAddress, bobAddress } from '../fixture/vars.js';
 import { addUtxo, getLargestUtxo, getTxOutputs } from '../test-util.js';
 import { FailedRequireError } from '../../src/Errors.js';
 import artifact from '../fixture/mecenas.artifact.js';
@@ -12,9 +7,7 @@ import { randomUtxo } from '../../src/utils.js';
 
 // Mecenas has this.age check omitted for testing
 describe('Mecenas', () => {
-  const provider = process.env.TESTS_USE_CHIPNET
-    ? new ElectrumNetworkProvider(Network.CHIPNET)
-    : new MockNetworkProvider();
+  const provider = process.env.TESTS_USE_CHIPNET ? new ElectrumNetworkProvider(Network.CHIPNET) : new MockNetworkProvider();
 
   const pledge = 10_000n;
   const mecenas = new Contract(artifact, [alicePkh, bobPkh, pledge], { provider });
@@ -47,7 +40,9 @@ describe('Mecenas', () => {
 
       // then
       await expect(txPromise).rejects.toThrow(FailedRequireError);
-      await expect(txPromise).rejects.toThrow('Mecenas.cash:14 Require statement failed at input 0 in contract Mecenas.cash at line 14.');
+      await expect(txPromise).rejects.toThrow(
+        'Mecenas.cash:14 Require statement failed at input 0 in contract Mecenas.cash at line 14.',
+      );
       await expect(txPromise).rejects.toThrow('Failing statement: require(tx.inputs.length == 1)');
     });
 
@@ -67,7 +62,9 @@ describe('Mecenas', () => {
 
       // then
       await expect(txPromise).rejects.toThrow(FailedRequireError);
-      await expect(txPromise).rejects.toThrow('Mecenas.cash:28 Require statement failed at input 0 in contract Mecenas.cash at line 28.');
+      await expect(txPromise).rejects.toThrow(
+        'Mecenas.cash:28 Require statement failed at input 0 in contract Mecenas.cash at line 28.',
+      );
       await expect(txPromise).rejects.toThrow('Failing statement: require(tx.outputs[0].value == pledge)');
     });
 
@@ -87,8 +84,12 @@ describe('Mecenas', () => {
 
       // then
       await expect(txPromise).rejects.toThrow(FailedRequireError);
-      await expect(txPromise).rejects.toThrow('Mecenas.cash:17 Require statement failed at input 0 in contract Mecenas.cash at line 17.');
-      await expect(txPromise).rejects.toThrow('Failing statement: require(tx.outputs[0].lockingBytecode == new LockingBytecodeP2PKH(recipient))');
+      await expect(txPromise).rejects.toThrow(
+        'Mecenas.cash:17 Require statement failed at input 0 in contract Mecenas.cash at line 17.',
+      );
+      await expect(txPromise).rejects.toThrow(
+        'Failing statement: require(tx.outputs[0].lockingBytecode == new LockingBytecodeP2PKH(recipient))',
+      );
     });
 
     it('should fail when trying to send to multiple people', async () => {
@@ -108,8 +109,12 @@ describe('Mecenas', () => {
 
       // then
       await expect(txPromise).rejects.toThrow(FailedRequireError);
-      await expect(txPromise).rejects.toThrow('Mecenas.cash:29 Require statement failed at input 0 in contract Mecenas.cash at line 29.');
-      await expect(txPromise).rejects.toThrow('Failing statement: require(tx.outputs[1].lockingBytecode == tx.inputs[this.activeInputIndex].lockingBytecode)');
+      await expect(txPromise).rejects.toThrow(
+        'Mecenas.cash:29 Require statement failed at input 0 in contract Mecenas.cash at line 29.',
+      );
+      await expect(txPromise).rejects.toThrow(
+        'Failing statement: require(tx.outputs[1].lockingBytecode == tx.inputs[this.activeInputIndex].lockingBytecode)',
+      );
     });
 
     it('should fail when sending incorrect amount of change', async () => {
@@ -129,7 +134,9 @@ describe('Mecenas', () => {
 
       // then
       await expect(txPromise).rejects.toThrow(FailedRequireError);
-      await expect(txPromise).rejects.toThrow('Mecenas.cash:30 Require statement failed at input 0 in contract Mecenas.cash at line 30.');
+      await expect(txPromise).rejects.toThrow(
+        'Mecenas.cash:30 Require statement failed at input 0 in contract Mecenas.cash at line 30.',
+      );
       await expect(txPromise).rejects.toThrow('Failing statement: require(tx.outputs[1].value == changeValue)');
     });
 

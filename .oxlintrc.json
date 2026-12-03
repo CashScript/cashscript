@@ -1,0 +1,31 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "import"],
+  "categories": {
+    "correctness": "off"
+  },
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/node_modules/**",
+    "**/grammar/**",
+    "website/**",
+    "examples/webapp/**",
+    "**/*.js",
+    "**/*.cjs"
+  ],
+  "rules": {
+    "default-param-last": "error",
+    "no-array-constructor": "error",
+    "no-dupe-class-members": "error",
+    "no-empty-function": ["error", { "allow": ["arrowFunctions", "functions", "methods"] }],
+    "no-loop-func": "error",
+    "no-loss-of-precision": "error",
+    "no-shadow": "error",
+    "no-throw-literal": "error",
+    "no-unused-expressions": ["error", { "allowShortCircuit": true }],
+    "no-useless-constructor": "error",
+    "no-unused-vars": ["error", { "argsIgnorePattern": "^_", "caughtErrors": "none" }],
+    "import/extensions": ["error", "ignorePackages"],
+    "typescript/explicit-function-return-type": ["error", { "allowExpressions": true }]
+  }
+}

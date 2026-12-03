@@ -259,14 +259,18 @@ describe('Inlining and shared definitions', () => {
     // own line is retained on its frame for future source attribution
     const artifact = compileString(code);
     expect(artifact.bytecode).not.toContain('OP_DEFINE');
-    expect(artifact.debug?.requires).toContainEqual(expect.objectContaining({
-      line: 7,
-      message: 'too big',
-    }));
-    expect(artifact.debug?.functions?.[0].requires).toContainEqual(expect.objectContaining({
-      line: 3,
-      message: 'too big',
-    }));
+    expect(artifact.debug?.requires).toContainEqual(
+      expect.objectContaining({
+        line: 7,
+        message: 'too big',
+      }),
+    );
+    expect(artifact.debug?.functions?.[0].requires).toContainEqual(
+      expect.objectContaining({
+        line: 3,
+        message: 'too big',
+      }),
+    );
   });
 
   it('attributes debug info of an inlined imported function to the call site', () => {
@@ -284,15 +288,19 @@ describe('Inlining and shared definitions', () => {
     // is attributed to the call-site line; the function's frame retains its source provenance
     const artifact = compileString(source, { files: { './helpers.cash': importedSource } });
     expect(artifact.bytecode).not.toContain('OP_DEFINE');
-    expect(artifact.debug?.requires).toContainEqual(expect.objectContaining({
-      line: 5,
-      message: 'must be positive',
-    }));
-    expect(artifact.debug?.functions).toContainEqual(expect.objectContaining({
-      name: 'assertPositive',
-      sourceFile: 'helpers.cash',
-      requires: [expect.objectContaining({ line: 2, message: 'must be positive' })],
-    }));
+    expect(artifact.debug?.requires).toContainEqual(
+      expect.objectContaining({
+        line: 5,
+        message: 'must be positive',
+      }),
+    );
+    expect(artifact.debug?.functions).toContainEqual(
+      expect.objectContaining({
+        name: 'assertPositive',
+        sourceFile: 'helpers.cash',
+        requires: [expect.objectContaining({ line: 2, message: 'must be positive' })],
+      }),
+    );
     expect(artifact.debug?.sources).toEqual({ 'helpers.cash': importedSource });
     expect(artifact.debug?.functions?.[0].id).toBeUndefined();
     expect(artifact.debug?.inlineRanges).toMatch(/^\d+:\d+:assertPositive$/);
@@ -318,10 +326,12 @@ describe('Inlining and shared definitions', () => {
       { name: 'big', id: 0 },
       { name: 'assertSmall', id: undefined },
     ]);
-    expect(artifact.debug?.functions?.[0].requires).toContainEqual(expect.objectContaining({
-      line: 7,
-      message: 'value too large',
-    }));
+    expect(artifact.debug?.functions?.[0].requires).toContainEqual(
+      expect.objectContaining({
+        line: 7,
+        message: 'value too large',
+      }),
+    );
     expect(artifact.debug?.functions?.[0].inlineRanges).toMatch(/^\d+:\d+:assertSmall$/);
   });
 
@@ -448,8 +458,9 @@ describe('Stable function ID assignment', () => {
 
     // functionIds follow call order (b, then a) rather than declaration order, so swapping the two
     // declarations produces byte-identical output.
-    expect(compileString(reordered, { disableInlining: true }).bytecode)
-      .toEqual(compileString(ordered, { disableInlining: true }).bytecode);
+    expect(compileString(reordered, { disableInlining: true }).bytecode).toEqual(
+      compileString(ordered, { disableInlining: true }).bytecode,
+    );
   });
 
   it('renaming a function does not change the bytecode', () => {
@@ -473,8 +484,9 @@ describe('Stable function ID assignment', () => {
         }
       }`;
 
-    expect(compileString(renamed, { disableInlining: true }).bytecode)
-      .toEqual(compileString(original, { disableInlining: true }).bytecode);
+    expect(compileString(renamed, { disableInlining: true }).bytecode).toEqual(
+      compileString(original, { disableInlining: true }).bytecode,
+    );
   });
 
   it('assigns IDs by first use across functions and constants', () => {

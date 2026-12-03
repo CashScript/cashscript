@@ -91,17 +91,11 @@ import type {
 } from '../grammar/CashScriptParser.js';
 import CashScriptVisitor from '../grammar/CashScriptVisitor.js';
 import { Location } from './Location.js';
-import {
-  Modifier,
-  NumberUnit,
-  TimeOp,
-} from './Globals.js';
+import { Modifier, NumberUnit, TimeOp } from './Globals.js';
 import { getPragmaName, PragmaName, getVersionOpFromCtx } from './Pragma.js';
 import { ParseError } from '../Errors.js';
 
-export default class AstBuilder
-  extends ParseTreeVisitor<Node>
-  implements CashScriptVisitor<Node> {
+export default class AstBuilder extends ParseTreeVisitor<Node> implements CashScriptVisitor<Node> {
   constructor(private tree: ParseTree) {
     super();
   }
@@ -161,17 +155,22 @@ export default class AstBuilder
     const pragmaName = getPragmaName(ctx.pragmaName().getText());
     if (pragmaName !== PragmaName.CASHSCRIPT) throw new Error(); // Shouldn't happen
 
-    return ctx.pragmaValue().versionConstraint_list().map((constraint) => {
-      const op = getVersionOpFromCtx(constraint.versionOperator());
-      return `${op}${constraint.VersionLiteral().getText()}`;
-    });
+    return ctx
+      .pragmaValue()
+      .versionConstraint_list()
+      .map((constraint) => {
+        const op = getVersionOpFromCtx(constraint.versionOperator());
+        return `${op}${constraint.VersionLiteral().getText()}`;
+      });
   }
 
   visitContractDefinition(ctx: ContractDefinitionContext): ContractNode {
     const name = ctx.Identifier().getText();
-    const parameters = ctx.parameterList().parameter_list().map((p) => this.visit(p) as ParameterNode);
-    const functions = ctx.contractFunctionDefinition_list()
-      .map((f) => this.visit(f) as FunctionDefinitionNode);
+    const parameters = ctx
+      .parameterList()
+      .parameter_list()
+      .map((p) => this.visit(p) as ParameterNode);
+    const functions = ctx.contractFunctionDefinition_list().map((f) => this.visit(f) as FunctionDefinitionNode);
     const contract = new ContractNode(name, parameters, functions);
     contract.location = Location.fromCtx(ctx);
     return contract;
@@ -182,9 +181,8 @@ export default class AstBuilder
   }
 
   visitGlobalFunctionDefinition(ctx: GlobalFunctionDefinitionContext): FunctionDefinitionNode {
-    const returnTypes = ctx.typeName_list().length > 0
-      ? ctx.typeName_list().map((typeName) => parseType(typeName.getText()))
-      : undefined;
+    const returnTypes =
+      ctx.typeName_list().length > 0 ? ctx.typeName_list().map((typeName) => parseType(typeName.getText())) : undefined;
     return this.buildFunctionDefinition(ctx, FunctionKind.GLOBAL, returnTypes);
   }
 
@@ -194,7 +192,10 @@ export default class AstBuilder
     returnTypes?: Type[],
   ): FunctionDefinitionNode {
     const name = ctx.Identifier().getText();
-    const parameters = ctx.parameterList().parameter_list().map((p) => this.visit(p) as ParameterNode);
+    const parameters = ctx
+      .parameterList()
+      .parameter_list()
+      .map((p) => this.visit(p) as ParameterNode);
     const body = this.visit(ctx.functionBody()) as BlockNode;
     const functionDefinition = new FunctionDefinitionNode(kind, name, parameters, body, returnTypes);
     functionDefinition.location = Location.fromCtx(ctx);
@@ -285,7 +286,7 @@ export default class AstBuilder
     const leftIdentifier = new IdentifierNode(ctx.Identifier().getText());
     leftIdentifier.location = Location.fromToken(ctx.Identifier().symbol);
 
-    const binaryOperator = (op === '+=' || op === '++') ? BinaryOperator.PLUS : BinaryOperator.MINUS;
+    const binaryOperator = op === '+=' || op === '++' ? BinaryOperator.PLUS : BinaryOperator.MINUS;
 
     let right: ExpressionNode;
     if (op === '++' || op === '--') {
@@ -334,7 +335,7 @@ export default class AstBuilder
   visitIfStatement(ctx: IfStatementContext): BranchNode {
     const condition = this.visit(ctx.expression());
     const ifBlock = this.visit(ctx._ifBlock) as StatementNode;
-    const elseBlock = ctx._elseBlock && this.visit(ctx._elseBlock) as StatementNode;
+    const elseBlock = ctx._elseBlock && (this.visit(ctx._elseBlock) as StatementNode);
     const branch = new BranchNode(condition, ifBlock, elseBlock);
     branch.location = Location.fromCtx(ctx);
     return branch;
@@ -413,7 +414,10 @@ export default class AstBuilder
   visitFunctionCall(ctx: FunctionCallContext): FunctionCallNode {
     const identifier = new IdentifierNode(ctx.Identifier().getText());
     identifier.location = Location.fromToken(ctx.Identifier().symbol);
-    const parameters = ctx.expressionList().expression_list().map((e) => this.visit(e));
+    const parameters = ctx
+      .expressionList()
+      .expression_list()
+      .map((e) => this.visit(e));
     const functionCall = new FunctionCallNode(identifier, parameters);
     functionCall.location = Location.fromCtx(ctx);
     return functionCall;
@@ -422,7 +426,10 @@ export default class AstBuilder
   visitInstantiation(ctx: InstantiationContext): InstantiationNode {
     const identifier = new IdentifierNode(ctx.Identifier().getText());
     identifier.location = Location.fromToken(ctx.Identifier().symbol);
-    const parameters = ctx.expressionList().expression_list().map((e) => this.visit(e));
+    const parameters = ctx
+      .expressionList()
+      .expression_list()
+      .map((e) => this.visit(e));
     const instantiation = new InstantiationNode(identifier, parameters);
     instantiation.location = Location.fromCtx(ctx);
     return instantiation;
@@ -579,7 +586,8 @@ export default class AstBuilder
   }
 
   visitConsoleStatement(ctx: ConsoleStatementContext): ConsoleStatementNode {
-    const parameters = ctx.consoleParameterList()
+    const parameters = ctx
+      .consoleParameterList()
       .consoleParameter_list()
       .map((p) => this.visit(p) as ConsoleParameterNode);
 

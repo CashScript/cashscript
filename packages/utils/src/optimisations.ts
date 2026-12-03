@@ -189,7 +189,7 @@ export const optimisationReplacements = [
 
   // NOTE: these optimisations (as well as some others above) are currently hardcoded, but should become dynamic.
   // This is something we want to properly implement in v0.15
-  
+
   // OP_TUCK leaves the two operands in the opposite order, so this only holds for order-independent comparisons
   ['OP_DUP OP_ROT OP_NUMEQUALVERIFY', 'OP_TUCK OP_NUMEQUALVERIFY'],
 

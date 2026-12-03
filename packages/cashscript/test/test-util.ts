@@ -1,9 +1,4 @@
-import {
-  lockingBytecodeToCashAddress,
-  hexToBin,
-  Transaction,
-  binToHex,
-} from '@bitauth/libauth';
+import { lockingBytecodeToCashAddress, hexToBin, Transaction, binToHex } from '@bitauth/libauth';
 import PQueue from 'p-queue';
 import pRetry from 'p-retry';
 import { Output, Network, SpendableUtxo, Utxo } from '../src/interfaces.js';
@@ -47,7 +42,6 @@ export function getLargestUtxo<U extends Utxo>(utxos: U[]): U {
 // transaction before the next one tries to spend the funder's change UTXO.
 const liveAddUtxoQueue = new PQueue({ concurrency: 1, interval: 3000, intervalCap: 1, strict: true });
 
-
 // Adds a UTXO to the given address on any network provider:
 // - On MockNetworkProvider, the UTXO is inserted directly into the mock UTXO set.
 // - On live providers (e.g. ElectrumNetworkProvider for chipnet), a real transaction is
@@ -55,11 +49,7 @@ const liveAddUtxoQueue = new PQueue({ concurrency: 1, interval: 3000, intervalCa
 //   the UTXO on-chain. The returned UTXO contains the real txid/vout from the broadcast
 //   transaction.
 // Token UTXOs are only supported on MockNetworkProvider.
-export async function addUtxo(
-  provider: NetworkProvider,
-  address: string,
-  utxo: Utxo,
-): Promise<SpendableUtxo> {
+export async function addUtxo(provider: NetworkProvider, address: string, utxo: Utxo): Promise<SpendableUtxo> {
   if (provider instanceof MockNetworkProvider) {
     return provider.addUtxo(address, utxo);
   }
@@ -72,10 +62,9 @@ export async function addUtxo(
   // otherwise race to fetch and spend the same funder UTXO, causing txn-mempool-conflict.
   // As a fallback, p-retry retries up to 10 times on mempool conflicts if one still slips
   // through (e.g. the electrum server hadn't yet indexed the previous change UTXO).
-  const result = await liveAddUtxoQueue.add(() => pRetry(
-    () => sendLiveAddUtxo(provider, address, utxo),
-    { shouldRetry: ({ error }) => isMempoolConflictError(error) },
-  ));
+  const result = await liveAddUtxoQueue.add(() =>
+    pRetry(() => sendLiveAddUtxo(provider, address, utxo), { shouldRetry: ({ error }) => isMempoolConflictError(error) }),
+  );
   if (!result) throw new Error('addUtxo: live queue returned no result');
   return result;
 }
@@ -85,15 +74,8 @@ function isMempoolConflictError(error: unknown): boolean {
   return message.includes('txn-mempool-conflict') || message.includes('mempool conflict');
 }
 
-async function sendLiveAddUtxo(
-  provider: NetworkProvider,
-  address: string,
-  utxo: Utxo,
-): Promise<SpendableUtxo> {
-  const funderUtxos = (await provider.getUtxos(funderAddress))
-    .filter(isNonTokenUtxo)
-    .sort(utxoComparator)
-    .reverse();
+async function sendLiveAddUtxo(provider: NetworkProvider, address: string, utxo: Utxo): Promise<SpendableUtxo> {
+  const funderUtxos = (await provider.getUtxos(funderAddress)).filter(isNonTokenUtxo).sort(utxoComparator).reverse();
 
   const { utxos: selected } = gatherUtxos(funderUtxos, { amount: utxo.satoshis, fee: 2000n });
 
@@ -113,8 +95,8 @@ async function sendLiveAddUtxo(
 
 export function gatherUtxos<U extends Utxo>(
   utxos: U[],
-  options?: { amount?: bigint, fee?: bigint },
-): { utxos: U[], total: bigint, changeAmount: bigint } {
+  options?: { amount?: bigint; fee?: bigint },
+): { utxos: U[]; total: bigint; changeAmount: bigint } {
   const targetUtxos: U[] = [];
   let total = 0n;
 

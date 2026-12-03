@@ -12,22 +12,19 @@ const testFramework: TestFramework = (globalThis as any).vi ?? (globalThis as an
 
 // Extend Vitest or Jest with the custom matchers
 expect.extend({
-  toLog(
-    transaction: Debuggable,
-    match?: RegExp | string,
-  ) {
+  toLog(transaction: Debuggable, match?: RegExp | string) {
     const loggerSpy = testFramework.spyOn(console, 'log');
 
     // Clear any previous calls (if spy reused accidentally)
     loggerSpy.mockClear();
 
     // silence actual stdout output
-    loggerSpy.mockImplementation(() => { });
+    loggerSpy.mockImplementation(() => {});
 
     // Run debug, ignoring any errors because we only care about the logs, even if the transaction fails
     try {
       transaction.debug();
-    } catch (error) { }
+    } catch (error) {}
 
     // We concatenate all the logs into a single string - if no logs are present, we set received to undefined
     const receivedBase = loggerSpy.mock.calls.reduce((acc, [log]) => `${acc}\n${log}`, '').trim();
@@ -56,9 +53,7 @@ expect.extend({
 
     return { message, pass: true };
   },
-  toFailRequire(
-    transaction: Debuggable,
-  ) {
+  toFailRequire(transaction: Debuggable) {
     try {
       transaction.debug();
       const message = (): string => 'Contract function did not fail a require statement.';
@@ -69,10 +64,7 @@ expect.extend({
       return { message, pass: true };
     }
   },
-  toFailRequireWith(
-    transaction: Debuggable,
-    match: RegExp | string,
-  ) {
+  toFailRequireWith(transaction: Debuggable, match: RegExp | string) {
     try {
       transaction.debug();
       const matcherHint = this.utils.matcherHint('.toFailRequireWith', undefined, match.toString(), { isNot: this.isNot });
@@ -94,4 +86,4 @@ expect.extend({
   },
 });
 
-export { };
+export {};

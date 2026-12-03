@@ -102,11 +102,7 @@ function ensureFinalStatementIsRequire(block: BlockNode): void {
     return;
   }
 
-  if (
-    finalStatement instanceof DoWhileNode
-    || finalStatement instanceof WhileNode
-    || finalStatement instanceof ForNode
-  ) {
+  if (finalStatement instanceof DoWhileNode || finalStatement instanceof WhileNode || finalStatement instanceof ForNode) {
     ensureFinalStatementIsRequire(finalStatement.block);
     return;
   }

@@ -1,15 +1,8 @@
 import { binToHex, flattenBinArray } from '@bitauth/libauth';
-import {
-  computeBytecodeFingerprint,
-  computeBytecodePattern,
-  isPushOpcode,
-  Op,
-  sha256,
-} from '../src/index.js';
+import { computeBytecodeFingerprint, computeBytecodePattern, isPushOpcode, Op, sha256 } from '../src/index.js';
 
-const concat = (...parts: Array<Uint8Array | number>): Uint8Array => (
-  flattenBinArray(parts.map((part) => (typeof part === 'number' ? Uint8Array.of(part) : part)))
-);
+const concat = (...parts: Array<Uint8Array | number>): Uint8Array =>
+  flattenBinArray(parts.map((part) => (typeof part === 'number' ? Uint8Array.of(part) : part)));
 
 const zeroes = (length: number): Uint8Array => new Uint8Array(length);
 
@@ -103,9 +96,8 @@ describe('fingerprint utils', () => {
     });
 
     it('is invariant to the values of pushed data', () => {
-      const p2pkh = (pkh: Uint8Array): Uint8Array => (
-        concat(Op.OP_DUP, Op.OP_HASH160, Op.OP_PUSHBYTES_20, pkh, Op.OP_EQUALVERIFY, Op.OP_CHECKSIG)
-      );
+      const p2pkh = (pkh: Uint8Array): Uint8Array =>
+        concat(Op.OP_DUP, Op.OP_HASH160, Op.OP_PUSHBYTES_20, pkh, Op.OP_EQUALVERIFY, Op.OP_CHECKSIG);
       const bytecodeA = p2pkh(new Uint8Array(20).fill(0xaa));
       const bytecodeB = p2pkh(new Uint8Array(20).fill(0xbb));
       expect(computeBytecodeFingerprint(bytecodeA)).toBe(computeBytecodeFingerprint(bytecodeB));

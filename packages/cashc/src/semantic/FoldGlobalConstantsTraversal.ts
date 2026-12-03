@@ -86,9 +86,7 @@ export class FoldGlobalConstantsTraversal extends AstTraversal {
   }
 }
 
-const FOLDABLE_UNARY_OPERATORS = [
-  UnaryOperator.NEGATE,
-];
+const FOLDABLE_UNARY_OPERATORS = [UnaryOperator.NEGATE];
 
 const FOLDABLE_BINARY_OPERATORS = [
   BinaryOperator.PLUS,
@@ -128,12 +126,17 @@ function foldIntArithmetic(node: BinaryOpNode): LiteralNode {
   }
 
   switch (operator) {
-    case BinaryOperator.MINUS: return withLocation(new IntLiteralNode(left.value - right.value), node);
-    case BinaryOperator.MUL: return withLocation(new IntLiteralNode(left.value * right.value), node);
+    case BinaryOperator.MINUS:
+      return withLocation(new IntLiteralNode(left.value - right.value), node);
+    case BinaryOperator.MUL:
+      return withLocation(new IntLiteralNode(left.value * right.value), node);
     // Note: BigInt division and modulo truncate towards zero, matching OP_DIV / OP_MOD semantics
-    case BinaryOperator.DIV: return withLocation(new IntLiteralNode(left.value / right.value), node);
-    case BinaryOperator.MOD: return withLocation(new IntLiteralNode(left.value % right.value), node);
-    default: throw new InvalidConstantExpressionError(node);
+    case BinaryOperator.DIV:
+      return withLocation(new IntLiteralNode(left.value / right.value), node);
+    case BinaryOperator.MOD:
+      return withLocation(new IntLiteralNode(left.value % right.value), node);
+    default:
+      throw new InvalidConstantExpressionError(node);
   }
 }
 

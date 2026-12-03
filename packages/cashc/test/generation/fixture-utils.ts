@@ -14,17 +14,20 @@ export interface FixtureModule {
 }
 
 export async function loadFixtureModules(): Promise<FixtureModule[]> {
-  const modulePaths = fs.readdirSync(new URL('fixtures/', import.meta.url), { recursive: true, encoding: 'utf-8' })
+  const modulePaths = fs
+    .readdirSync(new URL('fixtures/', import.meta.url), { recursive: true, encoding: 'utf-8' })
     .map((entry) => entry.replaceAll('\\', '/'))
     .filter((entry) => entry.endsWith('.ts'));
 
-  return Promise.all(modulePaths.map(async (modulePath) => {
-    const imported = await import(`./fixtures/${modulePath.replace(/\.ts$/, '.js')}`);
+  return Promise.all(
+    modulePaths.map(async (modulePath) => {
+      const imported = await import(`./fixtures/${modulePath.replace(/\.ts$/, '.js')}`);
 
-    if (!Array.isArray(imported.fixtures)) {
-      throw new Error(`Fixture module fixtures/${modulePath} must export a 'fixtures' array`);
-    }
+      if (!Array.isArray(imported.fixtures)) {
+        throw new Error(`Fixture module fixtures/${modulePath} must export a 'fixtures' array`);
+      }
 
-    return { cashFile: modulePath.replace(/\.ts$/, '.cash'), fixtures: imported.fixtures };
-  }));
+      return { cashFile: modulePath.replace(/\.ts$/, '.cash'), fixtures: imported.fixtures };
+    }),
+  );
 }
