@@ -28,7 +28,7 @@ export const createVirtualMachineBchSpec = (): AuthenticationVirtualMachineBchSp
 
 type InstructionSetBch<State> = InstructionSet<ResolvedTransactionBch, AuthenticationProgramBch, State>;
 
-export function chargeFunctionBodyOnDefine<State extends AuthenticationProgramStateBch2026>(
+function chargeFunctionBodyOnDefine<State extends AuthenticationProgramStateBch2026>(
   instructionSet: InstructionSetBch<State>,
 ): InstructionSetBch<State> {
   return {
