@@ -19,7 +19,6 @@ import {
 } from '@cashscript/utils';
 import { EncodedConstructorArgument, EncodedFunctionArgument, encodeFunctionArguments } from '../Argument.js';
 import { Contract } from '../Contract.js';
-import { DebugResults, debugTemplate } from '../debugging.js';
 import {
   isContractUnlocker,
   isP2PKHUnlocker,
@@ -63,15 +62,6 @@ export const getLibauthTemplate = (
   };
 
   return template;
-};
-
-export const debugLibauthTemplate = (template: WalletTemplate, transaction: TransactionBuilder): DebugResults => {
-  const allArtifacts = transaction.inputs
-    .map(input => isContractUnlocker(input.unlocker) ? input.unlocker.contract : undefined)
-    .filter((contract): contract is Contract => Boolean(contract))
-    .map(contract => contract.artifact);
-
-  return debugTemplate(template, allArtifacts);
 };
 
 export const getBitauthUri = (template: WalletTemplate): string => {

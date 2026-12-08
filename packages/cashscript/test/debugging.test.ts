@@ -866,11 +866,39 @@ describe('Debugging tests', () => {
       expect(transaction).toLog(expectedLog);
     });
   });
+
+  describe('Custom unlockers', () => {
+    it('should debug and measure VM resources for transactions with custom unlockers', () => {
+      const provider = new MockNetworkProvider();
+      const customLockingBytecode = '51'; // OP_1 (anyone-can-spend)
+      const customUtxo = provider.addUtxo(customLockingBytecode, randomUtxo());
+      const contract = new Contract(artifactTestZeroHandling, [0n], { provider });
+      const contractUtxo = provider.addUtxo(contract.address, randomUtxo());
+
+      const customUnlocker = { generateUnlockingBytecode: (): Uint8Array => new Uint8Array() };
+
+      const passingTx = new TransactionBuilder({ provider })
+        .addInput(customUtxo, customUnlocker)
+        .addInput(contractUtxo, contract.unlock.test_zero_handling(0n))
+        .addOutput({ to: aliceAddress, amount: 10000n });
+
+      const results = passingTx.debug();
+      expect(results).toHaveLength(2);
+      expect(passingTx.getVmResourceUsage()).toHaveLength(2);
+
+      const failingTx = new TransactionBuilder({ provider })
+        .addInput(customUtxo, customUnlocker)
+        .addInput(contractUtxo, contract.unlock.test_zero_handling(1n))
+        .addOutput({ to: aliceAddress, amount: 10000n });
+
+      expect(failingTx).toFailRequireWith('Require statement failed at input 1');
+    });
+  });
 });
 
 // The operation cost of the first OP_DEFINE that input 0 executes: the base instruction cost plus the function body length
 const measureDefineOperationCost = (transaction: TransactionBuilder): number => {
-  const [debugSteps] = Object.values(transaction.debug());
+  const [debugSteps] = transaction.debug();
   const defineIndex = debugSteps.findIndex((step) => step.instructions[step.ip]?.opcode === OpcodesBch.OP_DEFINE);
   expect(defineIndex).toBeGreaterThan(-1);
 

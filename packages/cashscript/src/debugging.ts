@@ -1,53 +1,64 @@
-import { AuthenticationErrorBch2025Additions, AuthenticationErrorCommon, AuthenticationInstruction, AuthenticationProgramCommon, AuthenticationProgramStateCommon, WalletTemplate, WalletTemplateScriptUnlocking, binToHex, createCompiler, decodeAuthenticationInstructions, encodeAuthenticationInstruction, walletTemplateToCompilerConfiguration } from '@bitauth/libauth';
-import { Artifact, LogData, LogEntry, Op, PrimitiveType, StackItem, asmToBytecode, bytecodeToAsm, decodeBool, decodeInt, decodeString } from '@cashscript/utils';
+import {
+  AuthenticationErrorBch2025Additions,
+  AuthenticationErrorCommon,
+  AuthenticationInstruction,
+  AuthenticationProgramCommon,
+  AuthenticationProgramStateCommon,
+  TransactionBch,
+  binToHex,
+  decodeAuthenticationInstructions,
+  encodeAuthenticationInstruction,
+} from '@bitauth/libauth';
+import {
+  Artifact,
+  LogData,
+  LogEntry,
+  Op,
+  PrimitiveType,
+  StackItem,
+  asmToBytecode,
+  bytecodeToAsm,
+  decodeBool,
+  decodeInt,
+  decodeString,
+} from '@cashscript/utils';
 import { findLastIndex, toRegExp } from './utils.js';
 import { FailedRequireError, FailedTransactionError, FailedTransactionEvaluationError } from './Errors.js';
 import { attributeLogEntry, buildCallStack, getActiveBytecode, resolveFrame } from './debug-frame.js';
-import { getBitauthUri } from './libauth-template/LibauthTemplate.js';
 import { createVirtualMachine, VM } from './libauth-template/utils.js';
-import { VmTarget } from './interfaces.js';
+import { isContractUnlocker, LibauthOutput, UnlockableUtxo, VmTarget } from './interfaces.js';
 
 export type DebugResult = AuthenticationProgramStateCommon[];
-export type DebugResults = Record<string, DebugResult>;
+export type DebugResults = DebugResult[];
 
-// debugs the template, optionally logging the execution data
-export const debugTemplate = (template: WalletTemplate, artifacts: Artifact[]): DebugResults => {
-  // If a contract has the same name, but a different bytecode, then it is considered a name collision
-  const hasArtifactNameCollision = artifacts.some(
-    (artifact) => (
-      artifacts.some((other) => other.contractName === artifact.contractName && other.bytecode !== artifact.bytecode)
-    ),
-  );
+// Debugs each input directly against the VM without compiling a libauth template;
+// the Bitauth IDE URI is only built lazily when an error is thrown.
+export const debugTransaction = (
+  transaction: TransactionBch,
+  sourceOutputs: LibauthOutput[],
+  inputs: UnlockableUtxo[],
+  vmTarget: VmTarget,
+  getErrorBitauthUri: () => string,
+): DebugResults => {
+  const vm = createVirtualMachine(vmTarget);
 
-  if (hasArtifactNameCollision) {
-    throw new Error('There are multiple artifacts with the same contractName. Please make sure that all artifacts have unique names.');
-  }
+  const results = inputs.map((input, inputIndex) => {
+    const artifact = isContractUnlocker(input.unlocker) ? input.unlocker.contract.artifact : undefined;
+    const program: AuthenticationProgramCommon = { inputIndex, sourceOutputs, transaction };
+    return debugSingleInput(vm, program, artifact, getErrorBitauthUri);
+  });
 
-  const results: DebugResults = {};
-  const unlockingScriptIds = Object.keys(template.scripts).filter((key) => 'unlocks' in template.scripts[key]);
-
-  for (const unlockingScriptId of unlockingScriptIds) {
-    const unlockingScript = template.scripts[unlockingScriptId] as WalletTemplateScriptUnlocking;
-
-    const contractName = template.scripts[unlockingScript.unlocks]?.name;
-    const matchingArtifact = artifacts.find((artifact) => artifact.contractName === contractName);
-
-    const scenarioIds = unlockingScript.passes ?? [];
-    for (const scenarioId of scenarioIds) {
-      results[`${unlockingScriptId}.${scenarioId}`] = debugSingleScenario(template, matchingArtifact, unlockingScriptId, scenarioId);
-    }
-  }
-
-  verifyFullTransaction(template);
+  verifyFullTransaction(vm, transaction, sourceOutputs, getErrorBitauthUri);
 
   return results;
 };
 
-const debugSingleScenario = (
-  template: WalletTemplate, artifact: Artifact | undefined, unlockingScriptId: string, scenarioId: string,
+const debugSingleInput = (
+  vm: VM,
+  program: AuthenticationProgramCommon,
+  artifact: Artifact | undefined,
+  getErrorBitauthUri: () => string,
 ): DebugResult => {
-  const { vm, program } = createProgram(template, unlockingScriptId, scenarioId);
-
   const fullDebugSteps = vm.debug(program);
 
   // P2SH executions have 3 phases, we only want the last one (locking script execution)
@@ -90,8 +101,7 @@ const debugSingleScenario = (
       });
 
     for (const { logEntry, decodedLogData, sourceName } of executedLogs) {
-      const inputIndex = extractInputIndexFromScenario(scenarioId);
-      logConsoleLogStatement(logEntry, decodedLogData, sourceName, inputIndex);
+      logConsoleLogStatement(logEntry, decodedLogData, sourceName, program.inputIndex);
     }
   }
 
@@ -129,7 +139,7 @@ const debugSingleScenario = (
     // public key does not match pkh in EQUALVERIFY
     // Note: due to P2PKHUnlocker implementation, the CHECKSIG cannot fail in practice, only the EQUALVERIFY can fail
     if (!artifact) {
-      throw new FailedTransactionError(error, getBitauthUri(template));
+      throw new FailedTransactionError(error, getErrorBitauthUri());
     }
 
     const frame = resolveFrame(artifact, failingStep);
@@ -144,13 +154,13 @@ const debugSingleScenario = (
 
       // Note that we use failingIp here rather than requireStatementIp, see comment above
       throw new FailedRequireError(
-        artifact, failingIp, requireStatement, inputIndex, getBitauthUri(template), error, frame, callStack,
+        artifact, failingIp, requireStatement, inputIndex, getErrorBitauthUri(), error, frame, callStack,
       );
     }
 
     // Note that we use failingIp here rather than requireStatementIp, see comment above
     throw new FailedTransactionEvaluationError(
-      artifact, failingIp, inputIndex, getBitauthUri(template), error, frame,
+      artifact, failingIp, inputIndex, getErrorBitauthUri(), error, frame,
     );
   }
 
@@ -177,7 +187,7 @@ const debugSingleScenario = (
     // If there is no artifact, this is a P2PKH debug error, final verify can only occur when final CHECKSIG failed
     // Note: due to P2PKHUnlocker implementation, this cannot happen in practice
     if (!artifact) {
-      throw new FailedTransactionError(evaluationResult, getBitauthUri(template));
+      throw new FailedTransactionError(evaluationResult, getErrorBitauthUri());
     }
 
     const frame = resolveFrame(artifact, lastExecutedDebugStep);
@@ -193,7 +203,7 @@ const debugSingleScenario = (
         sourcemapInstructionPointer,
         requireStatement,
         inputIndex,
-        getBitauthUri(template),
+        getErrorBitauthUri(),
         undefined,
         frame,
         callStack,
@@ -201,52 +211,11 @@ const debugSingleScenario = (
     }
 
     throw new FailedTransactionEvaluationError(
-      artifact, sourcemapInstructionPointer, inputIndex, getBitauthUri(template), evaluationResult, frame,
+      artifact, sourcemapInstructionPointer, inputIndex, getErrorBitauthUri(), evaluationResult, frame,
     );
   }
 
   return fullDebugSteps;
-};
-
-// Note: this relies on the naming convention that the scenario ID is of the form <name>_input<index>_evaluate
-const extractInputIndexFromScenario = (scenarioId: string): number => {
-  const match = scenarioId.match(/_input(\d+)_/);
-  if (!match) throw new Error(`Invalid scenario ID: ${scenarioId}`);
-  return parseInt(match[1]);
-};
-
-type Program = AuthenticationProgramCommon;
-type CreateProgramResult = { vm: VM, program: Program };
-
-// internal util. instantiates the virtual machine and compiles the template into a program
-const createProgram = (template: WalletTemplate, unlockingScriptId: string, scenarioId: string): CreateProgramResult => {
-  const configuration = walletTemplateToCompilerConfiguration(template);
-  const vm = createVirtualMachine(template.supported[0] as VmTarget);
-  const compiler = createCompiler(configuration);
-
-  if (!template.scripts[unlockingScriptId]) {
-    throw new Error(`No unlock script found in template for ID ${unlockingScriptId}`);
-  }
-
-  if (!template.scenarios?.[scenarioId]) {
-    throw new Error(`No scenario found in template for ID ${scenarioId}`);
-  }
-
-  const scenarioGeneration = compiler.generateScenario({
-    debug: true,
-    unlockingScriptId,
-    scenarioId,
-  });
-
-  if (typeof scenarioGeneration === 'string') {
-    throw new FailedTransactionError(scenarioGeneration, getBitauthUri(template));
-  }
-
-  if (typeof scenarioGeneration.scenario === 'string') {
-    throw new FailedTransactionError(scenarioGeneration.scenario, getBitauthUri(template));
-  }
-
-  return { vm, program: scenarioGeneration.scenario.program };
 };
 
 const logConsoleLogStatement = (
@@ -389,23 +358,16 @@ const getFinalExecutedVerifyIp = (executedDebugSteps: AuthenticationProgramState
 
 // After debugging, we want to verify the full transaction to ensure it is valid (this catches any errors that are not
 // necessarily script errors)
-const verifyFullTransaction = (template: WalletTemplate): void => {
-  const placeholderScriptId = Object.keys(template.scripts).find((key) => 'unlocks' in template.scripts[key]);
-  const placeholderScenarioId = (template.scripts[placeholderScriptId ?? ''] as WalletTemplateScriptUnlocking)?.passes?.[0];
-
-  if (!placeholderScenarioId || !placeholderScriptId) {
-    throw new Error('No placeholder scenario ID or script ID found');
-  }
-
-  const { vm, program } = createProgram(template, placeholderScriptId, placeholderScenarioId);
-
-  const verificationResult = vm.verify({
-    sourceOutputs: program.sourceOutputs,
-    transaction: program.transaction,
-  });
+const verifyFullTransaction = (
+  vm: VM,
+  transaction: TransactionBch,
+  sourceOutputs: LibauthOutput[],
+  getErrorBitauthUri: () => string,
+): void => {
+  const verificationResult = vm.verify({ sourceOutputs, transaction });
 
   if (typeof verificationResult === 'string') {
-    throw new FailedTransactionError(verificationResult, getBitauthUri(template));
+    throw new FailedTransactionError(verificationResult, getErrorBitauthUri());
   }
 };
 

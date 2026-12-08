@@ -360,10 +360,8 @@ describe('Multi-Contract-Debugging tests', () => {
       expect(transaction).toFailRequireWith('FooBar.cash:5 Require statement failed at input 1 in contract FooBar.cash at line 5 with the following message: y must be two.');
       expect(transaction).toFailRequireWith('Failing statement: require(y == 2, "y must be two");');
     });
-  });
 
-  describe('Non-require error messages', () => {
-    it('should fail with the correct error message when there are name collisions on the contractName', () => {
+    it('should attribute failures accurately when different contracts share the same contractName', () => {
       const nameCollision = new Contract(ARTIFACT_NAME_COLLISION, [0n], { provider });
       const contractNameCollision = new Contract(ARTIFACT_CONTRACT_NAME_COLLISION, [1n], { provider });
 
@@ -375,9 +373,37 @@ describe('Multi-Contract-Debugging tests', () => {
         .addInput(contractNameCollisionUtxo, contractNameCollision.unlock.name_collision(0n))
         .addOutput({ to: nameCollision.address, amount: 10000n });
 
-      expect(() => transaction.debug()).toThrow('There are multiple artifacts with the same contractName. Please make sure that all artifacts have unique names.');
+      expect(transaction).toFailRequireWith(
+        'NameCollision.cash:4 Require statement failed at input 1 in contract NameCollision.cash at line 4 with the following message: b should be 1.',
+      );
+      expect(transaction).toFailRequireWith('Failing statement: require(b == 1, "b should be 1");');
     });
+  });
 
+  describe('Many inputs', () => {
+    it('should attribute a failing require statement to the right input among many inputs', () => {
+      const contract = new Contract(p2pkhArtifact, [alicePkh], { provider });
+      const transaction = new TransactionBuilder({ provider });
+
+      for (let inputIndex = 0; inputIndex < 40; inputIndex += 1) {
+        const utxo = provider.addUtxo(
+          contract.address,
+          randomUtxo({ txid: inputIndex.toString(16).padStart(64, '0'), vout: 0, satoshis: 10_000n }),
+        );
+        const unlocker = inputIndex === 33
+          ? contract.unlock.spend(bobPub, bobSignatureTemplate)
+          : contract.unlock.spend(alicePub, new SignatureTemplate(alicePriv));
+        transaction.addInput(utxo, unlocker);
+      }
+
+      transaction.addOutput({ to: contract.address, amount: 300_000n });
+
+      expect(transaction)
+        .toFailRequireWith('P2PKH.cash:4 Require statement failed at input 33 in contract P2PKH.cash at line 4.');
+    });
+  });
+
+  describe('Non-require error messages', () => {
     it.todo('should fail with correct error message and statement when a multiline non-require statement fails');
   });
 });

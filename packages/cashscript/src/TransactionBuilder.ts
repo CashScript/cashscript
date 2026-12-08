@@ -15,16 +15,15 @@ import {
   SpendableUtxo,
   InputOptions,
   isUnlockableUtxo,
-  isStandardUnlockableUtxo,
-  StandardUnlockableUtxo,
   VmResourceUsage,
   isContractUnlocker,
+  isP2PKHUnlocker,
   isPlaceholderUnlocker,
   BchChangeOutputOptions,
   TokenChangeOutputOptions,
 } from './interfaces.js';
 import { PLACEHOLDER_P2PKH_UNLOCKING_SIZE } from './constants.js';
-import { NetworkProvider } from './network/index.js';
+import { MockNetworkProvider, NetworkProvider } from './network/index.js';
 import {
   calculateDust,
   cashScriptOutputToLibauthOutput,
@@ -46,8 +45,9 @@ import {
   UnlockingBytecodeTooLargeError,
   TransactionTooLargeError,
 } from './Errors.js';
-import { DebugResults } from './debugging.js';
-import { debugLibauthTemplate, getLibauthTemplate, getBitauthUri } from './libauth-template/LibauthTemplate.js';
+import { DebugResults, debugTransaction } from './debugging.js';
+import { getLibauthTemplate, getBitauthUri } from './libauth-template/LibauthTemplate.js';
+import { DEFAULT_VM_TARGET } from './libauth-template/utils.js';
 import { getWcContractInfo, WcSourceOutput, WcTransactionOptions } from './walletconnect-utils.js';
 import semver from 'semver';
 import { WcTransactionObject } from './walletconnect-utils.js';
@@ -389,25 +389,31 @@ export class TransactionBuilder {
    * Locally evaluate the transaction against the Bitcoin Cash VM using debug information from the
    * contract artifacts. Throws a descriptive error if any input fails evaluation.
    *
-   * @returns The full debug execution trace for every scenario in the generated libauth template.
-   * @throws If the transaction contains inputs with custom (non-standard) unlockers, or if the
-   *   evaluation fails (e.g. a failing `require` statement).
+   * @returns The full debug execution trace for each input, indexed by input index.
+   * @throws If evaluation fails (e.g. a failing `require` statement).
    */
   debug(): DebugResults {
-    if (this.inputs.some((input) => !isStandardUnlockableUtxo(input))) {
-      throw new Error('Cannot debug a transaction with custom unlocker');
-    }
-
-    // We can typecast this because we check that all inputs are standard unlockable in the check above
-    const contractVersions = (this.inputs as StandardUnlockableUtxo[])
-      .map((input) => 'contract' in input.unlocker ? input.unlocker.contract.artifact.compiler.version : null)
+    const contractVersions = this.inputs
+      .map((input) => (isContractUnlocker(input.unlocker) ? input.unlocker.contract.artifact.compiler.version : null))
       .filter((version) => version !== null);
 
     if (!contractVersions.every((version) => semver.satisfies(version, '>=0.11.0', { includePrerelease: true }))) {
       console.warn('For the best debugging experience, please recompile your contract with cashc version 0.11.0 or newer.');
     }
 
-    return debugLibauthTemplate(this.getLibauthTemplate(), this);
+    const libauthTransaction = this.buildLibauthTransaction();
+    const sourceOutputs = generateLibauthSourceOutputs(this.inputs);
+    const vmTarget = this.provider instanceof MockNetworkProvider
+      ? this.provider.vmTarget
+      : DEFAULT_VM_TARGET;
+
+    return debugTransaction(
+      libauthTransaction,
+      sourceOutputs,
+      this.inputs,
+      vmTarget,
+      () => this.getBitauthUriWithFallback(libauthTransaction),
+    );
   }
 
   /**
@@ -416,12 +422,9 @@ export class TransactionBuilder {
    *
    * @param verbose - When `true`, also prints a formatted table of the results via `console.table`.
    * @returns One entry per input with its VM resource usage metrics.
-   * @throws If the transaction contains inputs with custom (non-standard) unlockers, or if the
-   *   evaluation fails.
+   * @throws If evaluation fails.
    */
   getVmResourceUsage(verbose: boolean = false): Array<VmResourceUsage> {
-    // Note that only StandardUnlockableUtxo inputs are supported for debugging, so any transaction with custom unlockers
-    // cannot be debugged (and therefore cannot return VM resource usage)
     const results = this.debug();
     const vmResourceUsage: Array<VmResourceUsage> = [];
     const tableData: Array<Record<string, any>> = [];
@@ -430,17 +433,19 @@ export class TransactionBuilder {
       `${formatNumber(value)} / ${formatNumber(total)}${withPercentage ? ` (${(value / total * 100).toFixed(0)}%)` : ''}`;
     const formatNumber = (value: number): string => value.toLocaleString('en');
 
-    const resultEntries = Object.entries(results);
     for (const [index, input] of this.inputs.entries()) {
-      const [, result] = resultEntries.find(([entryKey]) => entryKey.includes(`input${index}`)) ?? [];
-      const metrics = result?.at(-1)?.metrics;
+      const metrics = results[index]?.at(-1)?.metrics;
 
       // Should not happen
       if (!metrics) throw new Error('VM resource could not be calculated');
 
+      const inputLabel = isContractUnlocker(input.unlocker)
+        ? `${input.unlocker.contract.name} - ${input.unlocker.abiFunction.name}`
+        : isP2PKHUnlocker(input.unlocker) ? 'P2PKH Input' : 'Custom Input';
+
       vmResourceUsage.push(metrics);
       tableData.push({
-        'Contract - Function': isContractUnlocker(input.unlocker) ? `${input.unlocker.contract.name} - ${input.unlocker.abiFunction.name}` : 'P2PKH Input',
+        'Contract - Function': inputLabel,
         Ops: metrics.evaluatedInstructionCount,
         'Op Cost Budget Usage': formatMetric(metrics.operationCost, metrics.maximumOperationCost, true),
         SigChecks: formatMetric(metrics.signatureCheckCount, metrics.maximumSignatureCheckCount),
@@ -485,8 +490,8 @@ export class TransactionBuilder {
 
   /**
    * Build and broadcast the transaction via the configured network provider. Before broadcasting,
-   * the transaction is evaluated locally (when all inputs use standard unlockers) so that failing
-   * require statements or VM errors surface with descriptive messages.
+   * the transaction is evaluated locally so that failing require statements or VM errors surface
+   * with descriptive messages.
    *
    * @returns The decoded transaction details (including txid and raw hex).
    * @throws A `FailedTransactionError` if the network rejects the transaction, or any of the
@@ -507,31 +512,31 @@ export class TransactionBuilder {
   async send(raw?: true): Promise<TransactionDetails | string> {
     const tx = this.build();
 
-    // If all inputs are standard unlockable, we can debug the transaction locally
-    // before sending so any errors are caught early
-    if (this.inputs.every((input) => isStandardUnlockableUtxo(input))) {
-      this.debug();
-    }
+    // Debug the transaction locally before sending so any errors are caught early
+    this.debug();
 
     let txid: string;
     try {
       txid = await this.provider.sendRawTransaction(tx);
     } catch (e: any) {
       const reason = e.error ?? e.message;
-
-      const getBitauthUriWithFallback = (): string => {
-        try {
-          return getBitauthUri(this.getLibauthTemplate());
-        } catch {
-          return 'Bitauth URI generation failed';
-        }
-      };
-
-      throw new FailedTransactionError(reason, getBitauthUriWithFallback());
+      throw new FailedTransactionError(reason, this.getBitauthUriWithFallback());
     }
 
     // The transaction was broadcast successfully, so failing to retrieve it afterwards is not a failed transaction
     return raw ? this.getTxDetails(txid, raw) : this.getTxDetails(txid);
+  }
+
+  // Building the link must not replace the error it is attached to
+  private getBitauthUriWithFallback(libauthTransaction?: LibauthTransaction): string {
+    try {
+      const template = libauthTransaction
+        ? getLibauthTemplate(this, libauthTransaction)
+        : this.getLibauthTemplate();
+      return getBitauthUri(template);
+    } catch {
+      return 'Bitauth URI generation failed';
+    }
   }
 
   private async getTxDetails(txid: string): Promise<TransactionDetails>;
