@@ -30,8 +30,12 @@ pnpm test -t 'test name from it/describe block'
 # Run a single test file directly
 pnpm vitest run packages/utils/test/source-map.test.ts
 
-# Lint all packages
+# Lint all packages (uses oxlint)
 pnpm lint
+
+# Format all packages (uses oxfmt), or only check formatting
+pnpm format
+pnpm format:check
 
 # Spellcheck
 pnpm spellcheck
@@ -89,7 +93,7 @@ Shared between compiler and SDK:
 ## Code Conventions
 
 - **ESM modules** — all packages use ES modules; file extensions required in imports (e.g., `./foo.js`)
-- **Max line length**: 125 characters (strings and template literals exempt)
+- **Formatting** is handled by oxfmt (`pnpm format`): 125 character print width, single quotes, trailing commas
 - **Explicit return types** on functions (expressions exempt)
 - **Keep nested code to a minimum** — use helper functions to keep code DRY and readable
 - Prefer writing code in a way that reads top-down, from the main entry point to the leaves.

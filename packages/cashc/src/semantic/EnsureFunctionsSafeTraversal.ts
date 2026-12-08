@@ -1,10 +1,4 @@
-import {
-  FunctionCallNode,
-  FunctionDefinitionNode,
-  FunctionKind,
-  Node,
-  NullaryOpNode,
-} from '../ast/AST.js';
+import { FunctionCallNode, FunctionDefinitionNode, FunctionKind, Node, NullaryOpNode } from '../ast/AST.js';
 import AstTraversal from '../ast/AstTraversal.js';
 import { GlobalFunction } from '../ast/Globals.js';
 import { NullaryOperator } from '../ast/Operator.js';

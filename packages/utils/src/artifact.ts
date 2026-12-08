@@ -85,7 +85,7 @@ export interface Artifact {
     name: string;
     version: string;
     options?: CompilerOptions;
-  }
+  };
   updatedAt: string;
   fingerprint?: string; // SHA256 of the normalized bytecode pattern (BCH bytecode fingerprinting standard)
 }
@@ -110,12 +110,7 @@ const MAX_INLINE_OBJECT_PROPERTIES = 3;
 // (e.g. `requires`, `constructorInputs`, `abi` inputs) are kept on a single line so list-like data
 // stays compact, while standalone objects assigned to a property (e.g. `compiler.options`) keep
 // their values expanded one per line.
-function stringify(
-  obj: any,
-  format: 'json' | 'ts',
-  indentationLevel: number = 1,
-  isArrayElement: boolean = false,
-): string {
+function stringify(obj: any, format: 'json' | 'ts', indentationLevel: number = 1, isArrayElement: boolean = false): string {
   if (typeof obj === 'string') return formatString(obj, format);
 
   // Numbers, booleans and null are represented identically in JSON and TS
@@ -155,12 +150,7 @@ function formatArray(
   return `[\n${lines}${trailingComma}\n${indent(indentationLevel - 1)}]`;
 }
 
-function formatObject(
-  obj: any,
-  format: 'json' | 'ts',
-  indentationLevel: number,
-  isArrayElement: boolean,
-): string {
+function formatObject(obj: any, format: 'json' | 'ts', indentationLevel: number, isArrayElement: boolean): string {
   const entries = Object.entries(obj).filter(([, value]) => value !== undefined);
 
   if (entries.length === 0) return '{}';
@@ -170,9 +160,7 @@ function formatObject(
     if (format === 'json') return JSON.stringify(key);
     return /^[A-Za-z_$][\w$]*$/.test(key) ? key : formatString(key, format);
   };
-  const formatted = entries.map(
-    ([key, value]) => `${formatKey(key)}: ${stringify(value, format, indentationLevel + 1)}`,
-  );
+  const formatted = entries.map(([key, value]) => `${formatKey(key)}: ${stringify(value, format, indentationLevel + 1)}`);
 
   if (isArrayElement && entries.length <= MAX_INLINE_OBJECT_PROPERTIES && canInline(obj)) {
     return `{ ${formatted.join(', ')} }`;
@@ -186,7 +174,7 @@ function formatObject(
 // A container can be inlined when none of its values are themselves a non-empty object or array
 function canInline(container: any): boolean {
   const values = Array.isArray(container) ? container : Object.values(container);
-  return values.every((value) => (
-    value === undefined || value === null || typeof value !== 'object' || Object.keys(value).length === 0
-  ));
+  return values.every(
+    (value) => value === undefined || value === null || typeof value !== 'object' || Object.keys(value).length === 0,
+  );
 }

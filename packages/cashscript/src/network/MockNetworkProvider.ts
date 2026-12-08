@@ -2,7 +2,11 @@ import { binToHex, decodeTransactionUnsafe, hexToBin, isHex, Transaction as Liba
 import { sha256 } from '@cashscript/utils';
 import { SpendableUtxo, Utxo, Network, VmTarget } from '../interfaces.js';
 import NetworkProvider from './NetworkProvider.js';
-import { addressToLockScript, cashScriptOutputToLibauthOutput, libauthTokenDetailsToCashScriptTokenDetails } from '../utils.js';
+import {
+  addressToLockScript,
+  cashScriptOutputToLibauthOutput,
+  libauthTokenDetailsToCashScriptTokenDetails,
+} from '../utils.js';
 import { createVirtualMachine, DEFAULT_VM_TARGET } from '../libauth-template/utils.js';
 import { NetworkProviderAbsoluteTimelockError } from './errors.js';
 
@@ -59,7 +63,8 @@ export default class MockNetworkProvider implements NetworkProvider {
   }
 
   async getUtxosForLockingBytecode(lockingBytecode: Uint8Array | string): Promise<SpendableUtxo[]> {
-    const lockingBytecodeHex = typeof lockingBytecode === 'string' ? lockingBytecode.toLowerCase() : binToHex(lockingBytecode);
+    const lockingBytecodeHex =
+      typeof lockingBytecode === 'string' ? lockingBytecode.toLowerCase() : binToHex(lockingBytecode);
     return this.utxoSet.filter(([key]) => key === lockingBytecodeHex).map(([, utxo]) => utxo);
   }
 
@@ -126,9 +131,10 @@ export default class MockNetworkProvider implements NetworkProvider {
     const remainingUtxoEntries = [...this.utxoSet];
 
     return transaction.inputs.map((input) => {
-      const utxoIndex = remainingUtxoEntries.findIndex(([, utxo]) => (
-        utxo.txid.toLowerCase() === binToHex(input.outpointTransactionHash) && utxo.vout === input.outpointIndex
-      ));
+      const utxoIndex = remainingUtxoEntries.findIndex(
+        ([, utxo]) =>
+          utxo.txid.toLowerCase() === binToHex(input.outpointTransactionHash) && utxo.vout === input.outpointIndex,
+      );
 
       // TODO: we should check what error a BCHN node throws, so we can throw the same error here
       if (utxoIndex === -1) {
@@ -143,11 +149,13 @@ export default class MockNetworkProvider implements NetworkProvider {
   private validateTransaction(transaction: LibauthTransaction, spentUtxoEntries: Array<[string, SpendableUtxo]>): void {
     this.validateLocktime(transaction);
 
-    const sourceOutputs = spentUtxoEntries.map(([lockingBytecode, utxo]) => cashScriptOutputToLibauthOutput({
-      to: hexToBin(lockingBytecode),
-      amount: utxo.satoshis,
-      token: utxo.token,
-    }));
+    const sourceOutputs = spentUtxoEntries.map(([lockingBytecode, utxo]) =>
+      cashScriptOutputToLibauthOutput({
+        to: hexToBin(lockingBytecode),
+        amount: utxo.satoshis,
+        token: utxo.token,
+      }),
+    );
 
     const vm = createVirtualMachine(this.vmTarget);
     const verificationResult = vm.verify({ transaction, sourceOutputs });
@@ -183,8 +191,9 @@ export default class MockNetworkProvider implements NetworkProvider {
    * @returns The added UTXO, annotated with the locking bytecode it was added under.
    */
   addUtxo(addressOrLockingBytecode: string, utxo: Utxo): SpendableUtxo {
-    const lockingBytecode = isHex(addressOrLockingBytecode) ?
-      addressOrLockingBytecode.toLowerCase() : binToHex(addressToLockScript(addressOrLockingBytecode));
+    const lockingBytecode = isHex(addressOrLockingBytecode)
+      ? addressOrLockingBytecode.toLowerCase()
+      : binToHex(addressToLockScript(addressOrLockingBytecode));
 
     const annotatedUtxo = { ...utxo, lockingBytecode };
     this.utxoSet.push([lockingBytecode, annotatedUtxo]);

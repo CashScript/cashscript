@@ -54,9 +54,7 @@ export function bytecodeToScript(bytecode: Uint8Array): Script {
   const instructions = decodeAuthenticationInstructions(bytecode);
 
   // Convert the AuthenticationInstructions to script elements
-  const script = instructions.map((instruction) => (
-    'data' in instruction ? instruction.data : instruction.opcode
-  ));
+  const script = instructions.map((instruction) => ('data' in instruction ? instruction.data : instruction.opcode));
 
   return script;
 }
@@ -116,10 +114,7 @@ export function bytecodeToBitAuthAsm(bytecode: Uint8Array): string {
 }
 
 export function countOpcodes(script: Script): number {
-  return script
-    .filter((opOrData) => typeof opOrData === 'number')
-    .filter((op) => (op as number) > Op.OP_16)
-    .length;
+  return script.filter((opOrData) => typeof opOrData === 'number').filter((op) => (op as number) > Op.OP_16).length;
 }
 
 export function calculateBytesize(script: Script): number {
@@ -172,7 +167,14 @@ export function optimiseBytecode(
 ): OptimiseBytecodeResult {
   for (let i = 0; i < runs; i += 1) {
     const result = replaceOps(
-      script, locationData, logs, requires, sourceTags, inlineRanges, constructorParamLength, optimisationReplacements,
+      script,
+      locationData,
+      logs,
+      requires,
+      sourceTags,
+      inlineRanges,
+      constructorParamLength,
+      optimisationReplacements,
     );
 
     // Break on fixed point
@@ -182,7 +184,12 @@ export function optimiseBytecode(
   }
 
   return {
-    script, locationData, logs, requires, sourceTags: reconcileScopeCleanupTags(script, sourceTags), inlineRanges,
+    script,
+    locationData,
+    logs,
+    requires,
+    sourceTags: reconcileScopeCleanupTags(script, sourceTags),
+    inlineRanges,
   };
 }
 
@@ -196,8 +203,9 @@ function reconcileScopeCleanupTags(script: Script, sourceTags: SourceTagEntry[])
   const cleanupTags = sourceTags.filter((tag) => {
     if (tag.kind !== SourceTagKind.SCOPE_CLEANUP) return false;
 
-    const isOnlyCleanupOpcodes = range(tag.startIndex, tag.endIndex)
-      .every((index) => SCOPE_CLEANUP_OPCODES.includes(script[index] as Op));
+    const isOnlyCleanupOpcodes = range(tag.startIndex, tag.endIndex).every((index) =>
+      SCOPE_CLEANUP_OPCODES.includes(script[index] as Op),
+    );
     if (!isOnlyCleanupOpcodes) return false;
 
     const overlapsOtherTag = otherTags.some((other) => tagsOverlap(tag, other));
@@ -309,9 +317,8 @@ function replaceOps(
       // Positions after the replaced pattern shift back by the length difference; positions inside
       // the replaced pattern clamp to the pattern's start. (Positions inside a pattern are impossible
       // for the current set of optimisations, but the clamp future-proofs the code.)
-      const adjustPosition = (position: number, patternStart: number): number => (
-        position >= patternStart ? Math.max(patternStart, position - lengthDiff) : position
-      );
+      const adjustPosition = (position: number, patternStart: number): number =>
+        position >= patternStart ? Math.max(patternStart, position - lengthDiff) : position;
 
       newRequires = newRequires.map((require) => ({
         ...require,
@@ -336,7 +343,9 @@ function replaceOps(
 
             const addedTransformationsCount = data.ip - scriptIp;
             const addedTransformations = patternTokens.slice(0, addedTransformationsCount).join(' ');
-            const newTransformations = data.transformations ? `${addedTransformations} ${data.transformations}` : addedTransformations;
+            const newTransformations = data.transformations
+              ? `${addedTransformations} ${data.transformations}`
+              : addedTransformations;
 
             return {
               ...data,
@@ -360,7 +369,6 @@ function replaceOps(
         startIp: adjustPosition(inlineRange.startIp, scriptIp),
         endIp: adjustPosition(inlineRange.endIp, scriptIp),
       }));
-
     }
 
     asm = asm.replace(regex, replacement).replace(/\s+/g, ' ').trim();

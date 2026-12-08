@@ -140,7 +140,6 @@ describe('InjectLocktimeGuardTraversal', () => {
     expect(compileString(src).bytecode.startsWith(GUARD_PREFIX)).toBe(true);
   });
 
-
   it('does not inject when tx.locktime appears only inside a tx.time check expression', () => {
     const src = `
       contract T() {
@@ -221,8 +220,8 @@ describe('InjectLocktimeGuardTraversal', () => {
 // distinctive message, which is detectable even when the OP_DEFINE prologue precedes the contract body.
 describe('InjectLocktimeGuardTraversal — global functions', () => {
   const GUARD_MESSAGE = 'non-final sequence number';
-  const guardInjected = (src: string): boolean => (compileString(src).debug?.requires ?? [])
-    .some((statement) => statement.message?.includes(GUARD_MESSAGE));
+  const guardInjected = (src: string): boolean =>
+    (compileString(src).debug?.requires ?? []).some((statement) => statement.message?.includes(GUARD_MESSAGE));
 
   it('injects guard in the contract when an invoked global uses tx.locktime', () => {
     const src = `

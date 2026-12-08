@@ -22,9 +22,7 @@ import {
   TupleAssignmentTarget,
 } from '../ast/AST.js';
 import AstTraversal from '../ast/AstTraversal.js';
-import {
-  SymbolTable, Symbol, SymbolType, ReferenceKind,
-} from '../ast/SymbolTable.js';
+import { SymbolTable, Symbol, SymbolType, ReferenceKind } from '../ast/SymbolTable.js';
 import { createConstantLiteral } from './LowerGlobalConstantsTraversal.js';
 import {
   RedefinitionError,
@@ -273,7 +271,10 @@ export default class SymbolTableTraversal extends AstTraversal {
     }
 
     if (symbol.hasModifier(Modifier.UNUSED)) {
-      throw new InvalidModifierError(identifier, `Cannot assign to variable '${identifier.name}' because it is marked 'unused'`);
+      throw new InvalidModifierError(
+        identifier,
+        `Cannot assign to variable '${identifier.name}' because it is marked 'unused'`,
+      );
     }
 
     // An assignment still needs the variable to be on the stack, so it does count as its final use for code generation
@@ -283,11 +284,7 @@ export default class SymbolTableTraversal extends AstTraversal {
   }
 }
 
-function validateModifiers(
-  node: ParameterNode | VariableDefinitionNode,
-  modifiers: Modifier[],
-  allowed: Modifier[],
-): void {
+function validateModifiers(node: ParameterNode | VariableDefinitionNode, modifiers: Modifier[], allowed: Modifier[]): void {
   const seen = new Set<Modifier>();
 
   modifiers.forEach((modifier) => {
@@ -304,10 +301,7 @@ function validateModifiers(
   });
 }
 
-function createTupleVariableDefinition(
-  node: TupleAssignmentNode,
-  target: TupleAssignmentTarget,
-): VariableDefinitionNode {
+function createTupleVariableDefinition(node: TupleAssignmentNode, target: TupleAssignmentTarget): VariableDefinitionNode {
   const definition = new VariableDefinitionNode(target.type!, target.modifiers, target.identifier.name, node.tuple);
   definition.location = node.location;
   return definition;

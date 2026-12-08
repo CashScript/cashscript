@@ -60,7 +60,7 @@ export interface P2PKHUnlocker extends Unlocker {
 
 export type StandardUnlocker = ContractUnlocker | P2PKHUnlocker;
 
-export type PlaceholderP2PKHUnlocker = Unlocker & { placeholder: true, lockingBytecode: string };
+export type PlaceholderP2PKHUnlocker = Unlocker & { placeholder: true; lockingBytecode: string };
 
 export type ContractFunctionUnlocker = (...args: FunctionArgument[]) => ContractUnlocker;
 
@@ -174,8 +174,8 @@ export interface TransactionDetails extends Transaction {
 }
 
 export interface ContractOptions<TContractType extends ContractType = ContractType> {
-  provider: NetworkProvider,
-  contractType?: TContractType,
+  provider: NetworkProvider;
+  contractType?: TContractType;
 }
 
 export type ContractType = 'p2sh20' | 'p2sh32' | 'p2s';

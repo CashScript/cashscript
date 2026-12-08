@@ -74,8 +74,9 @@ const debugSingleInput = (
   // we only need to check that there are no 'false' items in the control stack.
   // https://libauth.org/types/AuthenticationProgramStateControlStack.html
   // https://github.com/bitjson/bch-loops#control-stack
-  const executedDebugSteps = lockingScriptDebugResult
-    .filter((debugStep) => debugStep.controlStack.every(item => item !== false));
+  const executedDebugSteps = lockingScriptDebugResult.filter((debugStep) =>
+    debugStep.controlStack.every((item) => item !== false),
+  );
 
   // P2PKH inputs do not have an artifact, so we skip the console.log handling
   if (artifact) {
@@ -83,22 +84,22 @@ const debugSingleInput = (
     // - inside loops, the same log statement may be executed multiple times in different debug steps
     // - the same ip may be executed by multiple function frames, so they are matched against the active frame's logs.
     // - multiple log statements may exist for the same ip, so we need to handle all of them.
-    const executedLogs = executedDebugSteps
-      .flatMap((debugStep, index) => {
-        const frame = resolveFrame(artifact, debugStep);
-        const logEntries = frame.logs.filter((log) => log.ip === debugStep.ip);
-        if (logEntries.length === 0) return [];
+    const executedLogs = executedDebugSteps.flatMap((debugStep, index) => {
+      const frame = resolveFrame(artifact, debugStep);
+      const logEntries = frame.logs.filter((log) => log.ip === debugStep.ip);
+      if (logEntries.length === 0) return [];
 
-        const reversedPriorDebugSteps = executedDebugSteps.slice(0, index + 1).reverse();
-        const frameBytecode = getActiveBytecode(debugStep.instructions);
+      const reversedPriorDebugSteps = executedDebugSteps.slice(0, index + 1).reverse();
+      const frameBytecode = getActiveBytecode(debugStep.instructions);
 
-        return logEntries.map((logEntry) => {
-          const decodedLogData = logEntry.data
-            .map((dataEntry) => decodeLogDataEntry(dataEntry, reversedPriorDebugSteps, vm, frameBytecode));
+      return logEntries.map((logEntry) => {
+        const decodedLogData = logEntry.data.map((dataEntry) =>
+          decodeLogDataEntry(dataEntry, reversedPriorDebugSteps, vm, frameBytecode),
+        );
 
-          return { ...attributeLogEntry(artifact, frame, logEntry), decodedLogData };
-        });
+        return { ...attributeLogEntry(artifact, frame, logEntry), decodedLogData };
       });
+    });
 
     for (const { logEntry, decodedLogData, sourceName } of executedLogs) {
       logConsoleLogStatement(logEntry, decodedLogData, sourceName, program.inputIndex);
@@ -117,9 +118,8 @@ const debugSingleInput = (
     // failing instruction. When OP_INVOKE triggers a post-operation error (e.g. control stack overflow or op-cost limit),
     // Libauth has already entered the callee at ip 0 with the caller's frame on top of the control stack.
     const topControlItem = lastExecutedDebugStep.controlStack.at(-1);
-    const failingStep = lastExecutedDebugStep.ip === 0 && typeof topControlItem === 'object'
-      ? topControlItem
-      : lastExecutedDebugStep;
+    const failingStep =
+      lastExecutedDebugStep.ip === 0 && typeof topControlItem === 'object' ? topControlItem : lastExecutedDebugStep;
 
     const failingIp = failingStep.ip - 1;
     const failingInstruction = failingStep.instructions[failingIp];
@@ -133,7 +133,10 @@ const debugSingleInput = (
     const isNullFail = lastExecutedDebugStep.error.includes(AuthenticationErrorCommon.nonNullSignatureFailure);
     const requireStatementIp = failingIp + (isNullFail && isSignatureCheckWithoutVerify(failingInstruction) ? 1 : 0);
 
-    const { program: { inputIndex }, error } = lastExecutedDebugStep;
+    const {
+      program: { inputIndex },
+      error,
+    } = lastExecutedDebugStep;
 
     // If there is no artifact, this is a P2PKH debug error, error can occur when final CHECKSIG fails with NULLFAIL or when
     // public key does not match pkh in EQUALVERIFY
@@ -154,14 +157,19 @@ const debugSingleInput = (
 
       // Note that we use failingIp here rather than requireStatementIp, see comment above
       throw new FailedRequireError(
-        artifact, failingIp, requireStatement, inputIndex, getErrorBitauthUri(), error, frame, callStack,
+        artifact,
+        failingIp,
+        requireStatement,
+        inputIndex,
+        getErrorBitauthUri(),
+        error,
+        frame,
+        callStack,
       );
     }
 
     // Note that we use failingIp here rather than requireStatementIp, see comment above
-    throw new FailedTransactionEvaluationError(
-      artifact, failingIp, inputIndex, getErrorBitauthUri(), error, frame,
-    );
+    throw new FailedTransactionEvaluationError(artifact, failingIp, inputIndex, getErrorBitauthUri(), error, frame);
   }
 
   // Evaluate the final program state to see if it evaluated successfully
@@ -182,7 +190,9 @@ const debugSingleInput = (
     // console.warn('message', finalExecutedVerifyIp);
     // console.warn(artifact.debug?.requires);
 
-    const { program: { inputIndex } } = lastExecutedDebugStep;
+    const {
+      program: { inputIndex },
+    } = lastExecutedDebugStep;
 
     // If there is no artifact, this is a P2PKH debug error, final verify can only occur when final CHECKSIG failed
     // Note: due to P2PKHUnlocker implementation, this cannot happen in practice
@@ -195,7 +205,11 @@ const debugSingleInput = (
 
     if (requireStatement) {
       const callStack = buildCallStack(
-        artifact, lastExecutedDebugStep, frame, requireStatement, sourcemapInstructionPointer,
+        artifact,
+        lastExecutedDebugStep,
+        frame,
+        requireStatement,
+        sourcemapInstructionPointer,
       );
 
       throw new FailedRequireError(
@@ -211,7 +225,12 @@ const debugSingleInput = (
     }
 
     throw new FailedTransactionEvaluationError(
-      artifact, sourcemapInstructionPointer, inputIndex, getErrorBitauthUri(), evaluationResult, frame,
+      artifact,
+      sourcemapInstructionPointer,
+      inputIndex,
+      getErrorBitauthUri(),
+      evaluationResult,
+      frame,
     );
   }
 
@@ -331,10 +350,7 @@ const calculateCleanupSize = (instructions: Array<AuthenticationInstruction | un
 };
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-const logDebugSteps = (
-  debugSteps: AuthenticationProgramStateCommon[],
-  instructions: AuthenticationInstruction[],
-): void => {
+const logDebugSteps = (debugSteps: AuthenticationProgramStateCommon[], instructions: AuthenticationInstruction[]): void => {
   debugSteps.map((step) => {
     const opcode = instructions[step.ip] ? bytecodeToAsm(encodeAuthenticationInstruction(instructions[step.ip])) : 'null';
     console.warn(step.ip, opcode, step.stack, step.error);

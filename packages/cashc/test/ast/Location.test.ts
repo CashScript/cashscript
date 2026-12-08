@@ -4,17 +4,21 @@ import { parseCode } from '../../src/parser.js';
 
 describe('Location', () => {
   it('should retrieve correct text from location', () => {
-    const code = fs.readFileSync(new URL('../valid-contract-files/simple_functions.cash', import.meta.url), { encoding: 'utf-8' });
+    const code = fs.readFileSync(new URL('../valid-contract-files/simple_functions.cash', import.meta.url), {
+      encoding: 'utf-8',
+    });
     const ast = parseCode(code);
 
     const f = ast.contract!.functions[0];
 
     expect(f.location).toBeDefined();
-    expect((f.location).text(code)).toEqual('function hello(sig s, pubkey pk) {\n        require(checkSig(s, pk));\n    }');
+    expect(f.location.text(code)).toEqual('function hello(sig s, pubkey pk) {\n        require(checkSig(s, pk));\n    }');
   });
 
   it('should set the correct location points', () => {
-    const code = fs.readFileSync(new URL('../valid-contract-files/simple_functions.cash', import.meta.url), { encoding: 'utf-8' });
+    const code = fs.readFileSync(new URL('../valid-contract-files/simple_functions.cash', import.meta.url), {
+      encoding: 'utf-8',
+    });
     const ast = parseCode(code);
 
     const secondFunction = ast.contract!.functions[1];

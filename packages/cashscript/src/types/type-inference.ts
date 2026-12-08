@@ -22,11 +22,7 @@ type TypeMap = {
 // - If `Param` is a known type, it maps the `type` to `TypeMap[Type]`.
 // - If `Param` has an unknown `type`, it defaults to `any`.
 // - If `Param` is not an object with `type`, it defaults to `any`.
-type ProcessParam<Param> = Param extends { type: infer Type }
-  ? Type extends keyof TypeMap
-    ? TypeMap[Type]
-    : any
-  : any;
+type ProcessParam<Param> = Param extends { type: infer Type } ? (Type extends keyof TypeMap ? TypeMap[Type] : any) : any;
 
 // Main type to recursively convert an array of parameter definitions into a tuple.
 // Example: [{ type: "pubkey" }, { type: "int" }] -> [Uint8Array, bigint]
@@ -47,8 +43,8 @@ export type ParamsToTuple<Params> = Params extends readonly [infer Head, ...infe
 // - Branch 2: If `Function` does not match the expected shape, it returns an empty object.
 type ProcessFunction<Function, ReturnType> = Function extends { name: string; inputs: readonly any[] }
   ? {
-    [functionName in Function['name']]: (...functionParameters: ParamsToTuple<Function['inputs']>) => ReturnType;
-  }
+      [functionName in Function['name']]: (...functionParameters: ParamsToTuple<Function['inputs']>) => ReturnType;
+    }
   : {};
 
 // Recursively converts an ABI into a function map with parameter typings and return type.

@@ -8,11 +8,7 @@ export function functionReturnType(returnTypes?: Type[]): Type {
   return new TupleType(returnTypes);
 }
 
-export function resultingTypeForBinaryOp(
-  operator: BinaryOperator,
-  left: Type,
-  right: Type,
-): Type | undefined {
+export function resultingTypeForBinaryOp(operator: BinaryOperator, left: Type, right: Type): Type | undefined {
   if ([BinaryOperator.SHIFT_LEFT, BinaryOperator.SHIFT_RIGHT, BinaryOperator.SPLIT].includes(operator)) return left;
 
   if (implicitlyCastable(left, right)) return right;

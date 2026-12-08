@@ -24,15 +24,15 @@ export interface WcContractInfo {
     abiFunction: AbiFunction;
     redeemScript: Uint8Array;
     artifact: Partial<Artifact>;
-  }
+  };
 }
 
 export function getWcContractInfo(input: UnlockableUtxo): WcContractInfo | {} {
   // If the input does not have a contract unlocker, return an empty object
-  if (!(isContractUnlocker(input.unlocker))) return {};
+  if (!isContractUnlocker(input.unlocker)) return {};
   const contract = input.unlocker.contract;
   const abiFunctionName = input.unlocker.abiFunction?.name;
-  const abiFunction = contract.artifact.abi.find(abi => abi.name === abiFunctionName);
+  const abiFunction = contract.artifact.abi.find((abi) => abi.name === abiFunctionName);
   if (!abiFunction) {
     throw new Error(`ABI function ${abiFunctionName} not found in contract artifact`);
   }

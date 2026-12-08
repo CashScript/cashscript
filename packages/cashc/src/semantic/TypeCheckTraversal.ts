@@ -81,9 +81,9 @@ export default class TypeCheckTraversal extends AstTraversal {
     node.tuple = this.visit(node.tuple);
 
     // Reassigned variables use their current type, which may have been narrowed by a preceding x.length == N check
-    const targetsType = new TupleType(node.targets.map((target) => (
-      target.isReassignment ? target.identifier.symbol!.type : target.type!
-    )));
+    const targetsType = new TupleType(
+      node.targets.map((target) => (target.isReassignment ? target.identifier.symbol!.type : target.type!)),
+    );
     if (!implicitlyCastable(node.tuple.type, targetsType)) {
       const targetNames = node.targets.map((target) => target.identifier.name).join(', ');
       const syntheticAssignment = new VariableDefinitionNode(targetsType, [], targetNames, node.tuple);
@@ -140,7 +140,9 @@ export default class TypeCheckTraversal extends AstTraversal {
     node.condition = this.visit(node.condition);
 
     const narrowings = extractBytesNarrowings(node.condition);
-    executeWithNarrowedTypes(narrowings, () => { node.ifBlock = this.visit(node.ifBlock); });
+    executeWithNarrowedTypes(narrowings, () => {
+      node.ifBlock = this.visit(node.ifBlock);
+    });
 
     node.elseBlock = this.visitOptional(node.elseBlock);
 
@@ -572,10 +574,7 @@ function inferTupleType(node: BinaryOpNode): Type {
   }
 
   // bytesX.split(NumberLiteral) -> bytes(NumberLiteral), bytes(X - NumberLiteral)
-  return new TupleType([
-    new BytesType(splitIndex),
-    new BytesType(expressionType.bound! - splitIndex),
-  ]);
+  return new TupleType([new BytesType(splitIndex), new BytesType(expressionType.bound! - splitIndex)]);
 }
 
 function inferSliceType(node: SliceNode): Type {
@@ -631,7 +630,7 @@ const inferPaddedBytesType = (node: FunctionCallNode): Type => {
   return new BytesType();
 };
 
-type Narrowing = { symbol: Symbol, bound: number };
+type Narrowing = { symbol: Symbol; bound: number };
 
 // Temporarily narrows each symbol's type to BytesType(bound), calls fn, then restores.
 // Recurses through the list so each narrowing is restored in reverse order as the stack unwinds.
@@ -678,7 +677,7 @@ function extractSingleBytesNarrowing(expr: BinaryOpNode): Narrowing | undefined 
 }
 
 // Matches expr.length <op> N or N <op> expr.length, returning the SIZE node and int literal.
-function matchSizeLiteral(expr: BinaryOpNode): { sizeNode: UnaryOpNode, literalNode: IntLiteralNode } | undefined {
+function matchSizeLiteral(expr: BinaryOpNode): { sizeNode: UnaryOpNode; literalNode: IntLiteralNode } | undefined {
   if (isSizeOp(expr.left) && expr.right instanceof IntLiteralNode) {
     return { sizeNode: expr.left, literalNode: expr.right };
   }
@@ -690,9 +689,8 @@ function matchSizeLiteral(expr: BinaryOpNode): { sizeNode: UnaryOpNode, literalN
   return undefined;
 }
 
-const isSizeOp = (node: ExpressionNode): node is UnaryOpNode => (
-  node instanceof UnaryOpNode && node.operator === UnaryOperator.SIZE
-);
+const isSizeOp = (node: ExpressionNode): node is UnaryOpNode =>
+  node instanceof UnaryOpNode && node.operator === UnaryOperator.SIZE;
 
 function expectSingleValue(node: Node, type?: Type): void {
   if (type instanceof TupleType) {

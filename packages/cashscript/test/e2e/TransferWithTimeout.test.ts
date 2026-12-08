@@ -7,17 +7,13 @@ import {
   FailedRequireError,
   TransactionBuilder,
 } from '../../src/index.js';
-import {
-  alicePriv, alicePub, bobPriv, bobPub,
-} from '../fixture/vars.js';
+import { alicePriv, alicePub, bobPriv, bobPub } from '../fixture/vars.js';
 import { addUtxo, gatherUtxos, getTxOutputs } from '../test-util.js';
 import twtArtifact from '../fixture/transfer_with_timeout.artifact.js';
 import { randomUtxo } from '../../src/utils.js';
 
 describe('TransferWithTimeout', () => {
-  const provider = process.env.TESTS_USE_CHIPNET
-    ? new ElectrumNetworkProvider(Network.CHIPNET)
-    : new MockNetworkProvider();
+  const provider = process.env.TESTS_USE_CHIPNET ? new ElectrumNetworkProvider(Network.CHIPNET) : new MockNetworkProvider();
 
   const twtInstancePast = new Contract(twtArtifact, [alicePub, bobPub, 100000n], { provider });
   const twtInstanceFuture = new Contract(twtArtifact, [alicePub, bobPub, 2000000n], { provider });
@@ -46,7 +42,9 @@ describe('TransferWithTimeout', () => {
 
       // then
       await expect(txPromise).rejects.toThrow(FailedRequireError);
-      await expect(txPromise).rejects.toThrow('TransferWithTimeout.cash:8 Require statement failed at input 0 in contract TransferWithTimeout.cash at line 8.');
+      await expect(txPromise).rejects.toThrow(
+        'TransferWithTimeout.cash:8 Require statement failed at input 0 in contract TransferWithTimeout.cash at line 8.',
+      );
       await expect(txPromise).rejects.toThrow('Failing statement: require(checkSig(recipientSig, recipient))');
     });
 
@@ -65,7 +63,9 @@ describe('TransferWithTimeout', () => {
 
       // then
       await expect(txPromise).rejects.toThrow(FailedRequireError);
-      await expect(txPromise).rejects.toThrow('TransferWithTimeout.cash:13 Require statement failed at input 0 in contract TransferWithTimeout.cash at line 13.');
+      await expect(txPromise).rejects.toThrow(
+        'TransferWithTimeout.cash:13 Require statement failed at input 0 in contract TransferWithTimeout.cash at line 13.',
+      );
       await expect(txPromise).rejects.toThrow('Failing statement: require(checkSig(senderSig, sender))');
     });
 
@@ -84,7 +84,9 @@ describe('TransferWithTimeout', () => {
 
       // then
       await expect(txPromise).rejects.toThrow(FailedRequireError);
-      await expect(txPromise).rejects.toThrow('TransferWithTimeout.cash:14 Require statement failed at input 0 in contract TransferWithTimeout.cash at line 14.');
+      await expect(txPromise).rejects.toThrow(
+        'TransferWithTimeout.cash:14 Require statement failed at input 0 in contract TransferWithTimeout.cash at line 14.',
+      );
       await expect(txPromise).rejects.toThrow('Failing statement: require(tx.time >= timeout)');
     });
 

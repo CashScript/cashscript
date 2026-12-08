@@ -1,6 +1,9 @@
 import { randomUtxo, randomToken, isFungibleTokenUtxo, isNonTokenUtxo, utxoComparator } from '../../src/utils.js';
 import {
-  Contract, ElectrumNetworkProvider, FailedRequireError, MockNetworkProvider,
+  Contract,
+  ElectrumNetworkProvider,
+  FailedRequireError,
+  MockNetworkProvider,
   TransactionBuilder,
 } from '../../src/index.js';
 import { Network } from '../../src/interfaces.js';
@@ -8,9 +11,7 @@ import { addUtxo } from '../test-util.js';
 import artifact from '../fixture/token_category_comparison.artifact.js';
 
 describe('TokenCategoryCheck', () => {
-  const provider = process.env.TESTS_USE_CHIPNET
-    ? new ElectrumNetworkProvider(Network.CHIPNET)
-    : new MockNetworkProvider();
+  const provider = process.env.TESTS_USE_CHIPNET ? new ElectrumNetworkProvider(Network.CHIPNET) : new MockNetworkProvider();
 
   const checkTokenCategoryContract = new Contract(artifact, [], { provider });
 
@@ -50,7 +51,9 @@ describe('TokenCategoryCheck', () => {
         .send();
 
       await expect(txPromise).rejects.toThrow(FailedRequireError);
-      await expect(txPromise).rejects.toThrow('Test.cash:3 Require statement failed at input 0 in contract Test.cash at line 3.');
+      await expect(txPromise).rejects.toThrow(
+        'Test.cash:3 Require statement failed at input 0 in contract Test.cash at line 3.',
+      );
       await expect(txPromise).rejects.toThrow('Failing statement: require(tx.inputs[1].tokenCategory == 0x)');
     });
 
@@ -77,4 +80,3 @@ describe('TokenCategoryCheck', () => {
     });
   });
 });
-

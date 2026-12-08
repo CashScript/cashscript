@@ -32,12 +32,14 @@ export class Symbol {
     public parameters?: Type[],
     public bytecode?: Script,
     public functionId?: number,
-  ) { }
+  ) {}
 
   hasModifier(modifier: Modifier): boolean {
-    return this.definition !== undefined
-      && !(this.definition instanceof FunctionDefinitionNode)
-      && this.definition.modifiers.includes(modifier);
+    return (
+      this.definition !== undefined &&
+      !(this.definition instanceof FunctionDefinitionNode) &&
+      this.definition.modifiers.includes(modifier)
+    );
   }
 
   getReferences(kind: ReferenceKind): Reference[] {
@@ -101,9 +103,7 @@ export enum SymbolType {
 export class SymbolTable {
   symbols: Map<String, Symbol> = new Map<String, Symbol>();
 
-  constructor(
-    public parent?: SymbolTable,
-  ) { }
+  constructor(public parent?: SymbolTable) {}
 
   set(symbol: Symbol): void {
     this.symbols.set(symbol.name, symbol);

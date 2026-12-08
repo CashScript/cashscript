@@ -11,9 +11,7 @@ import { randomUtxo } from '../../src/utils.js';
 import { addUtxo, gatherUtxos } from '../test-util.js';
 
 describe('BigInt', () => {
-  const provider = process.env.TESTS_USE_CHIPNET
-    ? new ElectrumNetworkProvider(Network.CHIPNET)
-    : new MockNetworkProvider();
+  const provider = process.env.TESTS_USE_CHIPNET ? new ElectrumNetworkProvider(Network.CHIPNET) : new MockNetworkProvider();
 
   const bigintContract = new Contract(artifact, [], { provider });
   const MAX_INT64 = BigInt('9223372036854775807');
@@ -39,7 +37,9 @@ describe('BigInt', () => {
 
       // then
       await expect(txPromise).rejects.toThrow(FailedRequireError);
-      await expect(txPromise).rejects.toThrow('BigInt.cash:4 Require statement failed at input 0 in contract BigInt.cash at line 4');
+      await expect(txPromise).rejects.toThrow(
+        'BigInt.cash:4 Require statement failed at input 0 in contract BigInt.cash at line 4',
+      );
       await expect(txPromise).rejects.toThrow('Failing statement: require(x >= maxInt64PlusOne)');
     });
 

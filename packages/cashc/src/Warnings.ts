@@ -19,17 +19,13 @@ export class CashScriptWarning {
 }
 
 export class UnusedVariableWarning extends CashScriptWarning {
-  constructor(
-    public symbol: Symbol,
-  ) {
+  constructor(public symbol: Symbol) {
     super(symbol.definition as Node, `Unused variable '${symbol.name}'`);
   }
 }
 
 export class UnusedAssignmentWarning extends CashScriptWarning {
-  constructor(
-    public identifier: IdentifierNode,
-  ) {
+  constructor(public identifier: IdentifierNode) {
     super(identifier, `Value assigned to '${identifier.name}' is never read`);
   }
 }

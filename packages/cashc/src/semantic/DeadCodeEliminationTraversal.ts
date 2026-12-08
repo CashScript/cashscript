@@ -1,9 +1,4 @@
-import {
-  FunctionCallNode,
-  FunctionDefinitionNode,
-  Node,
-  SourceFileNode,
-} from '../ast/AST.js';
+import { FunctionCallNode, FunctionDefinitionNode, Node, SourceFileNode } from '../ast/AST.js';
 import AstTraversal from '../ast/AstTraversal.js';
 
 export default class DeadCodeEliminationTraversal extends AstTraversal {

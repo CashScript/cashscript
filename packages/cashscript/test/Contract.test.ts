@@ -9,10 +9,7 @@ import {
   SignatureTemplate,
   TransactionBuilder,
 } from '../src/index.js';
-import {
-  aliceAddress,
-  alicePkh, alicePriv, alicePub, bobPriv, bobPub,
-} from './fixture/vars.js';
+import { aliceAddress, alicePkh, alicePriv, alicePub, bobPriv, bobPub } from './fixture/vars.js';
 import { addUtxo } from './test-util.js';
 import { generateLibauthSourceOutputs } from '../src/utils.js';
 import p2pkhArtifact from './fixture/p2pkh.artifact.js';
@@ -51,8 +48,9 @@ describe('Contract', () => {
       const provider = new ElectrumNetworkProvider(Network.CHIPNET);
       const constructorArgs = [placeholder(20), placeholder(20), 1000000n];
 
-      expect(() => new Contract(deprecatedMecenasArtifact, constructorArgs, { provider }))
-        .toThrow(/unsupported compiler version/);
+      expect(() => new Contract(deprecatedMecenasArtifact, constructorArgs, { provider })).toThrow(
+        /unsupported compiler version/,
+      );
     });
 
     it('should fail with incomplete artifact', () => {
@@ -60,9 +58,7 @@ describe('Contract', () => {
 
       expect(() => new Contract({ ...p2pkhArtifact, abi: undefined } as any, [], { provider })).toThrow();
       expect(() => new Contract({ ...p2pkhArtifact, bytecode: undefined } as any, [], { provider })).toThrow();
-      expect(
-        () => new Contract({ ...p2pkhArtifact, constructorInputs: undefined } as any, [], { provider }),
-      ).toThrow();
+      expect(() => new Contract({ ...p2pkhArtifact, constructorInputs: undefined } as any, [], { provider })).toThrow();
       expect(() => new Contract({ ...p2pkhArtifact, contractName: undefined } as any, [], { provider })).toThrow();
     });
 
@@ -170,14 +166,15 @@ describe('Contract', () => {
       bbInstance = new Contract(boundedBytesArtifact, [], { provider });
     });
 
-    it('can\'t call spend with incorrect signature', () => {
+    it("can't call spend with incorrect signature", () => {
       expect(() => instance.unlock.spend()).toThrow();
       expect(() => instance.unlock.spend(0n, 1n)).toThrow();
       expect(() => instance.unlock.spend(alicePub, new SignatureTemplate(alicePriv), 0n)).toThrow();
       expect(() => bbInstance.unlock.spend(hexToBin('e803'), 1000n)).toThrow();
       expect(() => bbInstance.unlock.spend(hexToBin('e803000000'), 1000n)).toThrow();
-      expect(() => instance.unlock.spend(alicePkh, placeholder(65)))
-        .toThrow("Found type 'bytes20' where type 'pubkey' was expected");
+      expect(() => instance.unlock.spend(alicePkh, placeholder(65))).toThrow(
+        "Found type 'bytes20' where type 'pubkey' was expected",
+      );
     });
 
     it('can call spend with incorrect arguments', () => {
@@ -192,16 +189,12 @@ describe('Contract', () => {
     });
 
     it('generates correct locking bytecode', () => {
-      expect(instance.lockingBytecode)
-        .toEqual('aa2034d9ffce86b4d136ca74e9db6f6433d3548966a6be064052e728a4c1d16aa3a587');
+      expect(instance.lockingBytecode).toEqual('aa2034d9ffce86b4d136ca74e9db6f6433d3548966a6be064052e728a4c1d16aa3a587');
     });
 
     it('can spend from a p2s contract', async () => {
       const p2sInstance = new Contract(p2pkhArtifact, [alicePkh], { provider, contractType: 'p2s' });
-      const utxo = provider.addUtxo(
-        p2sInstance.lockingBytecode,
-        randomUtxo({ satoshis: 100_000n }),
-      );
+      const utxo = provider.addUtxo(p2sInstance.lockingBytecode, randomUtxo({ satoshis: 100_000n }));
 
       const transaction = new TransactionBuilder({ provider })
         .addInput(utxo, p2sInstance.unlock.spend(alicePub, new SignatureTemplate(alicePriv)))
@@ -226,8 +219,11 @@ describe('Contract', () => {
       const transaction = decodeTransactionUnsafe(hexToBin(transactionBuilder.build()));
       const sourceOutputs = generateLibauthSourceOutputs(transactionBuilder.inputs);
 
-      expect(unlocker.generateUnlockingBytecode({ transaction, sourceOutputs, inputIndex: 0 }))
-        .toEqual(hexToBin('4135fac4118af15e0d66f30548dd0c31e1108f3389af96bb9db4f2305706e18fe52cc7163f6440fae98c48332d09c30380527a90604f14b4b3fc0c3aa0884c9c0a61210373cc07b54c22da627b572a387a20ea190c9382e5e6d48c1d5b89c5cea2c4c0881914512dbb2c8c02efbac8d92431aa0ac33f6b0bf97078a988ac'));
+      expect(unlocker.generateUnlockingBytecode({ transaction, sourceOutputs, inputIndex: 0 })).toEqual(
+        hexToBin(
+          '4135fac4118af15e0d66f30548dd0c31e1108f3389af96bb9db4f2305706e18fe52cc7163f6440fae98c48332d09c30380527a90604f14b4b3fc0c3aa0884c9c0a61210373cc07b54c22da627b572a387a20ea190c9382e5e6d48c1d5b89c5cea2c4c0881914512dbb2c8c02efbac8d92431aa0ac33f6b0bf97078a988ac',
+        ),
+      );
     });
   });
 });

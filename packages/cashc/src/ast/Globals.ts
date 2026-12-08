@@ -50,25 +50,15 @@ export enum Modifier {
 export const GLOBAL_SYMBOL_TABLE = new SymbolTable();
 
 // Classes
-GLOBAL_SYMBOL_TABLE.set(
-  Symbol.class(Class.LOCKING_BYTECODE_P2SH20, new BytesType(23), [new BytesType(20)]),
-);
-GLOBAL_SYMBOL_TABLE.set(
-  Symbol.class(Class.LOCKING_BYTECODE_P2SH32, new BytesType(35), [new BytesType(32)]),
-);
-GLOBAL_SYMBOL_TABLE.set(
-  Symbol.class(Class.LOCKING_BYTECODE_P2PKH, new BytesType(25), [new BytesType(20)]),
-);
-GLOBAL_SYMBOL_TABLE.set(
-  Symbol.class(Class.LOCKING_BYTECODE_NULLDATA, new BytesType(), [new ArrayType(new BytesType())]),
-);
+GLOBAL_SYMBOL_TABLE.set(Symbol.class(Class.LOCKING_BYTECODE_P2SH20, new BytesType(23), [new BytesType(20)]));
+GLOBAL_SYMBOL_TABLE.set(Symbol.class(Class.LOCKING_BYTECODE_P2SH32, new BytesType(35), [new BytesType(32)]));
+GLOBAL_SYMBOL_TABLE.set(Symbol.class(Class.LOCKING_BYTECODE_P2PKH, new BytesType(25), [new BytesType(20)]));
+GLOBAL_SYMBOL_TABLE.set(Symbol.class(Class.LOCKING_BYTECODE_NULLDATA, new BytesType(), [new ArrayType(new BytesType())]));
 
 // Global functions
 
 // abs(int) -> int
-GLOBAL_SYMBOL_TABLE.set(
-  Symbol.builtinFunction(GlobalFunction.ABS, PrimitiveType.INT, [PrimitiveType.INT], [Op.OP_ABS]),
-);
+GLOBAL_SYMBOL_TABLE.set(Symbol.builtinFunction(GlobalFunction.ABS, PrimitiveType.INT, [PrimitiveType.INT], [Op.OP_ABS]));
 
 // min(int, int) -> int
 GLOBAL_SYMBOL_TABLE.set(
@@ -83,7 +73,8 @@ GLOBAL_SYMBOL_TABLE.set(
 // within(int, int, int) -> bool
 GLOBAL_SYMBOL_TABLE.set(
   Symbol.builtinFunction(
-    GlobalFunction.WITHIN, PrimitiveType.BOOL,
+    GlobalFunction.WITHIN,
+    PrimitiveType.BOOL,
     [PrimitiveType.INT, PrimitiveType.INT, PrimitiveType.INT],
     [Op.OP_WITHIN],
   ),
@@ -95,9 +86,7 @@ GLOBAL_SYMBOL_TABLE.set(
 );
 
 // sha1(any) -> bytes20
-GLOBAL_SYMBOL_TABLE.set(
-  Symbol.builtinFunction(GlobalFunction.SHA1, new BytesType(20), [PrimitiveType.ANY], [Op.OP_SHA1]),
-);
+GLOBAL_SYMBOL_TABLE.set(Symbol.builtinFunction(GlobalFunction.SHA1, new BytesType(20), [PrimitiveType.ANY], [Op.OP_SHA1]));
 
 // sha256(any) -> bytes32
 GLOBAL_SYMBOL_TABLE.set(
@@ -117,7 +106,8 @@ GLOBAL_SYMBOL_TABLE.set(
 // checkSig(sig, pubkey) -> bool
 GLOBAL_SYMBOL_TABLE.set(
   Symbol.builtinFunction(
-    GlobalFunction.CHECKSIG, PrimitiveType.BOOL,
+    GlobalFunction.CHECKSIG,
+    PrimitiveType.BOOL,
     [PrimitiveType.SIG, PrimitiveType.PUBKEY],
     [Op.OP_CHECKSIG],
   ),
@@ -126,7 +116,8 @@ GLOBAL_SYMBOL_TABLE.set(
 // checkMultiSig(sig[], pubkey[]) -> bool
 GLOBAL_SYMBOL_TABLE.set(
   Symbol.builtinFunction(
-    GlobalFunction.CHECKMULTISIG, PrimitiveType.BOOL,
+    GlobalFunction.CHECKMULTISIG,
+    PrimitiveType.BOOL,
     [new ArrayType(PrimitiveType.SIG), new ArrayType(PrimitiveType.PUBKEY)],
     [Op.OP_CHECKMULTISIG],
   ),
@@ -135,7 +126,8 @@ GLOBAL_SYMBOL_TABLE.set(
 // checkDataSig(datasig, bytes, pubkey) -> bool
 GLOBAL_SYMBOL_TABLE.set(
   Symbol.builtinFunction(
-    GlobalFunction.CHECKDATASIG, PrimitiveType.BOOL,
+    GlobalFunction.CHECKDATASIG,
+    PrimitiveType.BOOL,
     [PrimitiveType.DATASIG, new BytesType(), PrimitiveType.PUBKEY],
     [Op.OP_CHECKDATASIG],
   ),
@@ -144,7 +136,8 @@ GLOBAL_SYMBOL_TABLE.set(
 // toPaddedBytes(int, int) -> bytes
 GLOBAL_SYMBOL_TABLE.set(
   Symbol.builtinFunction(
-    GlobalFunction.TO_PADDED_BYTES, new BytesType(),
+    GlobalFunction.TO_PADDED_BYTES,
+    new BytesType(),
     [PrimitiveType.INT, PrimitiveType.INT],
     [Op.OP_NUM2BIN],
   ),
