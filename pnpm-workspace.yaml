@@ -4,7 +4,7 @@ packages:
   - examples/testing-suite
 
 overrides:
-  ws: ^8.21.3
+  ws: ^8.23.1
 
 # Dependencies that are allowed to run install scripts
 allowBuilds:

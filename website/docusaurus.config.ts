@@ -1,5 +1,5 @@
 import { themes as prismThemes } from 'prism-react-renderer';
-import type { Config } from '@docusaurus/types';
+import type { Config, Plugin } from '@docusaurus/types';
 import type { Options as ClassicPresetOptions } from '@docusaurus/preset-classic';
 import { FLIPSTARTER_URL, GITHUB_URL, KALIS_URL, TELEGRAM_URL, TWITTER_URL } from './src/constants';
 
@@ -141,7 +141,31 @@ const config: Config = {
         ],
       },
     ],
-    ['@branchup/docusaurus-plugin-simple-analytics', {}],
+    function simpleAnalyticsPlugin(): Plugin {
+      return {
+        name: 'docusaurus-plugin-simple-analytics',
+        injectHtmlTags() {
+          if (process.env.NODE_ENV !== 'production') return {};
+          return {
+            postBodyTags: [
+              {
+                tagName: 'script',
+                attributes: {
+                  async: true,
+                  defer: true,
+                  src: 'https://scripts.simpleanalyticscdn.com/latest.js',
+                },
+              },
+              {
+                tagName: 'noscript',
+                innerHTML:
+                  '<img src="https://queue.simpleanalyticscdn.com/noscript.gif" alt="" referrerpolicy="no-referrer-when-downgrade" />',
+              },
+            ],
+          };
+        },
+      };
+    },
   ],
 };
 

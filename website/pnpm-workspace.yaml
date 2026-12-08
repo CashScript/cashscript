@@ -2,6 +2,5 @@
 
 # Dependencies that are allowed (or not) to run install scripts
 allowBuilds:
-  # These install scripts only print a funding message
+  # This install script only prints a funding message
   core-js: false
-  core-js-pure: false

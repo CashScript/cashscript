@@ -50,15 +50,14 @@
     "@bitauth/libauth": "^3.1.0-next.8",
     "@cashscript/utils": "workspace:^",
     "antlr4": "^4.13.2",
-    "commander": "^14.0.0",
-    "semver": "^7.8.5"
+    "commander": "^15.1.0",
+    "semver": "^7.8.6"
   },
   "devDependencies": {
-    "@types/node": "^24.13.3",
+    "@types/node": "^24.19.4",
     "@types/semver": "^7.8.0",
-    "@vitest/coverage-v8": "^5.0.1",
-    "tsx": "^4.23.12",
+    "@vitest/coverage-v8": "^5.1.2",
     "typescript": "^7.0.2",
-    "vitest": "^5.0.1"
+    "vitest": "^5.1.2"
   }
 }

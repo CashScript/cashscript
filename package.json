@@ -4,15 +4,14 @@
   "type": "module",
   "packageManager": "pnpm@12.25.1",
   "devDependencies": {
-    "@types/node": "^24",
-    "cspell": "^10.0.1",
+    "@types/node": "^24.19.4",
+    "cspell": "^10.7.0",
     "oxfmt": "0.81.0",
     "oxlint": "1.96.0",
     "oxlint-tsgolint": "7.0.2009",
-    "tsx": "^4.23.12",
+    "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vite": "^8.3.0",
-    "vitest": "^5.0.1"
+    "vitest": "^5.1.2"
   },
   "scripts": {
     "test": "pnpm -r --filter './packages/*' run test",

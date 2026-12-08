@@ -166,6 +166,7 @@
         "pushdata",
         "pushonly",
         "qrbtf",
+        "referrerpolicy",
         "regtest",
         "reversebytes",
         "ripemd",

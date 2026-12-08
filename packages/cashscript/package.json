@@ -43,17 +43,17 @@
   "dependencies": {
     "@bitauth/libauth": "^3.1.0-next.8",
     "@cashscript/utils": "workspace:^",
-    "@electrum-cash/network": "^4.4.0",
+    "@electrum-cash/network": "^4.4.8",
     "fflate": "^0.8.3",
-    "semver": "^7.8.5"
+    "semver": "^7.8.6"
   },
   "devDependencies": {
     "@types/semver": "^7.8.0",
-    "@vitest/coverage-v8": "^5.0.1",
+    "@vitest/coverage-v8": "^5.1.2",
     "cashc": "workspace:^",
-    "p-queue": "^9.1.2",
-    "p-retry": "^8.0.0",
+    "p-queue": "^10.0.0",
+    "p-retry": "^9.0.0",
     "typescript": "^7.0.2",
-    "vitest": "^5.0.1"
+    "vitest": "^5.1.2"
   }
 }
