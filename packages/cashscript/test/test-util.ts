@@ -3,10 +3,13 @@ import {
   hexToBin,
   Transaction,
   binToHex,
+  createCompiler,
+  walletTemplateToCompilerConfiguration,
+  WalletTemplate,
 } from '@bitauth/libauth';
 import PQueue from 'p-queue';
 import pRetry from 'p-retry';
-import { Output, Network, SpendableUtxo, Utxo } from '../src/interfaces.js';
+import { Output, Network, SpendableUtxo, Utxo, VmTarget } from '../src/interfaces.js';
 import { network as defaultNetwork, funderAddress, funderPriv } from './fixture/vars.js';
 import { addressToLockScript, getNetworkPrefix, isNonTokenUtxo, libauthOutputToCashScriptOutput } from '../src/utils.js';
 import { utxoComparator } from '../src/utils.js';
@@ -14,6 +17,10 @@ import MockNetworkProvider from '../src/network/MockNetworkProvider.js';
 import NetworkProvider from '../src/network/NetworkProvider.js';
 import SignatureTemplate from '../src/SignatureTemplate.js';
 import { TransactionBuilder } from '../src/TransactionBuilder.js';
+import { DebugResults } from '../src/debugging.js';
+import { FailedTransactionError } from '../src/Errors.js';
+import { getBitauthUri } from '../src/libauth-template/LibauthTemplate.js';
+import { createVirtualMachine } from '../src/libauth-template/utils.js';
 
 export function getTxOutputs(tx: Transaction, network: Network = defaultNetwork): Output[] {
   return tx.outputs.map((o) => {
@@ -140,4 +147,43 @@ export function gatherUtxos<U extends Utxo>(
     total,
     changeAmount,
   };
+}
+
+// Verifies that direct VM debugging produces the same traces and pass/fail outcomes as
+// evaluating every scenario compiled from the generated libauth WalletTemplate.
+export function expectSameDebugOutcomeAsTemplate(transaction: TransactionBuilder): void {
+  const template = transaction.getLibauthTemplate();
+  const templateResults = evaluateTemplateScenarios(template);
+
+  if (!templateResults) {
+    expect(() => transaction.debug()).toThrow(FailedTransactionError);
+    expect(() => transaction.debug()).toThrow(getBitauthUri(template));
+    return;
+  }
+
+  expect(transaction.debug()).toEqual(templateResults);
+}
+
+function evaluateTemplateScenarios(template: WalletTemplate): DebugResults | undefined {
+  const compiler = createCompiler(walletTemplateToCompilerConfiguration(template));
+  const vm = createVirtualMachine(template.supported[0] as VmTarget);
+  const scenarios = Object.entries(template.scripts).flatMap(([unlockingScriptId, script]) => (
+    'unlocks' in script
+      ? (script.passes ?? []).map((scenarioId) => ({ unlockingScriptId, scenarioId }))
+      : []
+  ));
+
+  const results: DebugResults = [];
+  for (const { unlockingScriptId, scenarioId } of scenarios) {
+    const generated = compiler.generateScenario({ debug: true, unlockingScriptId, scenarioId });
+    if (typeof generated === 'string' || typeof generated.scenario === 'string') return undefined;
+
+    const steps = vm.debug(generated.scenario.program);
+    const lastStep = steps.at(-1);
+    if (!lastStep || lastStep.error || vm.stateSuccess(lastStep) !== true) return undefined;
+
+    results.push(steps);
+  }
+
+  return results;
 }
