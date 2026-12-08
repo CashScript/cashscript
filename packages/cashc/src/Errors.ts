@@ -44,6 +44,17 @@ export class CashScriptError extends Error {
   }
 }
 
+export interface CashScriptErrorListener {
+  syntaxError(
+    recognizer: unknown,
+    offendingSymbol: unknown,
+    line: number,
+    charPositionInLine: number,
+    message: string,
+    e?: unknown,
+  ): void;
+}
+
 export class ParseError extends Error {
   constructor(
     message: string,

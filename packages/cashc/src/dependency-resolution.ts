@@ -7,8 +7,7 @@ import {
   ImportNode,
 } from './ast/AST.js';
 import { checkVersionConstraints } from './ast/Pragma.js';
-import type { CashScriptErrorListener } from './ast/error-listeners.js';
-import { ImportResolutionError } from './Errors.js';
+import { type CashScriptErrorListener, ImportResolutionError } from './Errors.js';
 import { parseCode } from './parser.js';
 
 // A minimal virtual filesystem used to locate and read imported files. Imported files are identified by their

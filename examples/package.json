@@ -17,6 +17,6 @@
     "cashc": "workspace:^",
     "cashscript": "workspace:^",
     "eslint": "^8.56.0",
-    "typescript": "^5.9.2"
+    "typescript": "^6.0.3"
   }
 }

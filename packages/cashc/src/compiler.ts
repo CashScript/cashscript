@@ -16,8 +16,7 @@ import { fileURLToPath } from 'url';
 import { generateArtifact } from './artifact/Artifact.js';
 import { Ast } from './ast/AST.js';
 import { checkVersionConstraints } from './ast/Pragma.js';
-import { CashScriptErrorListener } from './ast/error-listeners.js';
-import { MissingContractError } from './Errors.js';
+import { CashScriptErrorListener, MissingContractError } from './Errors.js';
 import { CashScriptWarningListener, defaultWarningListener } from './Warnings.js';
 import { parseCode } from './parser.js';
 import {
