@@ -20,7 +20,7 @@ import { TransactionBuilder } from '../src/TransactionBuilder.js';
 import { DebugResults } from '../src/debugging.js';
 import { FailedTransactionError } from '../src/Errors.js';
 import { getBitauthUri } from '../src/libauth-template/LibauthTemplate.js';
-import { createVirtualMachine } from '../src/libauth-template/utils.js';
+import { createVirtualMachine } from '../src/libauth-template/virtual-machine.js';
 
 export function getTxOutputs(tx: Transaction, network: Network = defaultNetwork): Output[] {
   return tx.outputs.map((o) => {

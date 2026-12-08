@@ -1,5 +1,6 @@
 import {
   Contract,
+  FailedRequireError,
   FailedTransactionEvaluationError,
   MockNetworkProvider,
   SignatureAlgorithm,
@@ -8,7 +9,8 @@ import {
   UnlockerLockingBytecodeMismatchError,
   VmTarget,
 } from '../src/index.js';
-import { DEFAULT_VM_TARGET, getLockScriptName } from '../src/libauth-template/utils.js';
+import { getLockScriptName } from '../src/libauth-template/utils.js';
+import { DEFAULT_VM_TARGET } from '../src/libauth-template/virtual-machine.js';
 import { aliceAddress, alicePriv, alicePub, bobPriv, bobPub } from './fixture/vars.js';
 import { randomUtxo } from '../src/utils.js';
 import {
@@ -17,6 +19,7 @@ import {
   binToHex,
   hexToBin,
   OpcodesBch,
+  secp256k1,
 } from '@bitauth/libauth';
 import {
   artifactTestMultipleConstructorParameters,
@@ -24,6 +27,8 @@ import {
   artifactTestOperationCostOverrun,
   artifactTestControlStackOverflow,
   artifactTestFinalRequireDefinedFunction,
+  artifactTestBudgetMeasurement,
+  artifactTestSigCheckBudget,
   artifactTestDefineOperationCost,
   artifactTestConsecutiveLogs,
   artifactTestMultipleLogs,
@@ -1049,6 +1054,133 @@ describe('VM Resources', () => {
     await expect(provider.sendRawTransaction(buildTransaction(padding - 1).build())).rejects.toThrow(
       AuthenticationErrorBch2025Additions.excessiveOperationCost,
     );
+  });
+
+  describe('over-budget measurement', () => {
+    const provider = new MockNetworkProvider();
+    const contract = new Contract(artifactTestBudgetMeasurement, [], { provider });
+    const utxo = provider.addUtxo(contract.address, randomUtxo({ satoshis: 100_000n }));
+
+    const buildComputeTx = (n: bigint, padding: number = 0, pass: boolean = true): TransactionBuilder =>
+      new TransactionBuilder({ provider })
+        .addInput(utxo, contract.unlock.spendCompute(n, pass, new Uint8Array(padding)))
+        .addOutput({ to: contract.address, amount: 80_000n });
+
+    it('should measure over-budget op-cost inputs and size unused padding', async () => {
+      const tableSpy = vi.spyOn(console, 'table').mockImplementation(() => {});
+      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+      // Within budget: requiredPaddingBytes is 0 and table omits Required Padding column
+      const [inBudget] = buildComputeTx(20n).getVmResourceUsage(true);
+      expect(inBudget.requiredPaddingBytes).toEqual(0);
+      expect(tableSpy.mock.calls[0][0][0]).not.toHaveProperty('Required Padding');
+
+      // Over budget: debug() and MockNetworkProvider still reject, while getVmResourceUsage() measures
+      const overBudgetTx = buildComputeTx(200n);
+      expect(() => overBudgetTx.debug()).toThrow(AuthenticationErrorBch2025Additions.excessiveOperationCost);
+      await expect(provider.sendRawTransaction(overBudgetTx.build())).rejects.toThrow(
+        AuthenticationErrorBch2025Additions.excessiveOperationCost,
+      );
+
+      const [overBudget] = overBudgetTx.getVmResourceUsage(true);
+      expect(overBudget.operationCost).toBeGreaterThan(overBudget.maximumOperationCost);
+      expect(overBudget.maximumOperationCost).toEqual(overBudget.densityControlLength * 800);
+      expect(overBudget.requiredPaddingBytes).toBeGreaterThan(0);
+      expect(tableSpy.mock.calls[1][0][0]).toHaveProperty(
+        'Required Padding',
+        `${overBudget.requiredPaddingBytes.toLocaleString('en')} bytes`,
+      );
+
+      logSpy.mockRestore();
+      tableSpy.mockRestore();
+
+      // Applying the reported padding passes debug() and clears requiredPaddingBytes
+      const paddedTx = buildComputeTx(200n, overBudget.requiredPaddingBytes);
+      expect(() => paddedTx.debug()).not.toThrow();
+      expect(paddedTx.getVmResourceUsage()[0].requiredPaddingBytes).toEqual(0);
+
+      // With partial padding already present, requiredPaddingBytes gives the exact additional bytes needed
+      const partialPadding = 300;
+      const [partial] = buildComputeTx(200n, partialPadding).getVmResourceUsage();
+      const exactPadding = partialPadding + partial.requiredPaddingBytes;
+      expect(() => buildComputeTx(200n, exactPadding).debug()).not.toThrow();
+      expect(() => buildComputeTx(200n, exactPadding - 1).debug()).toThrow(
+        AuthenticationErrorBch2025Additions.excessiveOperationCost,
+      );
+    });
+
+    it('should measure over-budget hashing and size unused padding', () => {
+      const buildHashTx = (padding: number = 0): TransactionBuilder =>
+        new TransactionBuilder({ provider })
+          .addInput(utxo, contract.unlock.spendHashes(5000n, new Uint8Array(padding)))
+          .addOutput({ to: contract.address, amount: 90_000n });
+
+      const overBudgetTx = buildHashTx();
+      expect(() => overBudgetTx.debug()).toThrow(AuthenticationErrorBch2025Additions.excessiveHashing);
+
+      const [usage] = overBudgetTx.getVmResourceUsage();
+      expect(usage.hashDigestIterations).toBeGreaterThan(usage.maximumHashDigestIterations);
+      expect(usage.operationCost).toBeLessThanOrEqual(usage.maximumOperationCost);
+      expect(usage.requiredPaddingBytes).toBeGreaterThan(0);
+
+      expect(() => buildHashTx(usage.requiredPaddingBytes).debug()).not.toThrow();
+    });
+
+    it('should measure over-budget signature checks and size unused padding', () => {
+      const sigContract = new Contract(artifactTestSigCheckBudget, [alicePub], { provider });
+      const sigUtxo = provider.addUtxo(sigContract.address, randomUtxo({ satoshis: 100_000n }));
+
+      const msg = new Uint8Array([1, 2, 3]);
+      const sig = secp256k1.signMessageHashSchnorr(alicePriv, sha256(msg));
+      if (typeof sig === 'string') throw new Error(sig);
+
+      const buildSigTx = (padding: number = 0): TransactionBuilder =>
+        new TransactionBuilder({ provider })
+          .addInput(sigUtxo, sigContract.unlock.spend(sig, msg, new Uint8Array(padding)))
+          .addOutput({ to: sigContract.address, amount: 90_000n });
+
+      const overBudgetTx = buildSigTx();
+      expect(() => overBudgetTx.debug()).toThrow(AuthenticationErrorCommon.exceededMaximumSignatureCheckCount);
+
+      const [usage] = overBudgetTx.getVmResourceUsage();
+      expect(usage.signatureCheckCount).toBe(5);
+      expect(usage.signatureCheckCount).toBeGreaterThan(usage.maximumSignatureCheckCount);
+      expect(usage.requiredPaddingBytes).toBeGreaterThan(0);
+
+      expect(() => buildSigTx(usage.requiredPaddingBytes).debug()).not.toThrow();
+    });
+
+    it('should throw when exceeding the maximum achievable budget ceiling', () => {
+      // n = 4000 needs > 9.6M op-cost, above the (41 + 10,000) * 800 = 8,032,800 ceiling
+      expect(() => buildComputeTx(4000n).getVmResourceUsage()).toThrow(
+        AuthenticationErrorBch2025Additions.excessiveOperationCost,
+      );
+    });
+
+    it('should still throw for failing requires and non-scalable VM limits', () => {
+      expect(() => buildComputeTx(100n, 0, false).getVmResourceUsage()).toThrow(FailedRequireError);
+
+      const overflowContract = new Contract(artifactTestControlStackOverflow, [], { provider });
+      const overflowUtxo = provider.addUtxo(overflowContract.address, randomUtxo({ satoshis: 100_000n }));
+      const overflowTx = new TransactionBuilder({ provider })
+        .addInput(overflowUtxo, overflowContract.unlock.spend(50n, new Uint8Array(0)))
+        .addOutput({ to: overflowContract.address, amount: 90_000n });
+
+      expect(() => overflowTx.getVmResourceUsage()).toThrow(AuthenticationErrorCommon.exceededMaximumControlStackDepth);
+    });
+
+    it('should measure mixed in-budget and over-budget inputs in one transaction', () => {
+      const utxo1 = provider.addUtxo(contract.address, randomUtxo({ satoshis: 50_000n }));
+      const tx = new TransactionBuilder({ provider })
+        .addInput(utxo, contract.unlock.spendCompute(20n, true, new Uint8Array(0)))
+        .addInput(utxo1, contract.unlock.spendCompute(200n, true, new Uint8Array(0)))
+        .addOutput({ to: contract.address, amount: 140_000n });
+
+      const [usage0, usage1] = tx.getVmResourceUsage();
+      expect(usage0.requiredPaddingBytes).toEqual(0);
+      expect(usage1.operationCost).toBeGreaterThan(usage1.maximumOperationCost);
+      expect(usage1.requiredPaddingBytes).toBeGreaterThan(0);
+    });
   });
 });
 

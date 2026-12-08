@@ -7,7 +7,7 @@ import {
   cashScriptOutputToLibauthOutput,
   libauthTokenDetailsToCashScriptTokenDetails,
 } from '../utils.js';
-import { createVirtualMachine, DEFAULT_VM_TARGET } from '../libauth-template/utils.js';
+import { createVirtualMachine, DEFAULT_VM_TARGET } from '../libauth-template/virtual-machine.js';
 import { NetworkProviderAbsoluteTimelockError } from './errors.js';
 
 /**

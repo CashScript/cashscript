@@ -181,4 +181,6 @@ export interface ContractOptions<TContractType extends ContractType = ContractTy
 export type ContractType = 'p2sh20' | 'p2sh32' | 'p2s';
 export type AddressType = 'p2sh20' | 'p2sh32';
 
-export type VmResourceUsage = AuthenticationProgramStateResourceLimits['metrics'];
+export type VmResourceUsage = AuthenticationProgramStateResourceLimits['metrics'] & {
+  requiredPaddingBytes: number;
+};

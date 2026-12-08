@@ -320,6 +320,8 @@ transactionBuilder.getVmResourceUsage(verbose: boolean = false): Array<VmResourc
 
 The `getVmResourceUsage()` function allows you to get the VM resource usage for the transaction. This can be useful for debugging and optimization. The VM resource usage is calculated for each input individually so the result is an array of `VmResourceUsage` results corresponding to each of the transaction inputs.
 
+Inputs that exceed their operation cost, hashing, or signature check budgets are still measured (up to the maximum achievable within the unlocking bytecode size limit) and reported against their real limits, so you can see how far over budget an input is and how many additional bytes of `unused` padding are needed (`requiredPaddingBytes`). Other failures (such as a failing `require` or exceeding a non-scalable VM limit) still throw as usual.
+
 ```ts
 interface VmResourceUsage {
   arithmeticCost: number;
@@ -331,10 +333,11 @@ interface VmResourceUsage {
   densityControlLength: number;
   operationCost: number;
   signatureCheckCount: number;
+  requiredPaddingBytes: number;
 }
 ```
 
-The verbose mode also logs the VM resource usage for each input as a table to the console.
+The verbose mode also logs the VM resource usage for each input as a table to the console:
 
 ```
 VM Resource usage by inputs:
@@ -345,6 +348,18 @@ VM Resource usage by inputs:
 │ 1       │ 'ZeroHandling - test_zero_handling'             │ 13  │ '1,760 / 40,800 (4%)'    │ '0 / 1'   │ '2 / 25' │
 │ 2       │ 'P2PKH Input'                                   │ 7   │ '28,217 / 112,800 (25%)' │ '1 / 3'   │ '7 / 70' │
 └─────────┴─────────────────────────────────────────────────┴─────┴──────────────────────────┴───────────┴──────────┘
+```
+
+When one or more inputs exceed their budget, the table shows the usage above 100% and includes a `Required Padding` column:
+
+```
+VM Resource usage by inputs:
+┌─────────┬─────────────────────┬───────┬──────────────────────────────┬───────────┬──────────┬──────────────────┐
+│ (index) │ Contract - Function │ Ops   │ Op Cost Budget Usage         │ SigChecks │ Hashes   │ Required Padding │
+├─────────┼─────────────────────┼───────┼──────────────────────────────┼───────────┼──────────┼──────────────────┤
+│ 0       │ 'C - spend'         │ 46037 │ '4,828,339 / 64,800 (7451%)' │ '0 / 2'   │ '2 / 40' │ '5,962 bytes'    │
+│ 1       │ 'P2PKH Input'       │ 7     │ '28,217 / 112,800 (25%)'     │ '1 / 3'   │ '7 / 70' │ '0 bytes'        │
+└─────────┴─────────────────────┴───────┴──────────────────────────────┴───────────┴──────────┴──────────────────┘
 ```
 
 ### generateWcTransactionObject()

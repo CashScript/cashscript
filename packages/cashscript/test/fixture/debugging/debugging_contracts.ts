@@ -675,6 +675,39 @@ contract Test() {
 }
 `;
 
+// Contracts for testing getVmResourceUsage() on over-budget inputs (op-cost, hashing, sigchecks)
+const CONTRACT_TEST_BUDGET_MEASUREMENT = `
+contract BudgetMeasurement() {
+  function spendCompute(int n, bool pass, bytes unused pad) {
+    int x = 3;
+    for (int i = 0; i < n; i = i + 1) {
+      x = (x * x + 7) % 1000000007;
+    }
+    require(pass, "pass flag must be true");
+    require(x >= 0);
+  }
+
+  function spendHashes(int bytesLength, bytes unused pad) {
+    bytes data = toPaddedBytes(0, bytesLength);
+    bytes32 h = sha256(data);
+    require(h.length == 32);
+  }
+}
+`;
+
+// No loops so this contract can also be evaluated on BCH_2023_05 and BCH_2025_05 targets
+const CONTRACT_TEST_SIG_CHECK_BUDGET = `
+contract SigCheckBudget(pubkey pk) {
+  function spend(datasig ds, bytes msg, bytes unused pad) {
+    require(checkDataSig(ds, msg, pk));
+    require(checkDataSig(ds, msg, pk));
+    require(checkDataSig(ds, msg, pk));
+    require(checkDataSig(ds, msg, pk));
+    require(checkDataSig(ds, msg, pk));
+  }
+}
+`;
+
 export const artifactTestRequires = compileString(CONTRACT_TEST_REQUIRES);
 export const artifactTestSingleFunction = compileString(CONTRACT_TEST_REQUIRE_SINGLE_FUNCTION);
 export const artifactTestMultilineRequires = compileString(CONTRACT_TEST_MULTILINE_REQUIRES);
@@ -704,6 +737,8 @@ export const artifactTestInlinedCallingDefined = compileString(CONTRACT_TEST_INL
 export const artifactTestOperationCostOverrun = compileString(CONTRACT_TEST_OPERATION_COST_OVERRUN);
 export const artifactTestControlStackOverflow = compileString(CONTRACT_TEST_CONTROL_STACK_OVERFLOW);
 export const artifactTestFinalRequireDefinedFunction = compileString(CONTRACT_TEST_FINAL_REQUIRE_DEFINED_FUNCTION);
+export const artifactTestBudgetMeasurement = compileString(CONTRACT_TEST_BUDGET_MEASUREMENT);
+export const artifactTestSigCheckBudget = compileString(CONTRACT_TEST_SIG_CHECK_BUDGET);
 export const artifactTestDefineOperationCost = compileString(
   CONTRACT_TEST_DEFINE_OPERATION_COST,
   { disableInlining: true },

@@ -25,8 +25,8 @@ import {
 import { findLastIndex, toRegExp } from './utils.js';
 import { FailedRequireError, FailedTransactionError, FailedTransactionEvaluationError } from './Errors.js';
 import { attributeLogEntry, buildCallStack, getActiveBytecode, resolveFrame } from './debug-frame.js';
-import { createVirtualMachine, VM } from './libauth-template/utils.js';
-import { isContractUnlocker, LibauthOutput, UnlockableUtxo, VmTarget } from './interfaces.js';
+import { VM } from './libauth-template/virtual-machine.js';
+import { isContractUnlocker, LibauthOutput, UnlockableUtxo } from './interfaces.js';
 
 export type DebugResult = AuthenticationProgramStateCommon[];
 export type DebugResults = DebugResult[];
@@ -37,11 +37,9 @@ export const debugTransaction = (
   transaction: TransactionBch,
   sourceOutputs: LibauthOutput[],
   inputs: UnlockableUtxo[],
-  vmTarget: VmTarget,
+  vm: VM,
   getErrorBitauthUri: () => string,
 ): DebugResults => {
-  const vm = createVirtualMachine(vmTarget);
-
   const results = inputs.map((input, inputIndex) => {
     const artifact = isContractUnlocker(input.unlocker) ? input.unlocker.contract.artifact : undefined;
     const program: AuthenticationProgramCommon = { inputIndex, sourceOutputs, transaction };

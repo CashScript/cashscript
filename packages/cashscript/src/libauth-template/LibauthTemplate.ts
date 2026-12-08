@@ -32,7 +32,6 @@ import { zlibSync } from 'fflate';
 import MockNetworkProvider from '../network/MockNetworkProvider.js';
 import {
   addHexPrefixExceptEmpty,
-  DEFAULT_VM_TARGET,
   formatBytecodeForDebugging,
   formatParametersForDebugging,
   getLockScriptName,
@@ -40,6 +39,7 @@ import {
   getUnlockScriptName,
   serialiseTokenDetails,
 } from './utils.js';
+import { DEFAULT_VM_TARGET } from './virtual-machine.js';
 
 // TODO: Add / improve descriptions throughout the template generation
 

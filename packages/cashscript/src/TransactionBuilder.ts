@@ -47,7 +47,7 @@ import {
 } from './Errors.js';
 import { DebugResults, debugTransaction } from './debugging.js';
 import { getLibauthTemplate, getBitauthUri } from './libauth-template/LibauthTemplate.js';
-import { DEFAULT_VM_TARGET } from './libauth-template/utils.js';
+import { createVirtualMachine, DEFAULT_VM_TARGET, VirtualMachineOptions } from './libauth-template/virtual-machine.js';
 import { getWcContractInfo, WcSourceOutput, WcTransactionOptions } from './walletconnect-utils.js';
 import semver from 'semver';
 import { WcTransactionObject } from './walletconnect-utils.js';
@@ -395,6 +395,10 @@ export class TransactionBuilder {
    * @throws If evaluation fails (e.g. a failing `require` statement).
    */
   debug(): DebugResults {
+    return this.evaluateTransaction();
+  }
+
+  private evaluateTransaction(options?: VirtualMachineOptions): DebugResults {
     const contractVersions = this.inputs
       .map((input) => (isContractUnlocker(input.unlocker) ? input.unlocker.contract.artifact.compiler.version : null))
       .filter((version) => version !== null);
@@ -406,54 +410,42 @@ export class TransactionBuilder {
     const libauthTransaction = this.buildLibauthTransaction();
     const sourceOutputs = generateLibauthSourceOutputs(this.inputs);
     const vmTarget = this.provider instanceof MockNetworkProvider ? this.provider.vmTarget : DEFAULT_VM_TARGET;
+    const vm = createVirtualMachine(vmTarget, options);
 
-    return debugTransaction(libauthTransaction, sourceOutputs, this.inputs, vmTarget, () =>
+    return debugTransaction(libauthTransaction, sourceOutputs, this.inputs, vm, () =>
       this.getBitauthUriWithFallback(libauthTransaction),
     );
   }
 
   /**
-   * Compute VM resource usage (ops, op cost budget, sigchecks, hash iterations) for each input
-   * by running the transaction through `debug`.
+   * Compute VM resource usage (ops, op cost budget, sigchecks, hash iterations) for each input.
+   * Inputs that exceed their op-cost, hashing, or signature check budgets are still measured (up to
+   * the maximum achievable with unlocking bytecode padding) and reported against their real limits,
+   * together with the additional padding bytes required to fit within budget.
    *
    * @param verbose - When `true`, also prints a formatted table of the results via `console.table`.
    * @returns One entry per input with its VM resource usage metrics.
-   * @throws If evaluation fails.
+   * @throws If evaluation fails (e.g. a failing `require`, a non-budget VM limit, or exceeding the
+   *   maximum possible budget).
    */
   getVmResourceUsage(verbose: boolean = false): Array<VmResourceUsage> {
-    const results = this.debug();
-    const vmResourceUsage: Array<VmResourceUsage> = [];
-    const tableData: Array<Record<string, any>> = [];
+    const results = this.evaluateTransaction({ enforceBudgetLimits: false });
 
-    const formatMetric = (value: number, total: number, withPercentage: boolean = false): string =>
-      `${formatNumber(value)} / ${formatNumber(total)}${withPercentage ? ` (${((value / total) * 100).toFixed(0)}%)` : ''}`;
-    const formatNumber = (value: number): string => value.toLocaleString('en');
-
-    for (const [index, input] of this.inputs.entries()) {
-      const metrics = results[index]?.at(-1)?.metrics;
+    const vmResourceUsage = this.inputs.map((_, index) => {
+      const finalState = results[index]?.at(-1);
+      const metrics = finalState?.metrics;
 
       // Should not happen
       if (!metrics) throw new Error('VM resource could not be calculated');
 
-      const inputLabel = isContractUnlocker(input.unlocker)
-        ? `${input.unlocker.contract.name} - ${input.unlocker.abiFunction.name}`
-        : isP2PKHUnlocker(input.unlocker)
-          ? 'P2PKH Input'
-          : 'Custom Input';
+      const unlockingBytecodeLength = finalState.program.transaction.inputs[index].unlockingBytecode.length;
+      const requiredPaddingBytes = calculateRequiredPaddingBytes(metrics, unlockingBytecodeLength);
 
-      vmResourceUsage.push(metrics);
-      tableData.push({
-        'Contract - Function': inputLabel,
-        Ops: metrics.evaluatedInstructionCount,
-        'Op Cost Budget Usage': formatMetric(metrics.operationCost, metrics.maximumOperationCost, true),
-        SigChecks: formatMetric(metrics.signatureCheckCount, metrics.maximumSignatureCheckCount),
-        Hashes: formatMetric(metrics.hashDigestIterations, metrics.maximumHashDigestIterations),
-      });
-    }
+      return { ...metrics, requiredPaddingBytes };
+    });
 
     if (verbose) {
-      console.log('VM Resource usage by inputs:');
-      console.table(tableData);
+      logVmResourceUsageTable(this.inputs, vmResourceUsage);
     }
 
     return vmResourceUsage;
@@ -658,3 +650,49 @@ export class TransactionBuilder {
     }
   }
 }
+
+// Additional unlocking bytecode bytes needed to satisfy the three length-scaled VM limits:
+// - op-cost: each byte adds 800 budget and costs 1 to push (net +799 op-cost/byte)
+// - hashing: floor(densityControlLength * 0.5) >= hashDigestIterations
+// - sigchecks: floor((unlockingBytecodeLength + 60) / 43) >= signatureCheckCount
+const calculateRequiredPaddingBytes = (
+  metrics: Omit<VmResourceUsage, 'requiredPaddingBytes'>,
+  unlockingBytecodeLength: number,
+): number => {
+  const opCostPadding = Math.ceil((metrics.operationCost - metrics.maximumOperationCost) / 799);
+  const hashingPadding = 2 * metrics.hashDigestIterations - metrics.densityControlLength;
+  const sigCheckPadding = 43 * metrics.signatureCheckCount - 60 - unlockingBytecodeLength;
+
+  return Math.max(0, opCostPadding, hashingPadding, sigCheckPadding);
+};
+
+const logVmResourceUsageTable = (
+  inputs: UnlockableUtxo[],
+  usages: Array<VmResourceUsage & { evaluatedInstructionCount: number }>,
+): void => {
+  const formatNumber = (value: number): string => value.toLocaleString('en');
+  const formatMetric = (value: number, total: number, withPercentage: boolean = false): string =>
+    `${formatNumber(value)} / ${formatNumber(total)}${withPercentage ? ` (${((value / total) * 100).toFixed(0)}%)` : ''}`;
+  const hasOverBudgetInput = usages.some((usage) => usage.requiredPaddingBytes > 0);
+
+  const tableData = usages.map((usage, index) => {
+    const unlocker = inputs[index].unlocker;
+    const inputLabel = isContractUnlocker(unlocker)
+      ? `${unlocker.contract.name} - ${unlocker.abiFunction.name}`
+      : isP2PKHUnlocker(unlocker)
+        ? 'P2PKH Input'
+        : 'Custom Input';
+
+    return {
+      'Contract - Function': inputLabel,
+      Ops: usage.evaluatedInstructionCount,
+      'Op Cost Budget Usage': formatMetric(usage.operationCost, usage.maximumOperationCost, true),
+      SigChecks: formatMetric(usage.signatureCheckCount, usage.maximumSignatureCheckCount),
+      Hashes: formatMetric(usage.hashDigestIterations, usage.maximumHashDigestIterations),
+      ...(hasOverBudgetInput ? { 'Required Padding': `${formatNumber(usage.requiredPaddingBytes)} bytes` } : {}),
+    };
+  });
+
+  console.log('VM Resource usage by inputs:');
+  console.table(tableData);
+};
