@@ -1,17 +1,8 @@
 import { ErrorListener, RecognitionException, Recognizer, Token } from 'antlr4';
-import { ParseError } from '../Errors.js';
+import { CashScriptErrorListener, ParseError } from '../Errors.js';
 import { Location, Point } from './Location.js';
 
-export interface CashScriptErrorListener {
-  syntaxError(
-    recognizer: unknown,
-    offendingSymbol: unknown,
-    line: number,
-    charPositionInLine: number,
-    message: string,
-    e?: unknown,
-  ): void;
-}
+export type { CashScriptErrorListener };
 
 /**
  * Error listener that forwards syntax errors to another listener and stores the first error.

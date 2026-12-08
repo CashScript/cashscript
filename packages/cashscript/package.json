@@ -54,7 +54,7 @@
     "eslint": "^8.54.0",
     "p-queue": "^9.1.2",
     "p-retry": "^8.0.0",
-    "typescript": "^5.9.2",
+    "typescript": "^6.0.3",
     "vitest": "^5.0.1"
   }
 }
