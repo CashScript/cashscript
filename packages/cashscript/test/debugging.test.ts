@@ -2,11 +2,12 @@ import { Contract, FailedTransactionEvaluationError, MockNetworkProvider, Signat
 import { DEFAULT_VM_TARGET, getLockScriptName } from '../src/libauth-template/utils.js';
 import { aliceAddress, alicePriv, alicePub, bobPriv, bobPub } from './fixture/vars.js';
 import { randomUtxo } from '../src/utils.js';
-import { AuthenticationErrorBch2025Additions, AuthenticationErrorCommon, binToHex, hexToBin } from '@bitauth/libauth';
+import { AuthenticationErrorBch2025Additions, AuthenticationErrorCommon, binToHex, hexToBin, OpcodesBch } from '@bitauth/libauth';
 import {
   artifactTestMultipleConstructorParameters,
   artifactTestLogs,
   artifactTestOperationCostOverrun,
+  artifactTestDefineOperationCost,
   artifactTestConsecutiveLogs,
   artifactTestMultipleLogs,
   artifactTestRequires,
@@ -850,6 +851,15 @@ describe('Debugging tests', () => {
   });
 });
 
+// The operation cost of the first OP_DEFINE that input 0 executes: the base instruction cost plus the function body length
+const measureDefineOperationCost = (transaction: TransactionBuilder): number => {
+  const [debugSteps] = Object.values(transaction.debug());
+  const defineIndex = debugSteps.findIndex((step) => step.instructions[step.ip]?.opcode === OpcodesBch.OP_DEFINE);
+  expect(defineIndex).toBeGreaterThan(-1);
+
+  return debugSteps[defineIndex + 1].metrics.operationCost - debugSteps[defineIndex].metrics.operationCost;
+};
+
 describe('VM Resources', () => {
   it('Should output VM resource usage', async () => {
     const provider = new MockNetworkProvider();
@@ -882,6 +892,64 @@ describe('VM Resources', () => {
 
     expect(vmUsage[0]?.hashDigestIterations).toBeGreaterThan(0);
     expect(vmUsage[2]?.hashDigestIterations).toBeGreaterThan(0);
+  });
+
+  // libauth does not charge the function body on OP_DEFINE (https://github.com/bitauth/libauth/issues/166), the SDK does
+  it('should include the function body length in the operation cost of OP_DEFINE', () => {
+    const provider = new MockNetworkProvider();
+    const contract = new Contract(artifactTestFunctionDebuggingDefined, [], { provider });
+    const utxo = provider.addUtxo(contract.address, randomUtxo());
+    const [definedFunction] = artifactTestFunctionDebuggingDefined.debug!.functions!;
+
+    const transaction = new TransactionBuilder({ provider })
+      .addInput(utxo, contract.unlock.spend(5n))
+      .addOutput({ to: contract.address, amount: 10000n });
+
+    expect(measureDefineOperationCost(transaction)).toEqual(100 + hexToBin(definedFunction.bytecode).length);
+  });
+
+  it('should reject a transaction that only fits the operation cost budget when function bodies are not charged', async () => {
+    const provider = new MockNetworkProvider();
+    const contract = new Contract(artifactTestDefineOperationCost, [], { provider });
+    const [definedFunction] = artifactTestDefineOperationCost.debug!.functions!;
+    const functionBodyLength = hexToBin(definedFunction.bytecode).length;
+
+    // 75 rounds go slightly over the budget of an input without padding, which keeps the scan below short
+    const buildTransaction = (padding: number): TransactionBuilder => new TransactionBuilder({ provider })
+      .addInput(
+        provider.addUtxo(contract.address, randomUtxo()),
+        contract.unlock.spend(new Uint8Array(1), 75n, new Uint8Array(padding)),
+      )
+      .addOutput({ to: aliceAddress, amount: 1000n });
+
+    const fitsBudget = (padding: number): boolean => {
+      try {
+        buildTransaction(padding).debug();
+        return true;
+      } catch (error) {
+        expect(error).toBeInstanceOf(FailedTransactionEvaluationError);
+        expect((error as FailedTransactionEvaluationError).libauthErrorMessage)
+          .toContain(AuthenticationErrorBch2025Additions.excessiveOperationCost);
+        return false;
+      }
+    };
+
+    let padding = 0;
+    while (padding < 75 && !fitsBudget(padding)) padding++;
+    expect(padding).toBeGreaterThan(0);
+    expect(padding).toBeLessThan(75);
+
+    // With one byte of padding less, the budget is 800 lower and one byte less is pushed. That is rejected (in the scan
+    // above), but it would fit if the function body were not charged, so the function body decides the outcome
+    const [usage] = buildTransaction(padding).getVmResourceUsage();
+    expect(measureDefineOperationCost(buildTransaction(padding))).toEqual(100 + functionBodyLength);
+    expect(usage.operationCost - 1).toBeGreaterThan(usage.maximumOperationCost - 800);
+    expect(usage.operationCost - 1 - functionBodyLength).toBeLessThanOrEqual(usage.maximumOperationCost - 800);
+
+    // The MockNetworkProvider validates transactions by itself, and draws the same line
+    await expect(provider.sendRawTransaction(buildTransaction(padding).build())).resolves.toBeDefined();
+    await expect(provider.sendRawTransaction(buildTransaction(padding - 1).build()))
+      .rejects.toThrow(AuthenticationErrorBch2025Additions.excessiveOperationCost);
   });
 });
 

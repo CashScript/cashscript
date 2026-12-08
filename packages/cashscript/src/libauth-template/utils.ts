@@ -15,13 +15,12 @@ import {
   ResolvedTransactionCommon,
   createVirtualMachineBch2023,
   createVirtualMachineBch2025,
-  createVirtualMachineBch2026,
-  createVirtualMachineBchSpec,
 } from '@bitauth/libauth';
 import { EncodedFunctionArgument } from '../Argument.js';
 import { zip } from '../utils.js';
 import SignatureTemplate from '../SignatureTemplate.js';
 import { Contract } from '../Contract.js';
+import { createVirtualMachineBch2026, createVirtualMachineBchSpec } from './virtual-machine.js';
 
 export const DEFAULT_VM_TARGET = VmTarget.BCH_2026_05;
 
