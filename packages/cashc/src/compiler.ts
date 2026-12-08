@@ -19,12 +19,7 @@ import { checkVersionConstraints } from './ast/Pragma.js';
 import { CashScriptErrorListener, MissingContractError } from './Errors.js';
 import { CashScriptWarningListener, defaultWarningListener } from './Warnings.js';
 import { parseCode } from './parser.js';
-import {
-  createDiskResolver,
-  createMemoryResolver,
-  ImportResolver,
-  resolveDependencies,
-} from './dependency-resolution.js';
+import { createDiskResolver, createMemoryResolver, ImportResolver, resolveDependencies } from './dependency-resolution.js';
 import GenerateTargetTraversal from './generation/GenerateTargetTraversal.js';
 import { FoldGlobalConstantsTraversal } from './semantic/FoldGlobalConstantsTraversal.js';
 import SymbolTableTraversal from './semantic/SymbolTableTraversal.js';
@@ -60,8 +55,7 @@ export interface CompileStringOptions extends CompileOptions {
  * @remarks Compilation warnings (e.g. unused variables) are passed to the `warningListener` compiler
  * option, or printed with `console.warn` when no listener is provided.
  */
-export const compileString: (code: string, compilerOptions?: CompileStringOptions) => Artifact =
-  compileStringInternal;
+export const compileString: (code: string, compilerOptions?: CompileStringOptions) => Artifact = compileStringInternal;
 
 /**
  * Read a `.cash` source file from disk and compile it to an `Artifact`.
@@ -75,9 +69,7 @@ export const compileString: (code: string, compilerOptions?: CompileStringOption
  * @returns The compiled CashScript artifact.
  * @throws If the file cannot be read, or if the source contains a compilation error.
  */
-export const compileFile: (codeFile: PathLike, compilerOptions?: CompileOptions) => Artifact =
-  compileFileInternal;
-
+export const compileFile: (codeFile: PathLike, compilerOptions?: CompileOptions) => Artifact = compileFileInternal;
 
 export interface InternalCompilerOptions extends CompilerOptions {
   disableInlining?: boolean;

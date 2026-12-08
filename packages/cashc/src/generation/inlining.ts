@@ -1,10 +1,4 @@
-import {
-  encodeInt,
-  Op,
-  OptimiseBytecodeResult,
-  Script,
-  scriptToBytecode,
-} from '@cashscript/utils';
+import { encodeInt, Op, OptimiseBytecodeResult, Script, scriptToBytecode } from '@cashscript/utils';
 import { FunctionCallNode, FunctionDefinitionNode, Node } from '../ast/AST.js';
 import AstTraversal from '../ast/AstTraversal.js';
 import { Symbol } from '../ast/SymbolTable.js';
@@ -60,11 +54,12 @@ export function isRecursive(func: FunctionDefinitionNode): boolean {
 function transitiveCalledFunctions(func: FunctionDefinitionNode): FunctionDefinitionNode[] {
   const callees: FunctionDefinitionNode[] = [];
 
-  const visit = (current: FunctionDefinitionNode): void => calledFunctions(current).forEach((callee) => {
-    if (callees.includes(callee)) return;
-    callees.push(callee);
-    visit(callee);
-  });
+  const visit = (current: FunctionDefinitionNode): void =>
+    calledFunctions(current).forEach((callee) => {
+      if (callees.includes(callee)) return;
+      callees.push(callee);
+      visit(callee);
+    });
 
   visit(func);
   return callees;

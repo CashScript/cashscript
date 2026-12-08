@@ -1,5 +1,3 @@
-/* eslint-disable max-len */
-
 import { InternalCompilerOptions } from '../../../src/internal.js';
 
 export interface Fixture {

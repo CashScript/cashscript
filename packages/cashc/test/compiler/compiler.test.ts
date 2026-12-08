@@ -54,7 +54,11 @@ describe('Compiler', () => {
 
             const warnings: Warnings.CashScriptWarning[] = [];
             try {
-              compileString(file.contents, { warningListener: (warning) => { warnings.push(warning); } });
+              compileString(file.contents, {
+                warningListener: (warning) => {
+                  warnings.push(warning);
+                },
+              });
             } catch {
               // ignore compilation errors from later phases
             }
@@ -112,7 +116,11 @@ describe('Compiler', () => {
   describe('Custom warning listener', () => {
     it('uses the custom warning listener for compilation warnings', () => {
       const warnings: Warnings.CashScriptWarning[] = [];
-      compileString(UNUSED_VARIABLE_SOURCE, { warningListener: (warning) => { warnings.push(warning); } });
+      compileString(UNUSED_VARIABLE_SOURCE, {
+        warningListener: (warning) => {
+          warnings.push(warning);
+        },
+      });
 
       expect(warnings).toHaveLength(1);
       expect(warnings[0]).toBeInstanceOf(Warnings.UnusedVariableWarning);

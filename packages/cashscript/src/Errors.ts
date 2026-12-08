@@ -22,13 +22,17 @@ export class UndefinedInputError extends Error {
 
 export class InputMissingLockingBytecodeError extends Error {
   constructor() {
-    super('Input UTXO is missing its lockingBytecode. UTXOs fetched from a network provider include it automatically; when constructing UTXOs manually, set lockingBytecode to the hex-encoded locking script of the output.');
+    super(
+      'Input UTXO is missing its lockingBytecode. UTXOs fetched from a network provider include it automatically; when constructing UTXOs manually, set lockingBytecode to the hex-encoded locking script of the output.',
+    );
   }
 }
 
 export class OutputSatoshisTooSmallError extends Error {
   constructor(satoshis: bigint, minimumAmount: bigint) {
-    super(`Tried to add an output with ${satoshis} satoshis, which is less than the required minimum for this output-type (${minimumAmount})`);
+    super(
+      `Tried to add an output with ${satoshis} satoshis, which is less than the required minimum for this output-type (${minimumAmount})`,
+    );
   }
 }
 
@@ -70,7 +74,9 @@ export class OutputBchChangeLockedError extends Error {
 
 export class OutputTokenChangeLockedError extends Error {
   constructor(category: string) {
-    super(`Tried to add a token input or output with category ${category} after a change output with the same category was already added`);
+    super(
+      `Tried to add a token input or output with category ${category} after a change output with the same category was already added`,
+    );
   }
 }
 
@@ -82,7 +88,9 @@ export class TokensToNonTokenAddressError extends Error {
 
 export class OutputAddressNetworkMismatchError extends Error {
   constructor(address: string, expectedNetworkPrefix: string) {
-    super(`Tried to add an output to an address on the wrong network, ${address}. Expected network prefix: ${expectedNetworkPrefix}.`);
+    super(
+      `Tried to add an output to an address on the wrong network, ${address}. Expected network prefix: ${expectedNetworkPrefix}.`,
+    );
   }
 }
 
@@ -111,7 +119,9 @@ export class UnlockerLockingBytecodeMismatchError extends Error {
     unlockerLockScript: string,
     unlockerDescription: string,
   ) {
-    super(`Input #${inputIndex} is locked by ${utxoLockScript}, which does not match the provided unlocker (${unlockerDescription}, corresponding to ${unlockerLockScript}). This transaction would be rejected by the network. Make sure to use an unlocker that matches the address/contract holding the UTXO.`);
+    super(
+      `Input #${inputIndex} is locked by ${utxoLockScript}, which does not match the provided unlocker (${unlockerDescription}, corresponding to ${unlockerLockScript}). This transaction would be rejected by the network. Make sure to use an unlocker that matches the address/contract holding the UTXO.`,
+    );
   }
 }
 
@@ -135,7 +145,9 @@ export class TransactionFeePerByteTooHighError extends Error {
 
 export class TransactionFeePerByteTooLowError extends Error {
   constructor(feePerByte: number, minimumFeePerByte: number) {
-    super(`Transaction fee per byte of ${feePerByte} is lower than the standard minimum fee per byte of ${minimumFeePerByte}`);
+    super(
+      `Transaction fee per byte of ${feePerByte} is lower than the standard minimum fee per byte of ${minimumFeePerByte}`,
+    );
   }
 }
 
@@ -146,8 +158,12 @@ export class NoDebugInformationInArtifactError extends Error {
 }
 
 export class FailedTransactionError extends Error {
-  constructor(public reason: string, public bitauthUri: string) {
-    const warning = 'WARNING: it is unsafe to use this Bitauth URI when using real private keys as they are included in the transaction template';
+  constructor(
+    public reason: string,
+    public bitauthUri: string,
+  ) {
+    const warning =
+      'WARNING: it is unsafe to use this Bitauth URI when using real private keys as they are included in the transaction template';
     super(`${reason}${bitauthUri ? `\n\n${warning}\n\nBitauth URI: ${bitauthUri}` : ''}`);
   }
 }
@@ -218,9 +234,10 @@ const formatFrameContext = (frame: ResolvedFrame, contractName: string, lineNumb
   return `in contract ${contractName}.cash at line ${lineNumber}`;
 };
 
-const formatCallStack = (callStack: CallStackEntry[]): string => callStack
-  .map(({ functionName, sourceName, line, statement }) => {
-    const location = functionName ? `${functionName} (${sourceName}:${line})` : `${sourceName}:${line}`;
-    return `  at ${location} — ${statement}`;
-  })
-  .join('\n');
+const formatCallStack = (callStack: CallStackEntry[]): string =>
+  callStack
+    .map(({ functionName, sourceName, line, statement }) => {
+      const location = functionName ? `${functionName} (${sourceName}:${line})` : `${sourceName}:${line}`;
+      return `  at ${location} — ${statement}`;
+    })
+    .join('\n');

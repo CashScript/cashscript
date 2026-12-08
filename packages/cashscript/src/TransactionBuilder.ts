@@ -90,9 +90,7 @@ export class TransactionBuilder {
    *
    * @param options - Builder options, including the network provider and optional fee/burn limits.
    */
-  constructor(
-    options: TransactionBuilderOptions,
-  ) {
+  constructor(options: TransactionBuilderOptions) {
     this.provider = options.provider;
     this.options = {
       allowImplicitFungibleTokenBurn: options.allowImplicitFungibleTokenBurn ?? false,
@@ -137,22 +135,24 @@ export class TransactionBuilder {
   addInputs(utxos: SpendableUtxo[] | UnlockableUtxo[], unlocker?: Unlocker, options?: InputOptions): this {
     utxos.forEach((utxo) => validateInput(utxo, this.changeLocks));
     if (
-      (!unlocker && utxos.some((utxo) => !isUnlockableUtxo(utxo)))
-      || (unlocker && utxos.some((utxo) => isUnlockableUtxo(utxo)))
+      (!unlocker && utxos.some((utxo) => !isUnlockableUtxo(utxo))) ||
+      (unlocker && utxos.some((utxo) => isUnlockableUtxo(utxo)))
     ) {
-      throw new Error('Either all UTXOs must have an individual unlocker specified, or no UTXOs must have an individual unlocker specified and a shared unlocker must be provided');
+      throw new Error(
+        'Either all UTXOs must have an individual unlocker specified, or no UTXOs must have an individual unlocker specified and a shared unlocker must be provided',
+      );
     }
 
-    utxos.forEach((utxo, i) => (
-      validateUnlocker(utxo, unlocker ?? (utxo as UnlockableUtxo).unlocker, this.inputs.length + i, this.provider.network)
-    ));
+    utxos.forEach((utxo, i) =>
+      validateUnlocker(utxo, unlocker ?? (utxo as UnlockableUtxo).unlocker, this.inputs.length + i, this.provider.network),
+    );
 
     if (!unlocker) {
       this.inputs = this.inputs.concat(utxos as UnlockableUtxo[]);
       return this;
     }
 
-    this.inputs = this.inputs.concat(utxos.map(((utxo) => ({ ...utxo, unlocker, options }))));
+    this.inputs = this.inputs.concat(utxos.map((utxo) => ({ ...utxo, unlocker, options })));
     return this;
   }
 
@@ -216,7 +216,9 @@ export class TransactionBuilder {
     const tentativeChangeAmount = tentativeSurplus - tentativeFee;
 
     if (tentativeChangeAmount < 0n) {
-      throw new Error(`Transaction does not have enough funds to cover the transaction fee rate of ${changeOutputOptions.feeRate} even without adding a change output. Current surplus: ${tentativeSurplus}, current fee: ${tentativeFee}, current change amount: ${tentativeChangeAmount}`);
+      throw new Error(
+        `Transaction does not have enough funds to cover the transaction fee rate of ${changeOutputOptions.feeRate} even without adding a change output. Current surplus: ${tentativeSurplus}, current fee: ${tentativeFee}, current change amount: ${tentativeChangeAmount}`,
+      );
     }
 
     const changeOutputSize = getOutputSize({
@@ -305,7 +307,7 @@ export class TransactionBuilder {
    *
    * @returns The transaction fee in satoshis and the fee per byte.
    */
-  calculateTransactionFee(): { feeSats: bigint, feeSatsPerByte: number } {
+  calculateTransactionFee(): { feeSats: bigint; feeSatsPerByte: number } {
     const transactionSize = this.getTransactionSize();
     const totalInputAmount = this.inputs.reduce((total, input) => total + input.satoshis, 0n);
     const totalOutputAmount = this.outputs.reduce((total, output) => total + output.amount, 0n);
@@ -368,9 +370,9 @@ export class TransactionBuilder {
     // Generate source outputs from inputs (for signing with SIGHASH_UTXOS)
     const sourceOutputs = generateLibauthSourceOutputs(this.inputs);
 
-    const inputScripts = this.inputs.map((input, inputIndex) => (
-      input.unlocker.generateUnlockingBytecode({ transaction, sourceOutputs, inputIndex })
-    ));
+    const inputScripts = this.inputs.map((input, inputIndex) =>
+      input.unlocker.generateUnlockingBytecode({ transaction, sourceOutputs, inputIndex }),
+    );
 
     inputScripts.forEach((script, i) => {
       if (!skipChecks) this.checkUnlockingBytecodeSize(script);
@@ -403,16 +405,10 @@ export class TransactionBuilder {
 
     const libauthTransaction = this.buildLibauthTransaction();
     const sourceOutputs = generateLibauthSourceOutputs(this.inputs);
-    const vmTarget = this.provider instanceof MockNetworkProvider
-      ? this.provider.vmTarget
-      : DEFAULT_VM_TARGET;
+    const vmTarget = this.provider instanceof MockNetworkProvider ? this.provider.vmTarget : DEFAULT_VM_TARGET;
 
-    return debugTransaction(
-      libauthTransaction,
-      sourceOutputs,
-      this.inputs,
-      vmTarget,
-      () => this.getBitauthUriWithFallback(libauthTransaction),
+    return debugTransaction(libauthTransaction, sourceOutputs, this.inputs, vmTarget, () =>
+      this.getBitauthUriWithFallback(libauthTransaction),
     );
   }
 
@@ -430,7 +426,7 @@ export class TransactionBuilder {
     const tableData: Array<Record<string, any>> = [];
 
     const formatMetric = (value: number, total: number, withPercentage: boolean = false): string =>
-      `${formatNumber(value)} / ${formatNumber(total)}${withPercentage ? ` (${(value / total * 100).toFixed(0)}%)` : ''}`;
+      `${formatNumber(value)} / ${formatNumber(total)}${withPercentage ? ` (${((value / total) * 100).toFixed(0)}%)` : ''}`;
     const formatNumber = (value: number): string => value.toLocaleString('en');
 
     for (const [index, input] of this.inputs.entries()) {
@@ -441,7 +437,9 @@ export class TransactionBuilder {
 
       const inputLabel = isContractUnlocker(input.unlocker)
         ? `${input.unlocker.contract.name} - ${input.unlocker.abiFunction.name}`
-        : isP2PKHUnlocker(input.unlocker) ? 'P2PKH Input' : 'Custom Input';
+        : isP2PKHUnlocker(input.unlocker)
+          ? 'P2PKH Input'
+          : 'Custom Input';
 
       vmResourceUsage.push(metrics);
       tableData.push({
@@ -472,7 +470,9 @@ export class TransactionBuilder {
    * @throws If the transaction cannot be built (fee exceeds limit or fungible tokens burned).
    */
   getBitauthUri(): string {
-    console.warn('WARNING: it is unsafe to use this Bitauth URI when using real private keys as they are included in the transaction template');
+    console.warn(
+      'WARNING: it is unsafe to use this Bitauth URI when using real private keys as they are included in the transaction template',
+    );
     return getBitauthUri(this.getLibauthTemplate());
   }
 
@@ -530,9 +530,7 @@ export class TransactionBuilder {
   // Building the link must not replace the error it is attached to
   private getBitauthUriWithFallback(libauthTransaction?: LibauthTransaction): string {
     try {
-      const template = libauthTransaction
-        ? getLibauthTemplate(this, libauthTransaction)
-        : this.getLibauthTemplate();
+      const template = libauthTransaction ? getLibauthTemplate(this, libauthTransaction) : this.getLibauthTemplate();
       return getBitauthUri(template);
     } catch {
       return 'Bitauth URI generation failed';
@@ -627,7 +625,9 @@ export class TransactionBuilder {
     for (const [category, inputAmount] of Object.entries(tokenInputAmounts)) {
       const outputAmount = tokenOutputAmounts[category] || 0n;
       if (outputAmount < inputAmount) {
-        throw new Error(`Implicit burning of fungible tokens for category ${category} is not allowed (input amount: ${inputAmount}, output amount: ${outputAmount}). If this is intended, set allowImplicitFungibleTokenBurn to true.`);
+        throw new Error(
+          `Implicit burning of fungible tokens for category ${category} is not allowed (input amount: ${inputAmount}, output amount: ${outputAmount}). If this is intended, set allowImplicitFungibleTokenBurn to true.`,
+        );
       }
     }
   }

@@ -14,9 +14,9 @@ import { generateContractBytecodeScript, Op, Script, scriptToBytecode } from './
 // See: https://gitlab.com/0353F40E/smart-contract-fingerprinting/
 export function computeBytecodePattern(bytecode: Uint8Array): Uint8Array {
   const opcodes = decodeAuthenticationInstructions(bytecode).map((instruction) => instruction.opcode);
-  const chunks = groupByPushRun(opcodes).map((run) => (
-    isPushOpcode(run[0]) ? encodePushCount(run.length) : Uint8Array.from(run)
-  ));
+  const chunks = groupByPushRun(opcodes).map((run) =>
+    isPushOpcode(run[0]) ? encodePushCount(run.length) : Uint8Array.from(run),
+  );
   return flattenBinArray(chunks);
 }
 

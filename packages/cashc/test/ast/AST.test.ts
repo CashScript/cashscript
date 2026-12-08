@@ -33,8 +33,8 @@ describe('AST Builder', () => {
 
   describe('AST consistency', () => {
     interface TestSetup {
-      ast: Ast,
-      sourceOutput: string
+      ast: Ast;
+      sourceOutput: string;
     }
 
     function setup(input: string): TestSetup {

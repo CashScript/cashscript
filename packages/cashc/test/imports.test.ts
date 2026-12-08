@@ -13,9 +13,8 @@ const readFixture = (name: string): string => fs.readFileSync(fixture(name), { e
 const countOpDefines = (bytecode: string): number => [...bytecode.matchAll(/OP_DEFINE/g)].length;
 
 // An artifact stores the source code of every imported file, so it can be recompiled from itself
-const recompile = (artifact: Artifact): Artifact => (
-  compileString(artifact.source, { ...artifact.compiler.options, files: artifact.debug?.sources })
-);
+const recompile = (artifact: Artifact): Artifact =>
+  compileString(artifact.source, { ...artifact.compiler.options, files: artifact.debug?.sources });
 
 describe('Imports from the filesystem (compileFile)', () => {
   it('merges global functions from an imported file', () => {
@@ -108,8 +107,9 @@ describe('Imports from in-memory files (compileString)', () => {
   });
 
   it('supports files with the same basename in different directories', () => {
-    const code = 'import "./a/helper.cash";\nimport "./b/helper.cash";\n'
-      + 'contract C() { function spend(int x) { require(helperA(x) + helperB(x) == 10); } }';
+    const code =
+      'import "./a/helper.cash";\nimport "./b/helper.cash";\n' +
+      'contract C() { function spend(int x) { require(helperA(x) + helperB(x) == 10); } }';
     const files = {
       'a/helper.cash': 'function helperA(int n) returns (int) { return n + 1; }',
       'b/helper.cash': 'function helperB(int n) returns (int) { return n * 2; }',
@@ -120,8 +120,9 @@ describe('Imports from in-memory files (compileString)', () => {
   });
 
   it('de-duplicates a diamond import so a shared leaf is defined once', () => {
-    const code = 'import "./mid1.cash";\nimport "./mid2.cash";\n'
-      + 'contract Diamond() { function spend(int x) { require(m1(x) + m2(x) == 18); } }';
+    const code =
+      'import "./mid1.cash";\nimport "./mid2.cash";\n' +
+      'contract Diamond() { function spend(int x) { require(m1(x) + m2(x) == 18); } }';
     const files = {
       'mid1.cash': 'import "./leaf.cash";\nfunction m1(int a) returns (int) { return leaf(a) * 2; }',
       'mid2.cash': 'import "./leaf.cash";\nfunction m2(int a) returns (int) { return leaf(a) + 3; }',
@@ -235,8 +236,10 @@ describe('Imports from node_modules (package imports)', () => {
     const artifact = compileFile(fixture('nm_package_deps_main.cash'), { disableInlining: true });
     expect(artifact.contractName).toEqual('NodeModulesPackageDeps');
     expect(countOpDefines(artifact.bytecode)).toEqual(2);
-    expect(artifact.debug?.functions?.map((func) => func.sourceFile).sort())
-      .toEqual(['package:@cashlibs/utils/util.cash', 'package:mathlib/combined.cash']);
+    expect(artifact.debug?.functions?.map((func) => func.sourceFile).sort()).toEqual([
+      'package:@cashlibs/utils/util.cash',
+      'package:mathlib/combined.cash',
+    ]);
   });
 
   it('resolves scoped package imports', () => {
@@ -247,14 +250,18 @@ describe('Imports from node_modules (package imports)', () => {
 
   it('records provenance as the logical package path rather than a filesystem path', () => {
     const artifact = compileFile(fixture('nm_transitive_main.cash'), { disableInlining: true });
-    expect(artifact.debug?.functions?.map((func) => func.sourceFile).sort())
-      .toEqual(['package:mathlib/helper.cash', 'package:mathlib/main.cash']);
+    expect(artifact.debug?.functions?.map((func) => func.sourceFile).sort()).toEqual([
+      'package:mathlib/helper.cash',
+      'package:mathlib/main.cash',
+    ]);
   });
 
   it('throws when different copies of a package are imported', () => {
     // copies/main.cash imports foo/x.cash, and bar/y.cash imports bar's own nested copy of foo/x.cash
     expect(() => compileFile(fixture('copies/main.cash'))).toThrow(ImportResolutionError);
-    expect(() => compileFile(fixture('copies/main.cash'))).toThrow(/Importing multiple copies of a package is not supported/);
+    expect(() => compileFile(fixture('copies/main.cash'))).toThrow(
+      /Importing multiple copies of a package is not supported/,
+    );
   });
 
   it('throws when a package import cannot be found in any node_modules directory', () => {
@@ -265,8 +272,7 @@ describe('Imports from node_modules (package imports)', () => {
   });
 
   it('resolves package imports from package: keys in the files option when compiling from a string', () => {
-    const code = 'import "mathlib/math.cash";\n'
-      + 'contract C() { function spend(int x) { require(nmAdd(x, 3) == 8); } }';
+    const code = 'import "mathlib/math.cash";\n' + 'contract C() { function spend(int x) { require(nmAdd(x, 3) == 8); } }';
     const files = { 'package:mathlib/math.cash': readFixture('node_modules/mathlib/math.cash') };
 
     const artifact = compileString(code, { files, disableInlining: true });
@@ -276,8 +282,7 @@ describe('Imports from node_modules (package imports)', () => {
 
   it('does not resolve package imports from local files in the files option', () => {
     // A package import that is missing its './' must fail like it does in compileFile
-    const code = 'import "lib/math.cash";\n'
-      + 'contract C() { function spend(int x) { require(nmAdd(x, 3) == 8); } }';
+    const code = 'import "lib/math.cash";\n' + 'contract C() { function spend(int x) { require(nmAdd(x, 3) == 8); } }';
     const files = { 'lib/math.cash': readFixture('node_modules/mathlib/math.cash') };
 
     expect(() => compileString(code, { files })).toThrow(ImportResolutionError);
@@ -285,8 +290,9 @@ describe('Imports from node_modules (package imports)', () => {
   });
 
   it('keeps in-memory package files separate from local files with the same path', () => {
-    const code = 'import "pkg/math.cash";\nimport "./pkg/math.cash";\n'
-      + 'contract C() { function spend(int x) { require(fromPackage(x) + fromLocal(x) == 3); } }';
+    const code =
+      'import "pkg/math.cash";\nimport "./pkg/math.cash";\n' +
+      'contract C() { function spend(int x) { require(fromPackage(x) + fromLocal(x) == 3); } }';
     const files = {
       'package:pkg/math.cash': 'function fromPackage(int n) returns (int) { return n + 1; }',
       'pkg/math.cash': 'function fromLocal(int n) returns (int) { return n + 2; }',
@@ -297,8 +303,7 @@ describe('Imports from node_modules (package imports)', () => {
   });
 
   it('resolves relative imports inside an in-memory package relative to the package file', () => {
-    const code = 'import "pkg/main.cash";\n'
-      + 'contract C() { function spend(int x) { require(pkgMain(x) == 12); } }';
+    const code = 'import "pkg/main.cash";\n' + 'contract C() { function spend(int x) { require(pkgMain(x) == 12); } }';
     const files = {
       'package:pkg/main.cash': 'import "./helper.cash";\nfunction pkgMain(int n) returns (int) { return pkgHelper(n) * 2; }',
       'package:pkg/helper.cash': 'function pkgHelper(int n) returns (int) { return n + 1; }',
@@ -351,9 +356,7 @@ describe('Imports through symlinked packages (pnpm, npm link)', () => {
     fs.mkdirSync(path.dirname(path.join(tempDir, linkPath)), { recursive: true });
     fs.symlinkSync(path.join(tempDir, target), path.join(tempDir, linkPath), 'junction');
   };
-  const compileTemp = (filePath: string): Artifact => (
-    compileFile(path.join(tempDir, filePath), { disableInlining: true })
-  );
+  const compileTemp = (filePath: string): Artifact => compileFile(path.join(tempDir, filePath), { disableInlining: true });
   const sourceFiles = (artifact: Artifact): string[] => artifact.debug!.functions!.map((func) => func.sourceFile!).sort();
 
   beforeAll(() => {
@@ -363,33 +366,49 @@ describe('Imports through symlinked packages (pnpm, npm link)', () => {
     // to the package in node_modules/.pnpm/<package>@<version>/node_modules
     write('pnpm/node_modules/.pnpm/inner-lib@1.0.0/node_modules/inner-lib/util.cash', PACKAGE_SOURCES['util.cash']);
     write('pnpm/node_modules/.pnpm/outer-lib@1.0.0/node_modules/outer-lib/lib.cash', PACKAGE_SOURCES['lib.cash']);
-    link('pnpm/node_modules/.pnpm/inner-lib@1.0.0/node_modules/inner-lib', 'pnpm/node_modules/.pnpm/outer-lib@1.0.0/node_modules/inner-lib');
+    link(
+      'pnpm/node_modules/.pnpm/inner-lib@1.0.0/node_modules/inner-lib',
+      'pnpm/node_modules/.pnpm/outer-lib@1.0.0/node_modules/inner-lib',
+    );
     link('pnpm/node_modules/.pnpm/outer-lib@1.0.0/node_modules/outer-lib', 'pnpm/node_modules/outer-lib');
-    write('pnpm/transitive.cash', 'import "outer-lib/lib.cash";\n'
-      + 'contract Transitive() { function spend(int x) { require(outerFn(x) == 5); } }');
+    write(
+      'pnpm/transitive.cash',
+      'import "outer-lib/lib.cash";\n' + 'contract Transitive() { function spend(int x) { require(outerFn(x) == 5); } }',
+    );
 
     // A project that depends on both outer-lib and inner-lib (which outer-lib also depends on)
     link('pnpm/node_modules/.pnpm/outer-lib@1.0.0/node_modules/outer-lib', 'pnpm-shared/node_modules/outer-lib');
     link('pnpm/node_modules/.pnpm/inner-lib@1.0.0/node_modules/inner-lib', 'pnpm-shared/node_modules/inner-lib');
-    write('pnpm-shared/shared.cash', 'import "outer-lib/lib.cash";\nimport "inner-lib/util.cash";\n'
-      + 'contract Shared() { function spend(int x) { require(outerFn(x) + innerDouble(x) == 9); } }');
+    write(
+      'pnpm-shared/shared.cash',
+      'import "outer-lib/lib.cash";\nimport "inner-lib/util.cash";\n' +
+        'contract Shared() { function spend(int x) { require(outerFn(x) + innerDouble(x) == 9); } }',
+    );
 
     // npm link / workspaces: the package is linked from outside of node_modules
     write('workspace/packages/linked/main.cash', PACKAGE_SOURCES['main.cash']);
     write('workspace/packages/linked/sub/helper.cash', PACKAGE_SOURCES['helper.cash']);
     link('workspace/packages/linked', 'workspace/app/node_modules/linked');
-    write('workspace/app/main.cash', 'import "linked/main.cash";\n'
-      + 'contract Linked() { function spend(int x) { require(linkedFn(x) == 7); } }');
+    write(
+      'workspace/app/main.cash',
+      'import "linked/main.cash";\n' + 'contract Linked() { function spend(int x) { require(linkedFn(x) == 7); } }',
+    );
 
     // A project that imports a local file through a symlinked directory
     write('shared-code/helper.cash', PACKAGE_SOURCES['helper.cash']);
     link('shared-code', 'linked-dir/shared');
-    write('linked-dir/main.cash', 'import "./shared/helper.cash";\n'
-      + 'contract LinkedDir() { function spend(int x) { require(linkedHelper(x) == 6); } }');
+    write(
+      'linked-dir/main.cash',
+      'import "./shared/helper.cash";\n' +
+        'contract LinkedDir() { function spend(int x) { require(linkedHelper(x) == 6); } }',
+    );
 
     // A project that is itself reached through a symlink
     write('project/lib.cash', 'function localFn(int x) returns (int) { return x + 2; }');
-    write('project/main.cash', 'import "./lib.cash";\ncontract Project() { function spend(int x) { require(localFn(x) == 4); } }');
+    write(
+      'project/main.cash',
+      'import "./lib.cash";\ncontract Project() { function spend(int x) { require(localFn(x) == 4); } }',
+    );
     link('project', 'project-link');
   });
 
@@ -397,7 +416,7 @@ describe('Imports through symlinked packages (pnpm, npm link)', () => {
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it('resolves a package\'s own dependencies from where the package is installed', () => {
+  it("resolves a package's own dependencies from where the package is installed", () => {
     const artifact = compileTemp('pnpm/transitive.cash');
     expect(sourceFiles(artifact)).toEqual(['package:inner-lib/util.cash', 'package:outer-lib/lib.cash']);
   });
@@ -448,8 +467,16 @@ describe('Imports through symlinked packages (pnpm, npm link)', () => {
 
 describe('compileFile / compileString equivalence', () => {
   const RECOMPILABLE_FIXTURES = [
-    'main.cash', 'diamond.cash', 'multi_return_main.cash', 'nested_main.cash', 'complex/main.cash', 'nm_main.cash',
-    'nm_transitive_main.cash', 'nm_package_deps_main.cash', 'nm_scoped_main.cash', 'nested/nm_nested_main.cash',
+    'main.cash',
+    'diamond.cash',
+    'multi_return_main.cash',
+    'nested_main.cash',
+    'complex/main.cash',
+    'nm_main.cash',
+    'nm_transitive_main.cash',
+    'nm_package_deps_main.cash',
+    'nm_scoped_main.cash',
+    'nested/nm_nested_main.cash',
     'shadow/nm_shadow_main.cash',
   ];
 

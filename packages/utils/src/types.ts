@@ -4,7 +4,7 @@ export class ArrayType {
   constructor(
     public elementType: Type,
     public bound?: number,
-  ) { }
+  ) {}
 
   toString(): string {
     return `${this.elementType}[${this.bound ?? ''}]`;
@@ -12,9 +12,7 @@ export class ArrayType {
 }
 
 export class BytesType {
-  constructor(
-    public bound?: number,
-  ) { }
+  constructor(public bound?: number) {}
 
   static fromString(str: string): BytesType {
     const bound = str === 'byte' ? 1 : Number.parseInt(str.substring(5), 10) || undefined;
@@ -27,9 +25,7 @@ export class BytesType {
 }
 
 export class TupleType {
-  constructor(
-    public elementTypes: Type[],
-  ) { }
+  constructor(public elementTypes: Type[]) {}
 
   toString(): string {
     return `(${this.elementTypes.join(', ')})`;
@@ -119,8 +115,10 @@ export function implicitlyCastable(actual?: Type, expected?: Type): boolean {
   if (actual === PrimitiveType.VOID || expected === PrimitiveType.VOID) return false;
 
   if (actual instanceof TupleType && expected instanceof TupleType) {
-    return actual.elementTypes.length === expected.elementTypes.length
-      && actual.elementTypes.every((elementType, i) => implicitlyCastable(elementType, expected.elementTypes[i]));
+    return (
+      actual.elementTypes.length === expected.elementTypes.length &&
+      actual.elementTypes.every((elementType, i) => implicitlyCastable(elementType, expected.elementTypes[i]))
+    );
   }
 
   // Can't cast between Tuple and non-Tuple
@@ -181,10 +179,7 @@ export function arrayType(types: Type[]): Type | undefined {
   return resType;
 }
 
-export function implicitlyCastableSignature(
-  actual: Type[],
-  expected: Type[],
-): boolean {
+export function implicitlyCastableSignature(actual: Type[], expected: Type[]): boolean {
   if (actual.length !== expected.length) return false;
   return expected.every((t, i) => implicitlyCastable(actual[i], t));
 }
@@ -200,12 +195,12 @@ export function isPrimitive(type: Type): type is PrimitiveType {
 
 export interface LocationI {
   start: {
-    line: number,
-    column: number
+    line: number;
+    column: number;
   };
   end: {
-    line: number,
-    column: number
+    line: number;
+    column: number;
   };
 }
 

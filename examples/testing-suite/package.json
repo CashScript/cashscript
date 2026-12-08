@@ -13,7 +13,7 @@
   },
   "scripts": {
     "compile": "tsx tasks/compile.ts",
-    "lint": "eslint . --ext .ts --ignore-path ../../.eslintignore",
+    "lint": "oxlint -c ../../.oxlintrc.json",
     "test": "vitest run"
   },
   "dependencies": {
@@ -24,7 +24,7 @@
   },
   "devDependencies": {
     "tsx": "^4.23.12",
-    "typescript": "^6.0.3",
+    "typescript": "^7.0.2",
     "vitest": "^5.0.1"
   }
 }

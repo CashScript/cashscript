@@ -1,5 +1,11 @@
 import { generateLibauthSourceOutputs } from '../src/utils.js';
-import { MockNetworkProvider, SighashType, SignatureAlgorithm, SignatureTemplate, TransactionBuilder } from '../src/index.js';
+import {
+  MockNetworkProvider,
+  SighashType,
+  SignatureAlgorithm,
+  SignatureTemplate,
+  TransactionBuilder,
+} from '../src/index.js';
 import { aliceAddress, alicePriv, alicePub, aliceWif } from './fixture/vars.js';
 import { binToHex, decodeTransactionUnsafe, hexToBin } from '@bitauth/libauth';
 
@@ -24,19 +30,31 @@ describe('SignatureTemplate', () => {
     it('should generate a correct signature using Schnorr', () => {
       const signatureTemplate = new SignatureTemplate(alicePriv);
       const signature = signatureTemplate.generateSignature(hexToBin('0000000000000000000000'));
-      expect(signature).toEqual(hexToBin('bcac180e17de108003cce026708bd2af54b860dad2626cee157f4ed5abd993b9085d615015f905978adc51e8878226280ddd27d899f086519c0978e53332d79961'));
+      expect(signature).toEqual(
+        hexToBin(
+          'bcac180e17de108003cce026708bd2af54b860dad2626cee157f4ed5abd993b9085d615015f905978adc51e8878226280ddd27d899f086519c0978e53332d79961',
+        ),
+      );
     });
 
     it('should generate a correct signature using ECDSA', () => {
       const signatureTemplate = new SignatureTemplate(alicePriv, undefined, SignatureAlgorithm.ECDSA);
       const signature = signatureTemplate.generateSignature(hexToBin('0000000000000000000000'));
-      expect(signature).toEqual(hexToBin('3045022100fa1d6a159a124e99479f78152422d55ff3c16f7fac5ae47fa291907f8f47613f02200d6c906f667b3712860b6f5a1f296ecb7dcd44da83c6a1eb45869b61c6b8dadb61'));
+      expect(signature).toEqual(
+        hexToBin(
+          '3045022100fa1d6a159a124e99479f78152422d55ff3c16f7fac5ae47fa291907f8f47613f02200d6c906f667b3712860b6f5a1f296ecb7dcd44da83c6a1eb45869b61c6b8dadb61',
+        ),
+      );
     });
 
     it('should append the configured sighash type, always including the BCH fork ID', () => {
       const signatureTemplate = new SignatureTemplate(alicePriv, SighashType.SIGHASH_SINGLE);
       const signature = signatureTemplate.generateSignature(hexToBin('0000000000000000000000'));
-      expect(signature).toEqual(hexToBin('bcac180e17de108003cce026708bd2af54b860dad2626cee157f4ed5abd993b9085d615015f905978adc51e8878226280ddd27d899f086519c0978e53332d79943'));
+      expect(signature).toEqual(
+        hexToBin(
+          'bcac180e17de108003cce026708bd2af54b860dad2626cee157f4ed5abd993b9085d615015f905978adc51e8878226280ddd27d899f086519c0978e53332d79943',
+        ),
+      );
     });
   });
 
@@ -44,7 +62,11 @@ describe('SignatureTemplate', () => {
     it('should generate a correct signature using Schnorr', () => {
       const signatureTemplate = new SignatureTemplate(alicePriv);
       const signature = signatureTemplate.signMessageHash(hexToBin('0000000000000000000000'));
-      expect(signature).toEqual(hexToBin('bcac180e17de108003cce026708bd2af54b860dad2626cee157f4ed5abd993b9085d615015f905978adc51e8878226280ddd27d899f086519c0978e53332d799'));
+      expect(signature).toEqual(
+        hexToBin(
+          'bcac180e17de108003cce026708bd2af54b860dad2626cee157f4ed5abd993b9085d615015f905978adc51e8878226280ddd27d899f086519c0978e53332d799',
+        ),
+      );
     });
   });
 
@@ -52,7 +74,11 @@ describe('SignatureTemplate', () => {
     it('should generate a correct signature using ECDSA', () => {
       const signatureTemplate = new SignatureTemplate(alicePriv, undefined, SignatureAlgorithm.ECDSA);
       const signature = signatureTemplate.signMessageHash(hexToBin('0000000000000000000000'));
-      expect(signature).toEqual(hexToBin('3045022100fa1d6a159a124e99479f78152422d55ff3c16f7fac5ae47fa291907f8f47613f02200d6c906f667b3712860b6f5a1f296ecb7dcd44da83c6a1eb45869b61c6b8dadb'));
+      expect(signature).toEqual(
+        hexToBin(
+          '3045022100fa1d6a159a124e99479f78152422d55ff3c16f7fac5ae47fa291907f8f47613f02200d6c906f667b3712860b6f5a1f296ecb7dcd44da83c6a1eb45869b61c6b8dadb',
+        ),
+      );
     });
   });
 
@@ -82,8 +108,11 @@ describe('SignatureTemplate', () => {
       const transaction = decodeTransactionUnsafe(hexToBin(transactionBuilder.build()));
       const sourceOutputs = generateLibauthSourceOutputs(transactionBuilder.inputs);
 
-      expect(unlocker.generateUnlockingBytecode({ transaction, sourceOutputs, inputIndex: 0 }))
-        .toEqual(hexToBin('415cbd7f111be33daa9578ed7ace1b6721a5d14206302c628b1bfc27cfef92a334943504089731b7ce10173be7f22dc175f6d10c8c5a3d1b41a64db09555ebb00d61210373cc07b54c22da627b572a387a20ea190c9382e5e6d48c1d5b89c5cea2c4c088'));
+      expect(unlocker.generateUnlockingBytecode({ transaction, sourceOutputs, inputIndex: 0 })).toEqual(
+        hexToBin(
+          '415cbd7f111be33daa9578ed7ace1b6721a5d14206302c628b1bfc27cfef92a334943504089731b7ce10173be7f22dc175f6d10c8c5a3d1b41a64db09555ebb00d61210373cc07b54c22da627b572a387a20ea190c9382e5e6d48c1d5b89c5cea2c4c088',
+        ),
+      );
     });
   });
 });

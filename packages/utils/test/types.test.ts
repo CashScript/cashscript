@@ -1,11 +1,4 @@
-import {
-  ArrayType,
-  BytesType,
-  explicitlyCastable,
-  parseType,
-  PrimitiveType,
-  TupleType,
-} from '../src/index.js';
+import { ArrayType, BytesType, explicitlyCastable, parseType, PrimitiveType, TupleType } from '../src/index.js';
 
 describe('type utilities', () => {
   describe('explicitlyCastable()', () => {
@@ -15,43 +8,32 @@ describe('type utilities', () => {
     });
 
     it('cannot cast tuples', () => {
-      expect(explicitlyCastable(PrimitiveType.INT, new TupleType(PrimitiveType.INT, PrimitiveType.INT)))
-        .toEqual(false);
-      expect(explicitlyCastable(new TupleType(PrimitiveType.INT, PrimitiveType.INT), PrimitiveType.STRING))
-        .toEqual(false);
+      expect(explicitlyCastable(PrimitiveType.INT, new TupleType(PrimitiveType.INT, PrimitiveType.INT))).toEqual(false);
+      expect(explicitlyCastable(new TupleType(PrimitiveType.INT, PrimitiveType.INT), PrimitiveType.STRING)).toEqual(false);
     });
 
     it('cannot cast between array an non-array', () => {
-      expect(explicitlyCastable(PrimitiveType.INT, new ArrayType(PrimitiveType.INT)))
-        .toEqual(false);
+      expect(explicitlyCastable(PrimitiveType.INT, new ArrayType(PrimitiveType.INT))).toEqual(false);
     });
 
     it('cannot cast arrays if their elements cannot be cast', () => {
-      expect(
-        explicitlyCastable(new ArrayType(PrimitiveType.BOOL), new ArrayType(PrimitiveType.STRING)),
-      ).toEqual(false);
+      expect(explicitlyCastable(new ArrayType(PrimitiveType.BOOL), new ArrayType(PrimitiveType.STRING))).toEqual(false);
     });
 
     it('can cast arrays if their elements can be cast', () => {
-      expect(
-        explicitlyCastable(new ArrayType(PrimitiveType.BOOL), new ArrayType(PrimitiveType.INT)),
-      ).toEqual(true);
+      expect(explicitlyCastable(new ArrayType(PrimitiveType.BOOL), new ArrayType(PrimitiveType.INT))).toEqual(true);
     });
 
     // TODO: fully test cast combinations
   });
 
-  describe.skip('TODO: implicitlyCastable()', () => {
-  });
+  describe.skip('TODO: implicitlyCastable()', () => {});
 
-  describe.skip('TODO: resultingType()', () => {
-  });
+  describe.skip('TODO: resultingType()', () => {});
 
-  describe.skip('TODO: arrayType()', () => {
-  });
+  describe.skip('TODO: arrayType()', () => {});
 
-  describe.skip('TODO: implicitlyCastableSignature()', () => {
-  });
+  describe.skip('TODO: implicitlyCastableSignature()', () => {});
 
   describe('parseType()', () => {
     it('should parse primitive type strings', () => {

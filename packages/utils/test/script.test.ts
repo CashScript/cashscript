@@ -92,15 +92,15 @@ describe('script utils', () => {
         hexToBin('0000000000000001'),
       ];
 
-      const output = hexToBin('04534c500001010747454e45534953034353530d43617368536372697074534c501768747470733a2f2f636173687363726970742e6f72672f4c0001080102080000000000000001');
+      const output = hexToBin(
+        '04534c500001010747454e45534953034353530d43617368536372697074534c501768747470733a2f2f636173687363726970742e6f72672f4c0001080102080000000000000001',
+      );
 
       expect(encodeNullDataScript(input)).toEqual(output);
     });
   });
 
-  describe.skip('TODO: generateContractBytecodeScript()', () => {
-  });
+  describe.skip('TODO: generateContractBytecodeScript()', () => {});
 
-  describe.skip('TODO: optimiseBytecode()', () => {
-  });
+  describe.skip('TODO: optimiseBytecode()', () => {});
 });

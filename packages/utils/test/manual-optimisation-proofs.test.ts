@@ -12,9 +12,6 @@ describe('Manual Optimisation Proofs', () => {
   // <1> <1> OP_LESSTHANOREQUAL
   // OP_EQUALVERIFY
 
-
-
-
   // <1> <2> OP_LESSTHAN OP_NOT
   // <1> <2> OP_GREATERTHANOREQUAL
   // OP_EQUALVERIFY
@@ -27,8 +24,6 @@ describe('Manual Optimisation Proofs', () => {
   // <1> <1> OP_GREATERTHANOREQUAL
   // OP_EQUALVERIFY
 
-
-
   // <1> <2> OP_LESSTHANOREQUAL OP_NOT
   // <1> <2> OP_GREATERTHAN
   // OP_EQUALVERIFY
@@ -40,8 +35,6 @@ describe('Manual Optimisation Proofs', () => {
   // <1> <1> OP_LESSTHANOREQUAL OP_NOT
   // <1> <1> OP_GREATERTHAN
   // OP_EQUALVERIFY
-
-
 
   // <1> <2> OP_GREATERTHANOREQUAL OP_NOT
   // <1> <2> OP_LESSTHAN

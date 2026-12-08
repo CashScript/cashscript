@@ -18,13 +18,11 @@ import {
 // operation cost, while BCHN does (as specified by the Functions CHIP). Without this, local evaluation under-reports the
 // operation cost of any contract that defines functions, and accepts transactions that the network rejects for exceeding
 // the operation cost budget.
-export const createVirtualMachineBch2026 = (): AuthenticationVirtualMachineBch2026 => createVirtualMachine(
-  chargeFunctionBodyOnDefine(createInstructionSetBch2026<AuthenticationProgramStateBch2026>()),
-);
+export const createVirtualMachineBch2026 = (): AuthenticationVirtualMachineBch2026 =>
+  createVirtualMachine(chargeFunctionBodyOnDefine(createInstructionSetBch2026<AuthenticationProgramStateBch2026>()));
 
-export const createVirtualMachineBchSpec = (): AuthenticationVirtualMachineBchSpec => createVirtualMachine(
-  chargeFunctionBodyOnDefine(createInstructionSetBchSpec<AuthenticationProgramStateBchSpec>()),
-);
+export const createVirtualMachineBchSpec = (): AuthenticationVirtualMachineBchSpec =>
+  createVirtualMachine(chargeFunctionBodyOnDefine(createInstructionSetBchSpec<AuthenticationProgramStateBchSpec>()));
 
 type InstructionSetBch<State> = InstructionSet<ResolvedTransactionBch, AuthenticationProgramBch, State>;
 

@@ -35,7 +35,7 @@
     "build": "pnpm clean && pnpm compile",
     "clean": "rm -rf ./dist",
     "compile": "tsc -p tsconfig.build.json",
-    "lint": "eslint . --ext .ts --ignore-path ../../.eslintignore",
+    "lint": "oxlint -c ../../.oxlintrc.json",
     "prepack": "pnpm build",
     "prepublishOnly": "pnpm test && pnpm lint",
     "test": "vitest run"
@@ -51,10 +51,9 @@
     "@types/semver": "^7.8.0",
     "@vitest/coverage-v8": "^5.0.1",
     "cashc": "workspace:^",
-    "eslint": "^8.54.0",
     "p-queue": "^9.1.2",
     "p-retry": "^8.0.0",
-    "typescript": "^6.0.3",
+    "typescript": "^7.0.2",
     "vitest": "^5.0.1"
   }
 }

@@ -11,25 +11,25 @@ import { binToHex } from '@bitauth/libauth';
 interface ManualArtifactType extends Artifact {
   constructorInputs: [
     {
-      name: 'pkh',
-      type: 'bytes20',
+      name: 'pkh';
+      type: 'bytes20';
     },
-  ],
+  ];
   abi: [
     {
-      name: 'spend',
+      name: 'spend';
       inputs: [
         {
-          name: 'pk',
-          type: 'pubkey',
+          name: 'pk';
+          type: 'pubkey';
         },
         {
-          name: 's',
-          type: 'sig',
+          name: 's';
+          type: 'sig';
         },
-      ],
+      ];
     },
-  ]
+  ];
 }
 
 // Create a MockNetworkProvider for the tests
@@ -211,7 +211,6 @@ const provider = new MockNetworkProvider();
   }
 }
 
-
 // describe('TransferWithTimeout contract | 3 constructor inputs | two functions (1 arg each)')
 {
   // describe('Constructor arguments')
@@ -250,7 +249,10 @@ const provider = new MockNetworkProvider();
 {
   // describe('with inline contractType')
   {
-    const contract = new Contract(transferWithTimeoutArtifact, [alicePub, bobPub, 100_000n], { provider, contractType: 'p2s' });
+    const contract = new Contract(transferWithTimeoutArtifact, [alicePub, bobPub, 100_000n], {
+      provider,
+      contractType: 'p2s',
+    });
 
     // it('should give type errors when accessing address and tokenAddress')
     // @ts-expect-error

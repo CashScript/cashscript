@@ -33,51 +33,53 @@ export function generateSourceMap(locationData: FullLocationData): string {
   let prevEndColumn = 0;
   let prevHint = PositionHint.START;
 
-  return locationData.map(({ location, positionHint }: SingleLocationData) => {
-    const prevStartLineString = prevStartLine === location.start.line ? '' : String(location.start.line);
-    prevStartLine = location.start.line;
+  return locationData
+    .map(({ location, positionHint }: SingleLocationData) => {
+      const prevStartLineString = prevStartLine === location.start.line ? '' : String(location.start.line);
+      prevStartLine = location.start.line;
 
-    const prevStartColumnString = prevStartColumn === location.start.column ? '' : String(location.start.column);
-    prevStartColumn = location.start.column;
+      const prevStartColumnString = prevStartColumn === location.start.column ? '' : String(location.start.column);
+      prevStartColumn = location.start.column;
 
-    const prevEndLineString = prevEndLine === location.end.line ? '' : String(location.end.line);
-    prevEndLine = location.end.line;
+      const prevEndLineString = prevEndLine === location.end.line ? '' : String(location.end.line);
+      prevEndLine = location.end.line;
 
-    const prevEndColumnString = prevEndColumn === location.end.column ? '' : String(location.end.column);
-    prevEndColumn = location.end.column;
+      const prevEndColumnString = prevEndColumn === location.end.column ? '' : String(location.end.column);
+      prevEndColumn = location.end.column;
 
-    const hint = positionHint ?? PositionHint.START;
-    const prevHintString = prevHint === hint ? '' : String(hint);
-    prevHint = hint;
+      const hint = positionHint ?? PositionHint.START;
+      const prevHintString = prevHint === hint ? '' : String(hint);
+      prevHint = hint;
 
-    let result = '';
-    if (prevStartLineString) {
-      result += prevStartLineString;
-    }
+      let result = '';
+      if (prevStartLineString) {
+        result += prevStartLineString;
+      }
 
-    result += ':';
-    if (prevStartColumnString) {
-      result += prevStartColumnString;
-    }
+      result += ':';
+      if (prevStartColumnString) {
+        result += prevStartColumnString;
+      }
 
-    result += ':';
-    if (prevEndLineString) {
-      result += prevEndLineString;
-    }
+      result += ':';
+      if (prevEndLineString) {
+        result += prevEndLineString;
+      }
 
-    result += ':';
-    if (prevEndColumnString) {
-      result += prevEndColumnString;
-    }
+      result += ':';
+      if (prevEndColumnString) {
+        result += prevEndColumnString;
+      }
 
-    result += ':';
-    if (prevHintString) {
-      result += prevHintString;
-    }
+      result += ':';
+      if (prevHintString) {
+        result += prevHintString;
+      }
 
-    result = result.replace(/:*$/, '');
-    return result;
-  }).join(';');
+      result = result.replace(/:*$/, '');
+      return result;
+    })
+    .join(';');
 }
 
 export const sourceMapToLocationData = (sourceMap: string): FullLocationData => {
@@ -154,10 +156,7 @@ export function generateInlineRanges(entries: InlineRange[]): string {
     .join(';');
 }
 
-export function parseAndResolveInlineRanges(
-  inlineRanges?: string,
-  frames?: readonly DebugFrame[],
-): InlineRange[] {
+export function parseAndResolveInlineRanges(inlineRanges?: string, frames?: readonly DebugFrame[]): InlineRange[] {
   if (!inlineRanges || !frames) return [];
 
   return parseInlineRanges(inlineRanges).flatMap(({ startIp, endIp, frameName }) => {
@@ -166,7 +165,7 @@ export function parseAndResolveInlineRanges(
   });
 }
 
-function parseInlineRanges(inlineRanges: string): { startIp: number, endIp: number, frameName: string }[] {
+function parseInlineRanges(inlineRanges: string): { startIp: number; endIp: number; frameName: string }[] {
   if (!inlineRanges) return [];
   return inlineRanges.split(';').map((segment) => {
     const [startStr, endStr, frameName] = segment.split(':');

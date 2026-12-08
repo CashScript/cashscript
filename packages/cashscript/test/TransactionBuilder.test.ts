@@ -1,5 +1,13 @@
 import { decodeTransactionUnsafe, hexToBin, stringify } from '@bitauth/libauth';
-import { Contract, SignatureTemplate, ElectrumNetworkProvider, MockNetworkProvider, placeholderP2PKHUnlocker, placeholderPublicKey, placeholderSignature } from '../src/index.js';
+import {
+  Contract,
+  SignatureTemplate,
+  ElectrumNetworkProvider,
+  MockNetworkProvider,
+  placeholderP2PKHUnlocker,
+  placeholderPublicKey,
+  placeholderSignature,
+} from '../src/index.js';
 import {
   bobAddress,
   bobPub,
@@ -15,7 +23,14 @@ import {
   alicePriv,
 } from './fixture/vars.js';
 import { Network, SpendableUtxo, Utxo } from '../src/interfaces.js';
-import { utxoComparator, calculateDust, randomUtxo, randomToken, isNonTokenUtxo, isFungibleTokenUtxo } from '../src/utils.js';
+import {
+  utxoComparator,
+  calculateDust,
+  randomUtxo,
+  randomToken,
+  isNonTokenUtxo,
+  isFungibleTokenUtxo,
+} from '../src/utils.js';
 import p2pkhArtifact from './fixture/p2pkh.artifact.js';
 import twtArtifact from './fixture/transfer_with_timeout.artifact.js';
 import { TransactionBuilder } from '../src/TransactionBuilder.js';
@@ -32,9 +47,7 @@ import {
 import { FailingMockNetworkProvider } from '../src/network/MockNetworkProvider.js';
 
 describe('Transaction Builder', () => {
-  const provider = process.env.TESTS_USE_CHIPNET
-    ? new ElectrumNetworkProvider(Network.CHIPNET)
-    : new MockNetworkProvider();
+  const provider = process.env.TESTS_USE_CHIPNET ? new ElectrumNetworkProvider(Network.CHIPNET) : new MockNetworkProvider();
 
   let p2pkhInstance: Contract<typeof p2pkhArtifact>;
   let twtInstance: Contract<typeof twtArtifact>;
@@ -174,10 +187,11 @@ describe('Transaction Builder', () => {
     it('should fail when fee per byte is lower than 1, even when it rounds to 1', async () => {
       const mockProvider = new MockNetworkProvider();
       const utxo = mockProvider.addUtxo(carolAddress, randomUtxo({ satoshis: 100_000n }));
-      const createTransaction = (fee: bigint): TransactionBuilder => new TransactionBuilder({ provider: mockProvider })
-        .addInput(utxo, new SignatureTemplate(carolPriv).unlockP2PKH())
-        .addOutput({ to: carolAddress, amount: 100_000n - fee })
-        .addOpReturnOutput([`0x${'00'.repeat(100)}`]);
+      const createTransaction = (fee: bigint): TransactionBuilder =>
+        new TransactionBuilder({ provider: mockProvider })
+          .addInput(utxo, new SignatureTemplate(carolPriv).unlockP2PKH())
+          .addOutput({ to: carolAddress, amount: 100_000n - fee })
+          .addOpReturnOutput([`0x${'00'.repeat(100)}`]);
       const buildWithFee = (fee: bigint): string => createTransaction(fee).build();
 
       // The OP_RETURN output makes the transaction large enough that a fee of (size - 1) satoshis is just below
@@ -248,38 +262,43 @@ describe('Transaction Builder', () => {
     it('should fail when spending a contract UTXO with an unlocker of a different contract', async () => {
       const p2pkhUtxos = (await p2pkhInstance.getUtxos()).filter(isNonTokenUtxo);
 
-      expect(() => (
-        new TransactionBuilder({ provider })
-          .addInput(p2pkhUtxos[0], twtInstance.unlock.transfer(new SignatureTemplate(carolPriv)))
-      )).toThrow(UnlockerLockingBytecodeMismatchError);
+      expect(() =>
+        new TransactionBuilder({ provider }).addInput(
+          p2pkhUtxos[0],
+          twtInstance.unlock.transfer(new SignatureTemplate(carolPriv)),
+        ),
+      ).toThrow(UnlockerLockingBytecodeMismatchError);
     });
 
     it('should fail when spending a contract UTXO with an unlocker of the same contract with a different address type', async () => {
       const p2sh20Instance = new Contract(p2pkhArtifact, [carolPkh], { provider, contractType: 'p2sh20' });
       const p2pkhUtxos = (await p2pkhInstance.getUtxos()).filter(isNonTokenUtxo);
 
-      expect(() => (
-        new TransactionBuilder({ provider })
-          .addInput(p2pkhUtxos[0], p2sh20Instance.unlock.spend(carolPub, new SignatureTemplate(carolPriv)))
-      )).toThrow(UnlockerLockingBytecodeMismatchError);
+      expect(() =>
+        new TransactionBuilder({ provider }).addInput(
+          p2pkhUtxos[0],
+          p2sh20Instance.unlock.spend(carolPub, new SignatureTemplate(carolPriv)),
+        ),
+      ).toThrow(UnlockerLockingBytecodeMismatchError);
     });
 
     it('should fail when spending a P2PKH UTXO with a SignatureTemplate for a different key', async () => {
       const aliceUtxos = (await provider.getUtxos(aliceAddress)).filter(isNonTokenUtxo);
 
-      expect(() => (
-        new TransactionBuilder({ provider })
-          .addInput(aliceUtxos[0], new SignatureTemplate(bobPriv).unlockP2PKH())
-      )).toThrow(UnlockerLockingBytecodeMismatchError);
+      expect(() =>
+        new TransactionBuilder({ provider }).addInput(aliceUtxos[0], new SignatureTemplate(bobPriv).unlockP2PKH()),
+      ).toThrow(UnlockerLockingBytecodeMismatchError);
     });
 
     it('should fail when adding a UTXO without a lockingBytecode', async () => {
       const utxoWithoutLockingBytecode = randomUtxo() as SpendableUtxo;
 
-      expect(() => (
-        new TransactionBuilder({ provider })
-          .addInput(utxoWithoutLockingBytecode, new SignatureTemplate(bobPriv).unlockP2PKH())
-      )).toThrow(InputMissingLockingBytecodeError);
+      expect(() =>
+        new TransactionBuilder({ provider }).addInput(
+          utxoWithoutLockingBytecode,
+          new SignatureTemplate(bobPriv).unlockP2PKH(),
+        ),
+      ).toThrow(InputMissingLockingBytecodeError);
     });
   });
 
@@ -446,13 +465,11 @@ describe('Transaction Builder', () => {
   });
 
   describe('change output management', () => {
-    const carolUnlocker = (): ReturnType<typeof p2pkhInstance.unlock.spend> => (
-      p2pkhInstance.unlock.spend(carolPub, new SignatureTemplate(carolPriv))
-    );
+    const carolUnlocker = (): ReturnType<typeof p2pkhInstance.unlock.spend> =>
+      p2pkhInstance.unlock.spend(carolPub, new SignatureTemplate(carolPriv));
 
-    const randomContractUtxo = (defaults?: Partial<Utxo>): SpendableUtxo => (
-      randomUtxo({ ...defaults, lockingBytecode: p2pkhInstance.lockingBytecode })
-    );
+    const randomContractUtxo = (defaults?: Partial<Utxo>): SpendableUtxo =>
+      randomUtxo({ ...defaults, lockingBytecode: p2pkhInstance.lockingBytecode });
 
     describe('BCH change lock', () => {
       it('should prevent further inputs or outputs after a BCH change output was added', () => {
@@ -487,9 +504,13 @@ describe('Transaction Builder', () => {
           .addTokenChangeOutputIfNeeded({ category: token.category, to: aliceTokenAddress });
 
         expect(() => builder.addInput(randomContractUtxo({ token }), carolUnlocker())).toThrow(OutputTokenChangeLockedError);
-        expect(() => builder.addOutput({
-          to: bobTokenAddress, amount: 1000n, token: { amount: 100n, category: token.category },
-        })).toThrow(OutputTokenChangeLockedError);
+        expect(() =>
+          builder.addOutput({
+            to: bobTokenAddress,
+            amount: 1000n,
+            token: { amount: 100n, category: token.category },
+          }),
+        ).toThrow(OutputTokenChangeLockedError);
       });
 
       it('should leave other categories and non-token inputs/outputs unaffected', () => {
@@ -561,8 +582,7 @@ describe('Transaction Builder', () => {
 
       it('should fail when the change address does not support tokens', () => {
         const token = randomToken();
-        const builder = new TransactionBuilder({ provider })
-          .addInput(randomContractUtxo({ token }), carolUnlocker());
+        const builder = new TransactionBuilder({ provider }).addInput(randomContractUtxo({ token }), carolUnlocker());
 
         expect(() => {
           builder.addTokenChangeOutputIfNeeded({ category: token.category, to: aliceAddress });
