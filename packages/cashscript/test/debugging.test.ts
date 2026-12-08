@@ -8,6 +8,7 @@ import {
   artifactTestLogs,
   artifactTestOperationCostOverrun,
   artifactTestControlStackOverflow,
+  artifactTestFinalRequireDefinedFunction,
   artifactTestDefineOperationCost,
   artifactTestConsecutiveLogs,
   artifactTestMultipleLogs,
@@ -1213,5 +1214,17 @@ describe('Debugging tests - user-defined function frames', () => {
     expect(lockScript).not.toContain('OP_DEFINE');
     expect(lockScript).not.toContain('OP_INVOKE');
     expect(lockScript).toContain('require(value > 0, "value must be positive")');
+  });
+
+  it('attributes a failing final require ending in a defined function call to the correct require', () => {
+    const finalRequireContract = new Contract(artifactTestFinalRequireDefinedFunction, [], { provider });
+    const finalRequireUtxo = provider.addUtxo(finalRequireContract.address, randomUtxo());
+
+    const transaction = new TransactionBuilder({ provider })
+      .addInput(finalRequireUtxo, finalRequireContract.unlock.spend(2n, 3n))
+      .addOutput({ to: finalRequireContract.address, amount: 10000n });
+
+    expect(transaction).toFailRequireWith('Test.cash:9 Require statement failed at input 0 in contract Test.cash at line 9 with the following message: b must be valid.');
+    expect(transaction).toFailRequireWith('Failing statement: require(isValid(b), "b must be valid");');
   });
 });

@@ -27,10 +27,12 @@ export const debugTemplate = (template: WalletTemplate, artifacts: Artifact[]): 
   const unlockingScriptIds = Object.keys(template.scripts).filter((key) => 'unlocks' in template.scripts[key]);
 
   for (const unlockingScriptId of unlockingScriptIds) {
-    const scenarioIds = (template.scripts[unlockingScriptId] as WalletTemplateScriptUnlocking).passes ?? [];
+    const unlockingScript = template.scripts[unlockingScriptId] as WalletTemplateScriptUnlocking;
 
-    const matchingArtifact = artifacts.find((artifact) => unlockingScriptId.startsWith(artifact.contractName));
+    const contractName = template.scripts[unlockingScript.unlocks]?.name;
+    const matchingArtifact = artifacts.find((artifact) => artifact.contractName === contractName);
 
+    const scenarioIds = unlockingScript.passes ?? [];
     for (const scenarioId of scenarioIds) {
       results[`${unlockingScriptId}.${scenarioId}`] = debugSingleScenario(template, matchingArtifact, unlockingScriptId, scenarioId);
     }
@@ -157,7 +159,9 @@ const debugSingleScenario = (
 
   // Check if the evaluation failed matches any of the possible failure cases
   if (failedFinalVerify(evaluationResult)) {
-    const finalExecutedVerifyIp = getFinalExecutedVerifyIp(executedDebugSteps);
+    // Only consider steps in the final frame; steps inside OP_INVOKE'd functions have their own instructions and ips
+    const finalFrameSteps = executedDebugSteps.filter((step) => step.instructions === lastExecutedDebugStep.instructions);
+    const finalExecutedVerifyIp = getFinalExecutedVerifyIp(finalFrameSteps);
 
     // The final executed verify instruction points to the "implicit" VERIFY that is added at the end of the script.
     // This instruction does not exist in the sourcemap, so we need to decrement the instruction pointer to get the

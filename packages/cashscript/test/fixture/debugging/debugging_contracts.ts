@@ -660,6 +660,21 @@ contract Test() {
 }
 `;
 
+// Final require ends in a call to a non-inlined (OP_DEFINE/OP_INVOKE) function, so executedDebugSteps ends with
+// the callee's steps before the root script finishes
+const CONTRACT_TEST_FINAL_REQUIRE_DEFINED_FUNCTION = `
+function isValid(int x) returns (bool) {
+  return x % 2 == 0 && x > 0 && x < 1000;
+}
+
+contract Test() {
+  function spend(int a, int b) {
+    require(isValid(a), "a must be valid");
+    require(isValid(b), "b must be valid");
+  }
+}
+`;
+
 export const artifactTestRequires = compileString(CONTRACT_TEST_REQUIRES);
 export const artifactTestSingleFunction = compileString(CONTRACT_TEST_REQUIRE_SINGLE_FUNCTION);
 export const artifactTestMultilineRequires = compileString(CONTRACT_TEST_MULTILINE_REQUIRES);
@@ -688,6 +703,7 @@ export const artifactTestMixedNestedFunctions = compileString(CONTRACT_TEST_MIXE
 export const artifactTestInlinedCallingDefined = compileString(CONTRACT_TEST_INLINED_CALLING_DEFINED);
 export const artifactTestOperationCostOverrun = compileString(CONTRACT_TEST_OPERATION_COST_OVERRUN);
 export const artifactTestControlStackOverflow = compileString(CONTRACT_TEST_CONTROL_STACK_OVERFLOW);
+export const artifactTestFinalRequireDefinedFunction = compileString(CONTRACT_TEST_FINAL_REQUIRE_DEFINED_FUNCTION);
 export const artifactTestDefineOperationCost = compileString(
   CONTRACT_TEST_DEFINE_OPERATION_COST,
   { disableInlining: true },

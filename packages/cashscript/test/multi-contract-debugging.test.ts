@@ -16,7 +16,14 @@ import {
 } from './fixture/vars.js';
 import p2pkhArtifact from './fixture/p2pkh.artifact.js';
 import bigintArtifact from './fixture/bigint.artifact.js';
-import { ARTIFACT_FUNCTION_NAME_COLLISION, ARTIFACT_NAME_COLLISION, ARTIFACT_CONTRACT_NAME_COLLISION, ARTIFACT_SAME_NAME_DIFFERENT_PATH } from './fixture/debugging/multi_contract_debugging_contracts.js';
+import {
+  ARTIFACT_FUNCTION_NAME_COLLISION,
+  ARTIFACT_NAME_COLLISION,
+  ARTIFACT_CONTRACT_NAME_COLLISION,
+  ARTIFACT_SAME_NAME_DIFFERENT_PATH,
+  ARTIFACT_PREFIX_NAME_SHORT,
+  ARTIFACT_PREFIX_NAME_LONG,
+} from './fixture/debugging/multi_contract_debugging_contracts.js';
 import { addressToLockScript } from '../src/utils.js';
 import SiblingIntrospectionArtifact from './fixture/SiblingIntrospection.artifact.js';
 
@@ -336,6 +343,22 @@ describe('Multi-Contract-Debugging tests', () => {
         .addOutput({ to: p2pkhContract1.address, amount: 10000n });
 
       expect(transaction2).toFailRequireWith('SameNameDifferentPath.cash:6 Require statement failed at input 0 in contract SameNameDifferentPath.cash at line 6 with the following message: b should be 0.');
+    });
+
+    it('should match the exact artifact when one contract name is a prefix of another', () => {
+      const fooContract = new Contract(ARTIFACT_PREFIX_NAME_SHORT, [], { provider });
+      const fooBarContract = new Contract(ARTIFACT_PREFIX_NAME_LONG, [], { provider });
+
+      const fooUtxo = provider.addUtxo(fooContract.address, randomUtxo());
+      const fooBarUtxo = provider.addUtxo(fooBarContract.address, randomUtxo());
+
+      const transaction = new TransactionBuilder({ provider })
+        .addInput(fooUtxo, fooContract.unlock.spend(1n))
+        .addInput(fooBarUtxo, fooBarContract.unlock.spend(3n))
+        .addOutput({ to: fooContract.address, amount: 10000n });
+
+      expect(transaction).toFailRequireWith('FooBar.cash:5 Require statement failed at input 1 in contract FooBar.cash at line 5 with the following message: y must be two.');
+      expect(transaction).toFailRequireWith('Failing statement: require(y == 2, "y must be two");');
     });
   });
 
