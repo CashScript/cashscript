@@ -634,6 +634,32 @@ contract Test() {
 }
 `;
 
+// Mutually recursive functions so a control stack overflow happens on an OP_INVOKE where caller != callee.
+// Each level adds an OP_INVOKE frame and an OP_IF entry (2 per level), so ping(50) overflows on pong's call to ping.
+const CONTRACT_TEST_CONTROL_STACK_OVERFLOW = `
+function ping(int n) returns (int) {
+  int r = 0;
+  if (n > 0) {
+    r = n + pong(n - 1);
+  }
+  return r;
+}
+
+function pong(int n) returns (int) {
+  int r = 0;
+  if (n > 0) {
+    r = n + ping(n - 1);
+  }
+  return r;
+}
+
+contract Test() {
+  function spend(int a, bytes unused pad) {
+    require(ping(a) >= 0);
+  }
+}
+`;
+
 export const artifactTestRequires = compileString(CONTRACT_TEST_REQUIRES);
 export const artifactTestSingleFunction = compileString(CONTRACT_TEST_REQUIRE_SINGLE_FUNCTION);
 export const artifactTestMultilineRequires = compileString(CONTRACT_TEST_MULTILINE_REQUIRES);
@@ -661,6 +687,7 @@ export const artifactTestNestedImportedFunctions = compileString(
 export const artifactTestMixedNestedFunctions = compileString(CONTRACT_TEST_MIXED_NESTED_FUNCTIONS);
 export const artifactTestInlinedCallingDefined = compileString(CONTRACT_TEST_INLINED_CALLING_DEFINED);
 export const artifactTestOperationCostOverrun = compileString(CONTRACT_TEST_OPERATION_COST_OVERRUN);
+export const artifactTestControlStackOverflow = compileString(CONTRACT_TEST_CONTROL_STACK_OVERFLOW);
 export const artifactTestDefineOperationCost = compileString(
   CONTRACT_TEST_DEFINE_OPERATION_COST,
   { disableInlining: true },

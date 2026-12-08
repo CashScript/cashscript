@@ -53,7 +53,7 @@ export const getActiveBytecode = (instructions: AuthenticationInstruction[]): st
 
 export const resolveFrame = (
   artifact: Artifact,
-  step: AuthenticationProgramStateCommon,
+  step: Pick<AuthenticationProgramStateCommon, 'instructions'>,
 ): ResolvedFrame => resolveFrameByBytecode(artifact, getActiveBytecode(step.instructions));
 
 // Only defined frames (id present) execute as standalone VM programs; an inlined callable's

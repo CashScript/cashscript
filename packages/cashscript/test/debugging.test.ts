@@ -7,6 +7,7 @@ import {
   artifactTestMultipleConstructorParameters,
   artifactTestLogs,
   artifactTestOperationCostOverrun,
+  artifactTestControlStackOverflow,
   artifactTestDefineOperationCost,
   artifactTestConsecutiveLogs,
   artifactTestMultipleLogs,
@@ -683,6 +684,21 @@ describe('Debugging tests', () => {
 
       // The scan has to hit the case #456 is about: the budget running out on a require statement's own instruction
       expect(overrunsOnRequires).toBeGreaterThan(0);
+    });
+
+    it('should report a control stack overflow on the call that caused it', async () => {
+      const contract = new Contract(artifactTestControlStackOverflow, [], { provider });
+      const utxo = provider.addUtxo(contract.address, randomUtxo({ satoshis: 100_000n }));
+
+      // The unused padding raises the operation cost budget so the control stack limit is reached first
+      const transaction = new TransactionBuilder({ provider })
+        .addInput(utxo, contract.unlock.spend(50n, new Uint8Array(1000)))
+        .addOutput({ to: contract.address, amount: 90_000n });
+
+      expect(() => transaction.debug()).toThrow(FailedTransactionEvaluationError);
+      expect(() => transaction.debug()).toThrow('Test.cash:13 Error in transaction at input 0 in contract Test, function pong (Test.cash, line 13).');
+      expect(() => transaction.debug()).toThrow(`Reason: ${AuthenticationErrorCommon.exceededMaximumControlStackDepth}`);
+      expect(() => transaction.debug()).toThrow('Failing statement: ping(n - 1)');
     });
   });
 

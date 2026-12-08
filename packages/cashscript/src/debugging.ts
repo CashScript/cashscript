@@ -102,9 +102,15 @@ const debugSingleScenario = (
   if (lastExecutedDebugStep.error) {
     // In Libauth any thrown error gets registered in the instruction that happens right *after* the instruction that
     // caused the error (in other words the OP_VERIFY). We need to decrement the instruction pointer to get the correct
-    // failing instruction.
-    const failingIp = lastExecutedDebugStep.ip - 1;
-    const failingInstruction = lastExecutedDebugStep.instructions[failingIp];
+    // failing instruction. When OP_INVOKE triggers a post-operation error (e.g. control stack overflow or op-cost limit),
+    // Libauth has already entered the callee at ip 0 with the caller's frame on top of the control stack.
+    const topControlItem = lastExecutedDebugStep.controlStack.at(-1);
+    const failingStep = lastExecutedDebugStep.ip === 0 && typeof topControlItem === 'object'
+      ? topControlItem
+      : lastExecutedDebugStep;
+
+    const failingIp = failingStep.ip - 1;
+    const failingInstruction = failingStep.instructions[failingIp];
 
     // With optimisations, the OP_CHECKSIG and OP_VERIFY instructions are merged into a single opcode (OP_CHECKSIGVERIFY).
     // However, for the final verify, the OP_VERIFY is not present. In most cases, the implicit final VERIFY is checked
@@ -124,7 +130,7 @@ const debugSingleScenario = (
       throw new FailedTransactionError(error, getBitauthUri(template));
     }
 
-    const frame = resolveFrame(artifact, lastExecutedDebugStep);
+    const frame = resolveFrame(artifact, failingStep);
     // A resource limit can run out on any instruction, including the one a require statement ends in, so it is never
     // attributed to that require: its condition did not fail, the transaction ran out of budget
     const requireStatement = isResourceLimitError(error)
