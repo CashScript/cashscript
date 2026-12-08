@@ -30,6 +30,7 @@ import {
   artifactTestInlinedCallingDefined,
 } from './fixture/debugging/debugging_contracts.js';
 import { sha256 } from '@cashscript/utils';
+import { compileString } from 'cashc/dist/internal.js';
 
 describe('Debugging tests', () => {
   describe('console.log statements', () => {
@@ -683,6 +684,26 @@ describe('Debugging tests', () => {
       // The scan has to hit the case #456 is about: the budget running out on a require statement's own instruction
       expect(overrunsOnRequires).toBeGreaterThan(0);
     });
+  });
+
+  // An OP_INVOKE that overflows the control stack raises its error in the step that enters the called function (at ip 0),
+  // so the failing instruction is the call in the caller, not the one before ip 0 in the called function
+  it('should report a control stack overflow on the call that caused it', async () => {
+    const provider = new MockNetworkProvider();
+    const artifact = compileString(`pragma cashscript ^0.14.0;
+function sum(int n) returns (int) { int r = 0; if (n > 0) { r = n + sum(n - 1); } return r; }
+contract C() { function spend(int a, bytes unused pad) { require(sum(a) >= 0); } }`);
+    const contract = new Contract(artifact, [], { provider });
+    const utxo = provider.addUtxo(contract.address, randomUtxo({ satoshis: 100_000n }));
+
+    // The unused padding raises the operation cost budget, so the control stack limit is reached first
+    const transaction = new TransactionBuilder({ provider })
+      .addInput(utxo, contract.unlock.spend(50n, new Uint8Array(1000)))
+      .addOutput({ to: contract.address, amount: 90_000n });
+
+    expect(() => transaction.debug()).toThrow(FailedTransactionEvaluationError);
+    expect(() => transaction.debug()).toThrow('Program exceeded the maximum control stack depth');
+    expect(() => transaction.debug()).toThrow('Failing statement: sum(n - 1)');
   });
 
   describe('Template encoding', () => {

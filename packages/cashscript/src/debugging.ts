@@ -2,7 +2,7 @@ import { AuthenticationErrorBch2025Additions, AuthenticationErrorCommon, Authent
 import { Artifact, LogData, LogEntry, Op, PrimitiveType, StackItem, asmToBytecode, bytecodeToAsm, decodeBool, decodeInt, decodeString } from '@cashscript/utils';
 import { findLastIndex, toRegExp } from './utils.js';
 import { FailedRequireError, FailedTransactionError, FailedTransactionEvaluationError } from './Errors.js';
-import { attributeLogEntry, buildCallStack, getActiveBytecode, resolveFrame } from './debug-frame.js';
+import { attributeLogEntry, buildCallStack, getActiveBytecode, isAuthenticationProgramStackFrame, resolveFrame, resolveFrameOfControlFrame } from './debug-frame.js';
 import { getBitauthUri } from './libauth-template/LibauthTemplate.js';
 import { createVirtualMachine, VM } from './libauth-template/utils.js';
 import { VmTarget } from './interfaces.js';
@@ -103,8 +103,19 @@ const debugSingleScenario = (
     // In Libauth any thrown error gets registered in the instruction that happens right *after* the instruction that
     // caused the error (in other words the OP_VERIFY). We need to decrement the instruction pointer to get the correct
     // failing instruction.
-    const failingIp = lastExecutedDebugStep.ip - 1;
-    const failingInstruction = lastExecutedDebugStep.instructions[failingIp];
+    let failingIp = lastExecutedDebugStep.ip - 1;
+    let failingInstruction = lastExecutedDebugStep.instructions[failingIp];
+
+    // An OP_INVOKE that overflows the control stack registers its error in the step that enters the called function
+    // (at ip 0), so there is no instruction before it. The failing instruction is then the call in the caller, which
+    // is the frame on top of the control stack, one instruction before the ip it resumes at.
+    const callerControlFrame = lastExecutedDebugStep.ip === 0
+      ? lastExecutedDebugStep.controlStack.filter(isAuthenticationProgramStackFrame).at(-1)
+      : undefined;
+    if (callerControlFrame) {
+      failingIp = callerControlFrame.ip - 1;
+      failingInstruction = callerControlFrame.instructions[failingIp];
+    }
 
     // With optimisations, the OP_CHECKSIG and OP_VERIFY instructions are merged into a single opcode (OP_CHECKSIGVERIFY).
     // However, for the final verify, the OP_VERIFY is not present. In most cases, the implicit final VERIFY is checked
@@ -124,7 +135,9 @@ const debugSingleScenario = (
       throw new FailedTransactionError(error, getBitauthUri(template));
     }
 
-    const frame = resolveFrame(artifact, lastExecutedDebugStep);
+    const frame = callerControlFrame
+      ? resolveFrameOfControlFrame(artifact, callerControlFrame)
+      : resolveFrame(artifact, lastExecutedDebugStep);
     // A resource limit can run out on any instruction, including the one a require statement ends in, so it is never
     // attributed to that require: its condition did not fail, the transaction ran out of budget
     const requireStatement = isResourceLimitError(error)

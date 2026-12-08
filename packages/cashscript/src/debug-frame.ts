@@ -56,6 +56,12 @@ export const resolveFrame = (
   step: AuthenticationProgramStateCommon,
 ): ResolvedFrame => resolveFrameByBytecode(artifact, getActiveBytecode(step.instructions));
 
+// Resolves the frame of a control stack frame, i.e. of the function that made a call and will resume after it
+export const resolveFrameOfControlFrame = (
+  artifact: Artifact,
+  controlFrame: { instructions: AuthenticationInstruction[] },
+): ResolvedFrame => resolveFrameByBytecode(artifact, getActiveBytecode(controlFrame.instructions));
+
 // Only defined frames (id present) execute as standalone VM programs; an inlined callable's
 // frame documents a body that only ever runs spliced into another program
 const resolveFrameByBytecode = (artifact: Artifact, activeBytecode: string): ResolvedFrame => {
@@ -218,7 +224,7 @@ const findMatchingFrameInvokeIp = (
   return frameInvokeIps[position];
 };
 
-const isAuthenticationProgramStackFrame = (
+export const isAuthenticationProgramStackFrame = (
   item: AuthenticationProgramStackFrame | boolean | number,
 ): item is AuthenticationProgramStackFrame => typeof item === 'object';
 
