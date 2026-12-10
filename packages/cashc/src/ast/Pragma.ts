@@ -1,5 +1,5 @@
 import semver from 'semver';
-import type { VersionOperatorContext } from '../grammar/CashScriptParser.js';
+import type { PragmaDirectiveContext, VersionOperatorContext } from '../grammar/CashScriptParser.js';
 import { version } from '../index.js';
 import { VersionError } from '../Errors.js';
 
@@ -23,6 +23,19 @@ export function getPragmaName(name: string): PragmaName {
 
 export function getVersionOpFromCtx(ctx?: VersionOperatorContext): VersionOp {
   return <VersionOp>(ctx ? ctx.getText() : '=');
+}
+
+export function extractVersionConstraints(ctx: PragmaDirectiveContext): string[] {
+  const pragmaName = getPragmaName(ctx.pragmaName().getText());
+  if (pragmaName !== PragmaName.CASHSCRIPT) throw new Error(); // Shouldn't happen
+
+  return ctx
+    .pragmaValue()
+    .versionConstraint_list()
+    .map((constraint) => {
+      const op = getVersionOpFromCtx(constraint.versionOperator());
+      return `${op}${constraint.VersionLiteral().getText()}`;
+    });
 }
 
 export function checkVersionConstraints(constraints: string[], sourceFile?: string): void {

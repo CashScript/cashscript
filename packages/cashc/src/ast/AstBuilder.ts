@@ -71,7 +71,6 @@ import type {
   LiteralExpressionContext,
   TupleIndexOpContext,
   RequireStatementContext,
-  PragmaDirectiveContext,
   InstantiationContext,
   NullaryOpContext,
   UnaryIntrospectionOpContext,
@@ -92,7 +91,7 @@ import type {
 import CashScriptVisitor from '../grammar/CashScriptVisitor.js';
 import { Location } from './Location.js';
 import { Modifier, NumberUnit, TimeOp } from './Globals.js';
-import { getPragmaName, PragmaName, getVersionOpFromCtx } from './Pragma.js';
+import { extractVersionConstraints } from './Pragma.js';
 import { ParseError } from '../Errors.js';
 
 export default class AstBuilder extends ParseTreeVisitor<Node> implements CashScriptVisitor<Node> {
@@ -109,7 +108,7 @@ export default class AstBuilder extends ParseTreeVisitor<Node> implements CashSc
   }
 
   visitSourceFile(ctx: SourceFileContext): SourceFileNode {
-    const pragmas = ctx.pragmaDirective_list().flatMap((pragma) => this.extractVersionConstraints(pragma));
+    const pragmas = ctx.pragmaDirective_list().flatMap(extractVersionConstraints);
 
     const imports = ctx.importDirective_list().map((directive) => this.visit(directive) as ImportNode);
 
@@ -149,19 +148,6 @@ export default class AstBuilder extends ParseTreeVisitor<Node> implements CashSc
     const importNode = new ImportNode(raw.substring(1, raw.length - 1));
     importNode.location = Location.fromCtx(ctx);
     return importNode;
-  }
-
-  extractVersionConstraints(ctx: PragmaDirectiveContext): string[] {
-    const pragmaName = getPragmaName(ctx.pragmaName().getText());
-    if (pragmaName !== PragmaName.CASHSCRIPT) throw new Error(); // Shouldn't happen
-
-    return ctx
-      .pragmaValue()
-      .versionConstraint_list()
-      .map((constraint) => {
-        const op = getVersionOpFromCtx(constraint.versionOperator());
-        return `${op}${constraint.VersionLiteral().getText()}`;
-      });
   }
 
   visitContractDefinition(ctx: ContractDefinitionContext): ContractNode {

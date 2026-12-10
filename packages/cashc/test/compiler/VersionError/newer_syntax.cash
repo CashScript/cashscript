@@ -1,0 +1,13 @@
+pragma cashscript >=999.0.0;
+
+struct Point {
+    int x;
+    int y;
+}
+
+contract Future() {
+    function spend(bool flag) {
+        int a = flag ? 1 : 2;
+        require(a == 1);
+    }
+}

@@ -18,7 +18,7 @@ import { Ast } from './ast/AST.js';
 import { checkVersionConstraints } from './ast/Pragma.js';
 import { CashScriptErrorListener, MissingContractError } from './Errors.js';
 import { CashScriptWarningListener, defaultWarningListener } from './Warnings.js';
-import { parseCode } from './parser.js';
+import { parseCode, parsePragmas } from './parser.js';
 import { createDiskResolver, createMemoryResolver, ImportResolver, resolveDependencies } from './dependency-resolution.js';
 import GenerateTargetTraversal from './generation/GenerateTargetTraversal.js';
 import { FoldGlobalConstantsTraversal } from './semantic/FoldGlobalConstantsTraversal.js';
@@ -102,9 +102,10 @@ function compileCode(
   const { errorListener, warningListener, disableInlining, ...artifactCompilerOptions } = compilerOptions;
   const mergedCompilerOptions = { ...DEFAULT_COMPILER_OPTIONS, ...artifactCompilerOptions };
 
+  checkVersionConstraints(parsePragmas(code));
+
   // Lexing + parsing
   let ast = parseCode(code, errorListener);
-  checkVersionConstraints(ast.pragmas);
 
   const sources = resolveDependencies(ast, resolver, errorListener);
   if (!ast.contract) throw new MissingContractError();

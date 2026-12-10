@@ -3,7 +3,7 @@ import path from 'path';
 import { SourceFileNode, FunctionDefinitionNode, ConstantDefinitionNode, ImportNode } from './ast/AST.js';
 import { checkVersionConstraints } from './ast/Pragma.js';
 import { type CashScriptErrorListener, ImportResolutionError } from './Errors.js';
-import { parseCode } from './parser.js';
+import { parseCode, parsePragmas } from './parser.js';
 
 // A minimal virtual filesystem used to locate and read imported files. Imported files are identified by their
 // logical path (see below), while their location is where a resolver reads them from: their real (symlink-resolved)
@@ -171,8 +171,8 @@ function collectImports(
       }
       sources[file.logicalPath] = importedSource;
 
+      checkVersionConstraints(parsePragmas(importedSource), file.logicalPath);
       const importedAst = parseCode(importedSource, errorListener);
-      checkVersionConstraints(importedAst.pragmas, file.logicalPath);
 
       // Record source provenance so debug frames can attribute to the imported file
       [...importedAst.functions, ...importedAst.constants].forEach((definition) => {

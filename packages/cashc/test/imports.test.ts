@@ -174,6 +174,30 @@ describe('Imports from in-memory files (compileString)', () => {
     expect(() => compileString(code, { files })).toThrow(/lib\/b\.cash/);
   });
 
+  it('throws a VersionError instead of a ParseError when an imported file uses newer syntax', () => {
+    const syntaxError = vi.fn();
+    const files = {
+      './math.cash': 'pragma cashscript >=999.0.0;\n@future\nfunction addOne(int a) returns (int) { return a ? 1 : 0; }',
+    };
+
+    expect(() => compileString(mainCode, { files, errorListener: { syntaxError } })).toThrow(VersionError);
+    expect(() => compileString(mainCode, { files, errorListener: { syntaxError } })).toThrow(
+      /cashc version .* does not satisfy version constraint >=999\.0\.0 \(from pragma in imported file 'math\.cash'\)/,
+    );
+    expect(syntaxError).not.toHaveBeenCalled();
+  });
+
+  it('throws a VersionError instead of a ParseError when a transitively imported file uses newer syntax', () => {
+    const code = 'import "./lib/a.cash";\ncontract C() { function spend(int x) { require(a(x) == 7); } }';
+    const files = {
+      'lib/a.cash': 'import "./b.cash";\nfunction a(int n) returns (int) { return b(n) + 1; }',
+      'lib/b.cash': 'pragma cashscript >=999.0.0;\nstruct Future { int x; }\nfunction b(int n) returns (int) { return n; }',
+    };
+
+    expect(() => compileString(code, { files })).toThrow(VersionError);
+    expect(() => compileString(code, { files })).toThrow(/lib\/b\.cash/);
+  });
+
   it('stores every imported file in debug.sources, including files without used definitions', () => {
     const code = 'import "./forwarding.cash";\ncontract C() { function spend(int x) { require(add(x, 3) == 8); } }';
     const files = {
