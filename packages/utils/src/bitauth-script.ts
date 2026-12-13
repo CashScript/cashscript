@@ -343,7 +343,7 @@ function tagDescription(tag: SourceTagEntry, locationData: FullLocationData, sou
       return '>>> loop condition check';
     case SourceTagKind.FOR_UPDATE:
     default:
-      return `>>> for-loop update (${deriveSourceText(tag, locationData, sourceLines)})`;
+      return `>>> for-loop update (${deriveForUpdateText(tag, locationData, sourceLines)})`;
   }
 }
 
@@ -367,4 +367,37 @@ function deriveSourceText(tag: SourceTagEntry, locationData: FullLocationData, s
   const startCol = Math.min(...singleLineLocations.map((loc) => loc.start.column));
   const endCol = Math.max(...singleLineLocations.map((loc) => loc.end.column));
   return sourceLines[headerLine - 1].substring(startCol, endCol).trim();
+}
+
+// Derive the update clause directly from the enclosing `for (...)` header so it stays intact
+// even when optimisations drop parts of the update or the header spans multiple lines
+function deriveForUpdateText(tag: SourceTagEntry, locationData: FullLocationData, sourceLines: string[]): string {
+  const { start } = locationData[tag.startIndex].location;
+  const source = sourceLines.join('\n');
+  const lineStartOffset = sourceLines.slice(0, start.line - 1).reduce((offset, line) => offset + line.length + 1, 0);
+  const tagOffset = lineStartOffset + start.column;
+
+  const lastHeader = [...source.slice(0, tagOffset).matchAll(/\bfor\s*\(/g)].at(-1);
+  if (!lastHeader || lastHeader.index === undefined) return deriveSourceText(tag, locationData, sourceLines);
+
+  const openParenIndex = lastHeader.index + lastHeader[0].length - 1;
+  const closeParenIndex = findMatchingCloseParen(source, openParenIndex);
+  if (closeParenIndex === -1) return deriveSourceText(tag, locationData, sourceLines);
+
+  const headerClauses = source.slice(openParenIndex + 1, closeParenIndex).split(';');
+  if (headerClauses.length !== 3) return deriveSourceText(tag, locationData, sourceLines);
+
+  return headerClauses[2].replace(/\s+/g, ' ').trim();
+}
+
+function findMatchingCloseParen(source: string, openParenIndex: number): number {
+  let depth = 0;
+  for (let i = openParenIndex; i < source.length; i += 1) {
+    if (source[i] === '(') depth += 1;
+    else if (source[i] === ')') {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
 }
