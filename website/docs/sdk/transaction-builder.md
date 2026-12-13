@@ -21,6 +21,7 @@ interface TransactionBuilderOptions {
   maximumFeeSatoshis?: bigint;
   maximumFeeSatsPerByte?: number;
   allowImplicitFungibleTokenBurn?: boolean;
+  includePrivateKeysInBitauthUri?: boolean;
 }
 ```
 
@@ -49,6 +50,10 @@ The `maximumFeeSatsPerByte` option is used to specify the maximum fee per byte f
 #### allowImplicitFungibleTokenBurn
 
 The `allowImplicitFungibleTokenBurn` option is used to specify whether implicit burning of fungible tokens is allowed (default: `false`). If this is set to `true`, the transaction builder will not throw an error when burning fungible tokens.
+
+#### includePrivateKeysInBitauthUri
+
+The `includePrivateKeysInBitauthUri` option controls whether private keys from contract `SignatureTemplate` arguments are embedded in generated BitAuth IDE templates and URIs, including those attached to debugging errors (default: `false`). By default, the generated signatures are embedded instead so private keys are not exposed. Setting this to `true` embeds the private keys, which allows BitAuth IDE to re-sign the transaction when you edit bytecode in-place.
 
 ## Transaction Building
 
@@ -303,14 +308,22 @@ If you want to debug a transaction locally instead of sending it to the network,
 
 ### getBitauthUri()
 ```ts
-transactionBuilder.getBitauthUri(): string
+transactionBuilder.getBitauthUri(options?: BitauthTemplateOptions): string
+```
+
+```ts
+interface BitauthTemplateOptions {
+  includePrivateKeys?: boolean;
+}
 ```
 
 If you prefer a lower-level debugging experience, you can call the `getBitauthUri()` function on the transaction. This will return a URI that can be opened in the BitAuth IDE. This URI is also displayed in the console whenever a transaction fails.
 You can read more about debugging transactions on the [debugging page](/docs/guides/debugging).
 
+By default, contract `SignatureTemplate` arguments are exported as hardcoded signatures rather than private keys. Pass `{ includePrivateKeys: true }` (or set `includePrivateKeysInBitauthUri: true` on the `TransactionBuilder`) if you want BitAuth IDE to re-sign the transaction as you edit bytecode.
+
 :::caution
-It is unsafe to debug transactions on mainnet using the BitAuth IDE as private keys will be exposed to BitAuth IDE and transmitted over the network.
+Do not enable `includePrivateKeys` for mainnet transactions using real private keys, as those private keys will be exposed in the BitAuth URI and transmitted to BitAuth IDE.
 :::
 
 ### getVmResourceUsage()

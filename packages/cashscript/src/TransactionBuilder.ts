@@ -21,6 +21,7 @@ import {
   isPlaceholderUnlocker,
   BchChangeOutputOptions,
   TokenChangeOutputOptions,
+  BitauthTemplateOptions,
 } from './interfaces.js';
 import { PLACEHOLDER_P2PKH_UNLOCKING_SIZE } from './constants.js';
 import { MockNetworkProvider, NetworkProvider } from './network/index.js';
@@ -46,6 +47,7 @@ import {
   TransactionTooLargeError,
 } from './Errors.js';
 import { DebugResults, debugTransaction } from './debugging.js';
+import SignatureTemplate from './SignatureTemplate.js';
 import { getLibauthTemplate, getBitauthUri } from './libauth-template/LibauthTemplate.js';
 import { createVirtualMachine, DEFAULT_VM_TARGET, VirtualMachineOptions } from './libauth-template/virtual-machine.js';
 import { getWcContractInfo, WcSourceOutput, WcTransactionOptions } from './walletconnect-utils.js';
@@ -64,6 +66,12 @@ export interface TransactionBuilderOptions {
   maximumFeeSatsPerByte?: number;
   /** Allow fungible token inputs to exceed token outputs (implicit burn). Defaults to `false`. */
   allowImplicitFungibleTokenBurn?: boolean;
+  /**
+   * Embed private keys from contract `SignatureTemplate` arguments in Bitauth IDE templates and URIs
+   * (including those attached to debugging errors) so bytecode can be edited in-place.
+   * Defaults to `false`, embedding the generated signatures instead.
+   */
+  includePrivateKeysInBitauthUri?: boolean;
 }
 
 const DEFAULT_SEQUENCE = 0xfffffffe;
@@ -412,8 +420,13 @@ export class TransactionBuilder {
     const vmTarget = this.provider instanceof MockNetworkProvider ? this.provider.vmTarget : DEFAULT_VM_TARGET;
     const vm = createVirtualMachine(vmTarget, options);
 
-    return debugTransaction(libauthTransaction, sourceOutputs, this.inputs, vm, () =>
-      this.getBitauthUriWithFallback(libauthTransaction),
+    return debugTransaction(
+      libauthTransaction,
+      sourceOutputs,
+      this.inputs,
+      vm,
+      () => this.getBitauthUriWithFallback(libauthTransaction),
+      this.willEmbedPrivateKeys(),
     );
   }
 
@@ -452,32 +465,39 @@ export class TransactionBuilder {
   }
 
   /**
-   * Build a Bitauth IDE URI that loads the transaction (and all private keys required to sign it)
-   * in the online Bitauth IDE debugger.
+   * Build a Bitauth IDE URI that loads the transaction in the online Bitauth IDE debugger.
    *
-   * WARNING: The URI embeds every private key used in the transaction. Do not share this URI if
-   * the transaction is signed with real private keys.
+   * By default, contract `SignatureTemplate` arguments are embedded as hardcoded signatures so no
+   * private keys are exposed. Pass `{ includePrivateKeys: true }` (or set
+   * `includePrivateKeysInBitauthUri: true` on `TransactionBuilder`) to embed private keys instead,
+   * which allows editing contract bytecode in-place in Bitauth IDE while keeping signatures valid.
    *
+   * @param options - Optional settings controlling private key inclusion in the generated template.
    * @returns A Bitauth IDE URL for debugging this transaction.
    * @throws If the transaction cannot be built (fee exceeds limit or fungible tokens burned).
    */
-  getBitauthUri(): string {
-    console.warn(
-      'WARNING: it is unsafe to use this Bitauth URI when using real private keys as they are included in the transaction template',
-    );
-    return getBitauthUri(this.getLibauthTemplate());
+  getBitauthUri(options?: BitauthTemplateOptions): string {
+    if (this.willEmbedPrivateKeys(options)) {
+      console.warn(
+        'WARNING: it is unsafe to use this Bitauth URI when using real private keys as they are included in the transaction template',
+      );
+    }
+
+    return getBitauthUri(this.getLibauthTemplate(options));
   }
 
   /**
    * Build the transaction and return the corresponding libauth `WalletTemplate`. Useful for
    * exporting the transaction to external libauth-compatible tooling.
    *
+   * @param options - Optional settings controlling private key inclusion in the generated template.
    * @returns A libauth `WalletTemplate` describing this transaction.
    * @throws If the transaction cannot be built (fee exceeds limit or fungible tokens burned).
    */
-  getLibauthTemplate(): WalletTemplate {
+  getLibauthTemplate(options?: BitauthTemplateOptions): WalletTemplate {
     const libauthTransaction = this.buildLibauthTransaction();
-    return getLibauthTemplate(this, libauthTransaction);
+    const includePrivateKeys = options?.includePrivateKeys ?? this.options.includePrivateKeysInBitauthUri ?? false;
+    return getLibauthTemplate(this, libauthTransaction, { includePrivateKeys });
   }
 
   /**
@@ -512,17 +532,30 @@ export class TransactionBuilder {
       txid = await this.provider.sendRawTransaction(tx);
     } catch (e: any) {
       const reason = e.error ?? e.message;
-      throw new FailedTransactionError(reason, this.getBitauthUriWithFallback());
+      throw new FailedTransactionError(reason, this.getBitauthUriWithFallback(), this.willEmbedPrivateKeys());
     }
 
     // The transaction was broadcast successfully, so failing to retrieve it afterwards is not a failed transaction
     return raw ? this.getTxDetails(txid, raw) : this.getTxDetails(txid);
   }
 
+  private willEmbedPrivateKeys(options?: BitauthTemplateOptions): boolean {
+    const includePrivateKeys = options?.includePrivateKeys ?? this.options.includePrivateKeysInBitauthUri ?? false;
+    if (!includePrivateKeys) return false;
+
+    return this.inputs.some(
+      (input) =>
+        isContractUnlocker(input.unlocker) && input.unlocker.params.some((param) => param instanceof SignatureTemplate),
+    );
+  }
+
   // Building the link must not replace the error it is attached to
   private getBitauthUriWithFallback(libauthTransaction?: LibauthTransaction): string {
     try {
-      const template = libauthTransaction ? getLibauthTemplate(this, libauthTransaction) : this.getLibauthTemplate();
+      const includePrivateKeys = this.options.includePrivateKeysInBitauthUri ?? false;
+      const template = libauthTransaction
+        ? getLibauthTemplate(this, libauthTransaction, { includePrivateKeys })
+        : this.getLibauthTemplate({ includePrivateKeys });
       return getBitauthUri(template);
     } catch {
       return 'Bitauth URI generation failed';

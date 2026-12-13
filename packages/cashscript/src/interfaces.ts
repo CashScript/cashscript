@@ -102,6 +102,14 @@ export interface TokenChangeOutputOptions {
   to: string | Uint8Array;
 }
 
+export interface BitauthTemplateOptions {
+  /**
+   * Whether to embed private keys from contract `SignatureTemplate` arguments so bytecode can be
+   * edited in-place in Bitauth IDE. Defaults to `false`, embedding the generated signatures instead.
+   */
+  includePrivateKeys?: boolean;
+}
+
 export interface TokenDetails {
   amount: bigint;
   category: string;

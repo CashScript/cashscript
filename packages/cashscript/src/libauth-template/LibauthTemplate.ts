@@ -1,6 +1,7 @@
 import {
   binToBase64,
   binToHex,
+  decodeAuthenticationInstructions,
   Input,
   TransactionBch,
   utf8ToBin,
@@ -13,9 +14,15 @@ import {
   WalletTemplateVariable,
 } from '@bitauth/libauth';
 import { AbiFunction, AbiInput, Artifact } from '@cashscript/utils';
-import { EncodedConstructorArgument, EncodedFunctionArgument, encodeFunctionArguments } from '../Argument.js';
+import {
+  EncodedConstructorArgument,
+  EncodedFunctionArgument,
+  encodeFunctionArguments,
+  FunctionArgument,
+} from '../Argument.js';
 import { Contract } from '../Contract.js';
 import {
+  BitauthTemplateOptions,
   isContractUnlocker,
   isP2PKHUnlocker,
   isStandardUnlockableUtxo,
@@ -46,11 +53,13 @@ import { DEFAULT_VM_TARGET } from './virtual-machine.js';
 export const getLibauthTemplate = (
   transactionBuilder: TransactionBuilder,
   libauthTransaction: TransactionBch,
+  options: BitauthTemplateOptions = {},
 ): WalletTemplate => {
   if (transactionBuilder.inputs.some((input) => !isStandardUnlockableUtxo(input))) {
     throw new Error('Cannot use debugging functionality with a transaction that contains custom unlockers');
   }
 
+  const includePrivateKeys = options.includePrivateKeys ?? false;
   const vmTarget =
     transactionBuilder.provider instanceof MockNetworkProvider ? transactionBuilder.provider.vmTarget : DEFAULT_VM_TARGET;
 
@@ -60,9 +69,9 @@ export const getLibauthTemplate = (
     name: 'CashScript Generated Debugging Template',
     supported: [vmTarget],
     version: 0,
-    entities: generateAllTemplateEntities(transactionBuilder),
-    scripts: generateAllTemplateScripts(transactionBuilder),
-    scenarios: generateAllTemplateScenarios(libauthTransaction, transactionBuilder),
+    entities: generateAllTemplateEntities(transactionBuilder, libauthTransaction, includePrivateKeys),
+    scripts: generateAllTemplateScripts(transactionBuilder, libauthTransaction, includePrivateKeys),
+    scenarios: generateAllTemplateScenarios(libauthTransaction, transactionBuilder, includePrivateKeys),
   };
 
   return template;
@@ -74,14 +83,23 @@ export const getBitauthUri = (template: WalletTemplate): string => {
   return `https://ide.bitauth.com/import-template/${payload}`;
 };
 
-const generateAllTemplateEntities = (transactionBuilder: TransactionBuilder): WalletTemplate['entities'] => {
+const generateAllTemplateEntities = (
+  transactionBuilder: TransactionBuilder,
+  libauthTransaction: TransactionBch,
+  includePrivateKeys: boolean,
+): WalletTemplate['entities'] => {
   const entities = transactionBuilder.inputs.map((input, inputIndex) => {
     if (isP2PKHUnlocker(input.unlocker)) {
       return generateTemplateEntitiesP2PKH(inputIndex);
     }
 
     if (isContractUnlocker(input.unlocker)) {
-      const encodedArgs = encodeFunctionArguments(input.unlocker.abiFunction, input.unlocker.params ?? []);
+      const encodedArgs = resolveEncodedFunctionArgs(
+        input.unlocker.abiFunction,
+        input.unlocker.params ?? [],
+        libauthTransaction.inputs[inputIndex],
+        includePrivateKeys,
+      );
       return generateTemplateEntitiesP2SH(input.unlocker.contract, input.unlocker.abiFunction, encodedArgs, inputIndex);
     }
 
@@ -91,14 +109,23 @@ const generateAllTemplateEntities = (transactionBuilder: TransactionBuilder): Wa
   return entities.reduce((acc, entity) => ({ ...acc, ...entity }), {});
 };
 
-const generateAllTemplateScripts = (transactionBuilder: TransactionBuilder): WalletTemplate['scripts'] => {
+const generateAllTemplateScripts = (
+  transactionBuilder: TransactionBuilder,
+  libauthTransaction: TransactionBch,
+  includePrivateKeys: boolean,
+): WalletTemplate['scripts'] => {
   const scripts = transactionBuilder.inputs.map((input, inputIndex) => {
     if (isP2PKHUnlocker(input.unlocker)) {
       return generateTemplateScriptsP2PKH(inputIndex);
     }
 
     if (isContractUnlocker(input.unlocker)) {
-      const encodedArgs = encodeFunctionArguments(input.unlocker.abiFunction, input.unlocker.params ?? []);
+      const encodedArgs = resolveEncodedFunctionArgs(
+        input.unlocker.abiFunction,
+        input.unlocker.params ?? [],
+        libauthTransaction.inputs[inputIndex],
+        includePrivateKeys,
+      );
       return generateTemplateScriptsP2SH(
         input.unlocker.contract,
         input.unlocker.abiFunction,
@@ -135,14 +162,20 @@ const generateLockingBytecodeParamsMapping = (
 const generateAllTemplateScenarios = (
   libauthTransaction: TransactionBch,
   transactionBuilder: TransactionBuilder,
+  includePrivateKeys: boolean,
 ): WalletTemplate['scenarios'] => {
   const scenarios = transactionBuilder.inputs.map((input, inputIndex) => {
     if (isP2PKHUnlocker(input.unlocker)) {
-      return generateTemplateScenariosP2PKH(libauthTransaction, transactionBuilder, inputIndex);
+      return generateTemplateScenariosP2PKH(libauthTransaction, transactionBuilder, inputIndex, includePrivateKeys);
     }
 
     if (isContractUnlocker(input.unlocker)) {
-      const encodedArgs = encodeFunctionArguments(input.unlocker.abiFunction, input.unlocker.params ?? []);
+      const encodedArgs = resolveEncodedFunctionArgs(
+        input.unlocker.abiFunction,
+        input.unlocker.params ?? [],
+        libauthTransaction.inputs[inputIndex],
+        includePrivateKeys,
+      );
       return generateTemplateScenarios(
         input.unlocker.contract,
         libauthTransaction,
@@ -150,6 +183,7 @@ const generateAllTemplateScenarios = (
         input.unlocker.abiFunction,
         encodedArgs,
         inputIndex,
+        includePrivateKeys,
       );
     }
 
@@ -324,6 +358,7 @@ const generateTemplateScenarios = (
   abiFunction: AbiFunction,
   encodedFunctionArgs: EncodedFunctionArgument[],
   inputIndex: number,
+  includePrivateKeys: boolean,
 ): WalletTemplate['scenarios'] => {
   const artifact = contract.artifact;
   const encodedConstructorArgs = contract.encodedConstructorArgs;
@@ -341,12 +376,23 @@ const generateTemplateScenarios = (
           ...generateTemplateScenarioParametersValues(abiFunction.inputs, encodedFunctionArgs),
           ...generateTemplateScenarioParametersValues(artifact.constructorInputs, encodedConstructorArgs),
         },
-        keys: {
-          privateKeys: generateTemplateScenarioKeys(abiFunction.inputs, encodedFunctionArgs),
-        },
+        ...(includePrivateKeys
+          ? { keys: { privateKeys: generateTemplateScenarioKeys(abiFunction.inputs, encodedFunctionArgs) } }
+          : {}),
       },
-      transaction: generateTemplateScenarioTransaction(contract, libauthTransaction, transactionBuilder, inputIndex),
-      sourceOutputs: generateTemplateScenarioSourceOutputs(transactionBuilder, libauthTransaction, inputIndex),
+      transaction: generateTemplateScenarioTransaction(
+        contract,
+        libauthTransaction,
+        transactionBuilder,
+        inputIndex,
+        includePrivateKeys,
+      ),
+      sourceOutputs: generateTemplateScenarioSourceOutputs(
+        transactionBuilder,
+        libauthTransaction,
+        inputIndex,
+        includePrivateKeys,
+      ),
     },
   };
 
@@ -357,6 +403,7 @@ const generateTemplateScenariosP2PKH = (
   libauthTransaction: TransactionBch,
   transactionBuilder: TransactionBuilder,
   inputIndex: number,
+  includePrivateKeys: boolean,
 ): WalletTemplate['scenarios'] => {
   const scenarioIdentifier = `P2PKH_spend_input${inputIndex}_evaluate`;
   const { signature, publicKey } = getSignatureAndPubkeyFromP2PKHInput(libauthTransaction.inputs[inputIndex]);
@@ -373,8 +420,19 @@ const generateTemplateScenariosP2PKH = (
           [`public_key_${inputIndex}`]: `0x${binToHex(publicKey)}`,
         },
       },
-      transaction: generateTemplateScenarioTransaction(undefined, libauthTransaction, transactionBuilder, inputIndex),
-      sourceOutputs: generateTemplateScenarioSourceOutputs(transactionBuilder, libauthTransaction, inputIndex),
+      transaction: generateTemplateScenarioTransaction(
+        undefined,
+        libauthTransaction,
+        transactionBuilder,
+        inputIndex,
+        includePrivateKeys,
+      ),
+      sourceOutputs: generateTemplateScenarioSourceOutputs(
+        transactionBuilder,
+        libauthTransaction,
+        inputIndex,
+        includePrivateKeys,
+      ),
     },
   };
 
@@ -386,6 +444,7 @@ const generateTemplateScenarioTransaction = (
   libauthTransaction: TransactionBch,
   transactionBuilder: TransactionBuilder,
   slotIndex: number,
+  includePrivateKeys: boolean,
 ): WalletTemplateScenario['transaction'] => {
   const lockingBytecodeParamsMapping = generateLockingBytecodeParamsMapping(transactionBuilder);
 
@@ -400,6 +459,7 @@ const generateTemplateScenarioTransaction = (
         libauthInput,
         inputIndex,
         'p2pkh_placeholder_unlock',
+        includePrivateKeys,
         slotIndex === inputIndex,
       ),
     };
@@ -430,6 +490,7 @@ const generateTemplateScenarioSourceOutputs = (
   transactionBuilder: TransactionBuilder,
   libauthTransaction: TransactionBch,
   slotIndex: number,
+  includePrivateKeys: boolean,
 ): Array<WalletTemplateScenarioOutput<true>> => {
   const zippedInputs = zip(transactionBuilder.inputs, libauthTransaction.inputs);
   return zippedInputs.map(([csInput, libauthInput], inputIndex) => {
@@ -439,6 +500,7 @@ const generateTemplateScenarioSourceOutputs = (
         libauthInput,
         inputIndex,
         'p2pkh_placeholder_lock',
+        includePrivateKeys,
         inputIndex === slotIndex,
       ),
       valueSatoshis: Number(csInput.satoshis),
@@ -478,6 +540,7 @@ const generateUnlockingScriptParams = (
   libauthInput: Input,
   p2pkhScriptNameTemplate: string,
   inputIndex: number,
+  includePrivateKeys: boolean,
 ): WalletTemplateScenarioBytecode => {
   if (isP2PKHUnlocker(csInput.unlocker)) {
     const { signature, publicKey } = getSignatureAndPubkeyFromP2PKHInput(libauthInput);
@@ -495,7 +558,12 @@ const generateUnlockingScriptParams = (
 
   const abiFunction = csInput.unlocker.abiFunction;
   const contract = csInput.unlocker.contract;
-  const encodedFunctionArgs = encodeFunctionArguments(abiFunction, csInput.unlocker.params);
+  const encodedFunctionArgs = resolveEncodedFunctionArgs(
+    abiFunction,
+    csInput.unlocker.params,
+    libauthInput,
+    includePrivateKeys,
+  );
 
   return {
     script: getUnlockScriptName(contract, abiFunction, inputIndex),
@@ -506,11 +574,40 @@ const generateUnlockingScriptParams = (
         ...generateTemplateScenarioParametersValues(abiFunction.inputs, encodedFunctionArgs),
         ...generateTemplateScenarioParametersValues(contract.artifact.constructorInputs, contract.encodedConstructorArgs),
       },
-      keys: {
-        privateKeys: generateTemplateScenarioKeys(abiFunction.inputs, encodedFunctionArgs),
-      },
+      ...(includePrivateKeys
+        ? { keys: { privateKeys: generateTemplateScenarioKeys(abiFunction.inputs, encodedFunctionArgs) } }
+        : {}),
     },
   };
+};
+
+// When private keys are omitted, replace SignatureTemplate arguments with the signatures already
+// encoded in unlockingBytecode so the template embeds hardcoded WalletData signatures instead of keys.
+const resolveEncodedFunctionArgs = (
+  abiFunction: AbiFunction,
+  params: FunctionArgument[],
+  libauthInput: Input,
+  includePrivateKeys: boolean,
+): EncodedFunctionArgument[] => {
+  const encodedArgs = encodeFunctionArguments(abiFunction, params);
+  if (includePrivateKeys || !encodedArgs.some((arg) => arg instanceof SignatureTemplate)) {
+    return encodedArgs;
+  }
+
+  const instructions = decodeAuthenticationInstructions(libauthInput.unlockingBytecode);
+  return encodedArgs.map((arg, index) => {
+    if (!(arg instanceof SignatureTemplate)) return arg;
+
+    // Contract function arguments are pushed in reverse order at the start of unlockingBytecode
+    const instruction = instructions[encodedArgs.length - 1 - index];
+    if (!instruction || !('data' in instruction)) {
+      throw new Error(
+        `Could not extract signature for parameter '${abiFunction.inputs[index].name}' from unlocking bytecode`,
+      );
+    }
+
+    return instruction.data;
+  });
 };
 
 const generateTemplateScenarioParametersValues = (
@@ -550,12 +647,13 @@ const generateTemplateScenarioBytecode = (
   libauthInput: Input,
   inputIndex: number,
   p2pkhScriptNameTemplate: string,
+  includePrivateKeys: boolean,
   insertSlot?: boolean,
 ): WalletTemplateScenarioBytecode | ['slot'] => {
   if (insertSlot) return ['slot'];
 
   if (isUnlockableUtxo(input) && isStandardUnlockableUtxo(input)) {
-    return generateUnlockingScriptParams(input, libauthInput, p2pkhScriptNameTemplate, inputIndex);
+    return generateUnlockingScriptParams(input, libauthInput, p2pkhScriptNameTemplate, inputIndex, includePrivateKeys);
   }
 
   // 'slot' means that we are currently evaluating this specific input,
@@ -568,6 +666,7 @@ const generateTemplateScenarioBytecodeForSourceOutputs = (
   libauthInput: Input,
   inputIndex: number,
   p2pkhScriptNameTemplate: string,
+  includePrivateKeys: boolean,
   insertSlot?: boolean,
 ): WalletTemplateScenarioBytecode | ['slot'] => {
   if (insertSlot) return ['slot'];
@@ -581,7 +680,7 @@ const generateTemplateScenarioBytecodeForSourceOutputs = (
     }
 
     // For a P2PKH unlocker, the sourceOutputs "locking bytecode params" are the same as the unlocking bytecode params
-    return generateUnlockingScriptParams(input, libauthInput, p2pkhScriptNameTemplate, inputIndex);
+    return generateUnlockingScriptParams(input, libauthInput, p2pkhScriptNameTemplate, inputIndex, includePrivateKeys);
   }
 
   // 'slot' means that we are currently evaluating this specific input,

@@ -161,10 +161,12 @@ export class FailedTransactionError extends Error {
   constructor(
     public reason: string,
     public bitauthUri: string,
+    includePrivateKeyWarning: boolean = false,
   ) {
-    const warning =
-      'WARNING: it is unsafe to use this Bitauth URI when using real private keys as they are included in the transaction template';
-    super(`${reason}${bitauthUri ? `\n\n${warning}\n\nBitauth URI: ${bitauthUri}` : ''}`);
+    const warning = includePrivateKeyWarning
+      ? '\n\nWARNING: it is unsafe to use this Bitauth URI when using real private keys as they are included in the transaction template'
+      : '';
+    super(`${reason}${bitauthUri ? `${warning}\n\nBitauth URI: ${bitauthUri}` : ''}`);
   }
 }
 
@@ -176,6 +178,7 @@ export class FailedTransactionEvaluationError extends FailedTransactionError {
     public bitauthUri: string,
     public libauthErrorMessage: string,
     frame?: ResolvedFrame,
+    includePrivateKeyWarning: boolean = false,
   ) {
     let message = `${artifact.contractName}.cash Error in transaction at input ${inputIndex} in contract ${artifact.contractName}.cash.\nReason: ${libauthErrorMessage}`;
 
@@ -186,7 +189,7 @@ export class FailedTransactionEvaluationError extends FailedTransactionError {
       message = `${resolvedFrame.sourceName}:${lineNumber} Error in transaction at input ${inputIndex} ${context}.\nReason: ${libauthErrorMessage}\nFailing statement: ${statement}`;
     }
 
-    super(message, bitauthUri);
+    super(message, bitauthUri, includePrivateKeyWarning);
   }
 }
 
@@ -200,6 +203,7 @@ export class FailedRequireError extends FailedTransactionError {
     public libauthErrorMessage?: string,
     frame?: ResolvedFrame,
     public callStack: CallStackEntry[] = [],
+    includePrivateKeyWarning: boolean = false,
   ) {
     const resolvedFrame = frame ?? rootFrame(artifact);
 
@@ -222,7 +226,7 @@ export class FailedRequireError extends FailedTransactionError {
     // A single-entry call stack adds nothing over the headline, so it is only shown for nested calls
     const callStackMessage = callStack.length >= 2 ? `\n${formatCallStack(callStack)}` : '';
 
-    super(statementMessage + callStackMessage, bitauthUri);
+    super(statementMessage + callStackMessage, bitauthUri, includePrivateKeyWarning);
   }
 }
 

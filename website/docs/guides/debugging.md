@@ -60,8 +60,10 @@ It's also possible to export the transaction for step-by-step debugging in the B
 const uri = transactionBuilder.getBitauthUri();
 ```
 
+By default, BitAuth URIs embed the generated signatures rather than private keys so real private keys are not exposed. If you are working on chipnet or with test keys and want BitAuth IDE to re-sign the transaction as you edit bytecode in-place, you can opt in via `getBitauthUri({ includePrivateKeys: true })` or `new TransactionBuilder({ provider, includePrivateKeysInBitauthUri: true })`.
+
 :::caution
-It is unsafe to debug transactions on mainnet using the BitAuth IDE as private keys will be exposed to BitAuth IDE and transmitted over the network.
+Do not enable `includePrivateKeys` for mainnet transactions using real private keys, as those private keys will be exposed in the BitAuth URI and transmitted to BitAuth IDE.
 :::
 
 The Bitauth IDE will show you the two-way mapping between the CashScript contract code and the generated opcodes. User-defined functions are included with the same mapping: each function definition is rendered as a push group annotated with the function's own source lines, and imported functions are annotated with the file they are imported from.

@@ -39,14 +39,15 @@ export const debugTransaction = (
   inputs: UnlockableUtxo[],
   vm: VM,
   getErrorBitauthUri: () => string,
+  includePrivateKeyWarning: boolean = false,
 ): DebugResults => {
   const results = inputs.map((input, inputIndex) => {
     const artifact = isContractUnlocker(input.unlocker) ? input.unlocker.contract.artifact : undefined;
     const program: AuthenticationProgramCommon = { inputIndex, sourceOutputs, transaction };
-    return debugSingleInput(vm, program, artifact, getErrorBitauthUri);
+    return debugSingleInput(vm, program, artifact, getErrorBitauthUri, includePrivateKeyWarning);
   });
 
-  verifyFullTransaction(vm, transaction, sourceOutputs, getErrorBitauthUri);
+  verifyFullTransaction(vm, transaction, sourceOutputs, getErrorBitauthUri, includePrivateKeyWarning);
 
   return results;
 };
@@ -56,6 +57,7 @@ const debugSingleInput = (
   program: AuthenticationProgramCommon,
   artifact: Artifact | undefined,
   getErrorBitauthUri: () => string,
+  includePrivateKeyWarning: boolean,
 ): DebugResult => {
   const fullDebugSteps = vm.debug(program);
 
@@ -140,7 +142,7 @@ const debugSingleInput = (
     // public key does not match pkh in EQUALVERIFY
     // Note: due to P2PKHUnlocker implementation, the CHECKSIG cannot fail in practice, only the EQUALVERIFY can fail
     if (!artifact) {
-      throw new FailedTransactionError(error, getErrorBitauthUri());
+      throw new FailedTransactionError(error, getErrorBitauthUri(), includePrivateKeyWarning);
     }
 
     const frame = resolveFrame(artifact, failingStep);
@@ -163,11 +165,20 @@ const debugSingleInput = (
         error,
         frame,
         callStack,
+        includePrivateKeyWarning,
       );
     }
 
     // Note that we use failingIp here rather than requireStatementIp, see comment above
-    throw new FailedTransactionEvaluationError(artifact, failingIp, inputIndex, getErrorBitauthUri(), error, frame);
+    throw new FailedTransactionEvaluationError(
+      artifact,
+      failingIp,
+      inputIndex,
+      getErrorBitauthUri(),
+      error,
+      frame,
+      includePrivateKeyWarning,
+    );
   }
 
   // Evaluate the final program state to see if it evaluated successfully
@@ -195,7 +206,7 @@ const debugSingleInput = (
     // If there is no artifact, this is a P2PKH debug error, final verify can only occur when final CHECKSIG failed
     // Note: due to P2PKHUnlocker implementation, this cannot happen in practice
     if (!artifact) {
-      throw new FailedTransactionError(evaluationResult, getErrorBitauthUri());
+      throw new FailedTransactionError(evaluationResult, getErrorBitauthUri(), includePrivateKeyWarning);
     }
 
     const frame = resolveFrame(artifact, lastExecutedDebugStep);
@@ -219,6 +230,7 @@ const debugSingleInput = (
         undefined,
         frame,
         callStack,
+        includePrivateKeyWarning,
       );
     }
 
@@ -229,6 +241,7 @@ const debugSingleInput = (
       getErrorBitauthUri(),
       evaluationResult,
       frame,
+      includePrivateKeyWarning,
     );
   }
 
@@ -377,11 +390,12 @@ const verifyFullTransaction = (
   transaction: TransactionBch,
   sourceOutputs: LibauthOutput[],
   getErrorBitauthUri: () => string,
+  includePrivateKeyWarning: boolean,
 ): void => {
   const verificationResult = vm.verify({ sourceOutputs, transaction });
 
   if (typeof verificationResult === 'string') {
-    throw new FailedTransactionError(verificationResult, getErrorBitauthUri());
+    throw new FailedTransactionError(verificationResult, getErrorBitauthUri(), includePrivateKeyWarning);
   }
 };
 
