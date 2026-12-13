@@ -99,8 +99,8 @@ function compileCode(
   resolver: ImportResolver,
   compilerOptions: CompileOptions & InternalCompilerOptions,
 ): Artifact {
-  const { errorListener, warningListener, disableInlining, ...artifactCompilerOptions } = compilerOptions;
-  const mergedCompilerOptions = { ...DEFAULT_COMPILER_OPTIONS, ...artifactCompilerOptions };
+  const { errorListener, warningListener, disableInlining } = compilerOptions;
+  const mergedCompilerOptions = mergeCompilerOptions(compilerOptions);
 
   checkVersionConstraints(parsePragmas(code));
 
@@ -161,4 +161,13 @@ function compileCode(
   const fingerprint = computeBytecodeFingerprintWithConstructorArgs(optimisationResult.script, constructorParamLength);
 
   return generateArtifact(ast, optimisationResult.script, code, debug, mergedCompilerOptions, fingerprint);
+}
+
+// Record only known options and fall back to defaults when an option is explicitly passed as undefined
+function mergeCompilerOptions(compilerOptions: CompilerOptions): CompilerOptions {
+  return {
+    enforceFunctionParameterTypes:
+      compilerOptions.enforceFunctionParameterTypes ?? DEFAULT_COMPILER_OPTIONS.enforceFunctionParameterTypes,
+    enforceLocktimeGuard: compilerOptions.enforceLocktimeGuard ?? DEFAULT_COMPILER_OPTIONS.enforceLocktimeGuard,
+  };
 }
