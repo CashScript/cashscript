@@ -21,14 +21,39 @@ import {
 } from '../src/index.js';
 
 describe('optimiseBytecode()', () => {
-  describe('optimisations for any stack depth or push', () => {
+  describe('optimisations for any stack depth or expression', () => {
     const fixtures = [
-      { name: 'updates the top item in place', asm: 'OP_DUP OP_1ADD OP_NIP', expected: 'OP_1ADD' },
+      { name: 'updates the top item in place', asm: 'OP_DUP OP_2 OP_ADD OP_NIP', expected: 'OP_2 OP_ADD' },
       { name: 'updates a deeper item in place', asm: 'OP_OVER OP_1ADD OP_ROT OP_DROP', expected: 'OP_SWAP OP_1ADD' },
       {
         name: 'updates an item deeper than OP_16 in place',
         asm: '11 OP_PICK OP_1SUB 12 OP_ROLL OP_DROP',
         expected: '11 OP_ROLL OP_1SUB',
+      },
+      {
+        name: 'updates an item in place with a multi-opcode expression',
+        asm: 'OP_3 OP_PICK OP_SHA256 OP_SIZE OP_NIP OP_4 OP_ROLL OP_DROP',
+        expected: 'OP_3 OP_ROLL OP_SHA256 OP_SIZE OP_NIP',
+      },
+      {
+        name: 'keeps copies of items above the updated item as they are',
+        asm: 'OP_3 OP_PICK OP_2 OP_PICK OP_ADD OP_4 OP_ROLL OP_DROP',
+        expected: 'OP_3 OP_ROLL OP_2 OP_PICK OP_ADD',
+      },
+      {
+        name: 'rewrites copies of items below the updated item',
+        asm: 'OP_3 OP_PICK OP_6 OP_PICK OP_ADD OP_4 OP_ROLL OP_DROP',
+        expected: 'OP_3 OP_ROLL OP_5 OP_PICK OP_ADD',
+      },
+      {
+        name: 'does not update an item in place when the expression copies the original item',
+        asm: 'OP_3 OP_PICK OP_4 OP_PICK OP_MUL OP_4 OP_ROLL OP_DROP',
+        expected: 'OP_3 OP_PICK OP_4 OP_PICK OP_MUL OP_4 OP_ROLL OP_DROP',
+      },
+      {
+        name: 'does not update an item in place when the expression reads more than its own items',
+        asm: 'OP_3 OP_PICK OP_DEPTH OP_ADD OP_4 OP_ROLL OP_DROP',
+        expected: 'OP_3 OP_PICK OP_DEPTH OP_ADD OP_4 OP_ROLL OP_DROP',
       },
       {
         name: 'ignores non-safe-integer stack depths before OP_PICK',
@@ -48,28 +73,29 @@ describe('optimiseBytecode()', () => {
     });
   });
 
-  describe('debug information of an in-place increment/decrement', () => {
-    const asm = 'OP_DUP OP_1ADD OP_NIP';
+  describe('debug information of an in-place update', () => {
+    // x -= 3; require(x == 12); followed by the cleanup of the original x
+    const asm = 'OP_DUP OP_3 OP_SUB OP_12 OP_NUMEQUAL OP_NIP';
     const optimise = (sourceTags: SourceTagEntry[] = []): OptimiseBytecodeResult =>
-      optimiseAsm(asm, [{ ip: 2, line: 1 }], sourceTags);
+      optimiseAsm(asm, [{ ip: 5, line: 1 }], sourceTags);
 
-    it('keeps the source location of the kept opcode', () => {
+    it('keeps the source locations of the opcodes it keeps', () => {
       const result = optimise();
-      expect(scriptToAsm(result.script)).toEqual('OP_1ADD');
-      expect(result.locationData).toEqual(locations(asm).slice(1, 2));
+      expect(scriptToAsm(result.script)).toEqual('OP_3 OP_SUB OP_12 OP_NUMEQUAL');
+      expect(result.locationData).toEqual(locations(asm).slice(1, 5));
     });
 
     it('keeps a final require directly after its condition', () => {
-      expect(optimise().requires).toEqual([{ ip: 1, line: 1 }]);
+      expect(optimise().requires).toEqual([{ ip: 4, line: 1 }]);
     });
 
     it('ends a source tag at the last opcode it keeps', () => {
-      const tag = { startIndex: 1, endIndex: 2, kind: SourceTagKind.FOR_UPDATE };
-      expect(optimise([tag]).sourceTags).toEqual([{ ...tag, startIndex: 0, endIndex: 0 }]);
+      const tag = { startIndex: 3, endIndex: 5, kind: SourceTagKind.LOOP_CONDITION };
+      expect(optimise([tag]).sourceTags).toEqual([{ ...tag, startIndex: 2, endIndex: 3 }]);
     });
 
     it('removes a source tag whose opcodes were all removed', () => {
-      const tag = { startIndex: 2, endIndex: 2, kind: SourceTagKind.SCOPE_CLEANUP };
+      const tag = { startIndex: 5, endIndex: 5, kind: SourceTagKind.LOOP_CONDITION };
       expect(optimise([tag]).sourceTags).toEqual([]);
     });
   });
