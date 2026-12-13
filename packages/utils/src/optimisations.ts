@@ -171,10 +171,10 @@ const optimisationReplacements: Array<[string, string] | OptimisationMatcher> = 
   // OP_TUCK leaves the two operands in the opposite order, so this only holds for order-independent comparisons
   ['OP_DUP OP_ROT OP_NUMEQUALVERIFY', 'OP_TUCK OP_NUMEQUALVERIFY'],
 
-  // Replace copy-and-drop around in-place increments and decrements at any depth (e.g. x = x + 1 inside a branch or loop):
-  // <pick n> OP_1ADD/OP_1SUB <drop n+1> => <roll n> OP_1ADD/OP_1SUB
+  // Replace copy-and-drop around in-place updates of a variable at any depth (e.g. x = x + 1 inside a branch or loop):
+  // <pick n> <expression> <drop n+1> => <roll n> <expression>
   // This comes before the deeper drop rules below, which would otherwise match the end of these patterns first
-  updateIncDecInPlace,
+  updateInPlace,
 
   // Replace drops of items deeper in the stack (e.g. from scope cleanup) with shorter equivalents
   ['OP_ROT OP_DROP OP_NIP', 'OP_NIP OP_NIP'],
@@ -205,21 +205,80 @@ function moveDropBeforePush(tokens: string[], index: number): OptimisationMatch 
   return [{ length: 2, replacement: ['OP_DROP', tokens[index]] }];
 }
 
-function updateIncDecInPlace(tokens: string[], index: number): OptimisationMatch | undefined {
+// The expression can be anything that turns the copied value into a single new value, including copies of other
+// variables (see matchExpressionStep)
+function updateInPlace(tokens: string[], index: number): OptimisationMatch | undefined {
   const pick = matchPick(tokens, index);
   if (!pick) return undefined;
 
-  const op = tokens[pick.end];
-  if (op !== 'OP_1ADD' && op !== 'OP_1SUB') return undefined;
-
   const drop = dropTokens(pick.depth + 1);
-  if (!matchesTokens(tokens, pick.end + 1, drop)) return undefined;
+  for (const expression of updatedExpressions(tokens, pick.end, pick.depth)) {
+    if (matchesTokens(tokens, expression.end, drop)) {
+      return [
+        { length: pick.end - index, replacement: rollTokens(pick.depth) },
+        ...expression.parts,
+        { length: drop.length, replacement: [] },
+      ];
+    }
+  }
 
-  return [
-    { length: pick.end - index, replacement: rollTokens(pick.depth) },
-    { length: 1, replacement: [op] },
-    { length: drop.length, replacement: [] },
-  ];
+  return undefined;
+}
+
+interface UpdatedExpression {
+  end: number;
+  parts: OptimisationPart[];
+}
+
+const MAX_EXPRESSION_STEPS = 100;
+
+// Yields every expression from `start` that turns the top stack item into exactly one value, with one part per step
+function* updatedExpressions(tokens: string[], start: number, rolledDepth: number): Generator<UpdatedExpression> {
+  const parts: OptimisationPart[] = [];
+  let height = 1; // the number of stack items that the expression has produced so far
+  let position = start;
+
+  // The step limit keeps the search linear in long runs of opcodes that could all be part of an expression
+  while (parts.length <= MAX_EXPRESSION_STEPS) {
+    if (height === 1) yield { end: position, parts: [...parts] };
+
+    const step = matchExpressionStep(tokens, position, height, rolledDepth);
+    if (!step) return;
+
+    parts.push(step.part);
+    height += step.heightChange;
+    position += step.part.length;
+  }
+}
+
+interface ExpressionStep {
+  part: OptimisationPart;
+  heightChange: number;
+}
+
+// A step can only consume the items that the expression produced itself, but it can copy any item from below them.
+// Those copies are rewritten for when the original variable was rolled from `rolledDepth` instead of copied from it,
+// which moves the items below it up by one. A copy of the original variable itself ends the expression, since the
+// expression might already have consumed it.
+function matchExpressionStep(
+  tokens: string[],
+  position: number,
+  height: number,
+  rolledDepth: number,
+): ExpressionStep | undefined {
+  const pick = matchPick(tokens, position);
+  if (pick) {
+    const depthBelowExpression = pick.depth - height;
+    if (depthBelowExpression === rolledDepth) return undefined;
+
+    const depth = depthBelowExpression > rolledDepth ? pick.depth - 1 : pick.depth;
+    return { part: { length: pick.end - position, replacement: pickTokens(depth) }, heightChange: 1 };
+  }
+
+  const stackEffect = getStackEffect(tokens[position]);
+  if (!stackEffect || stackEffect.pops > height) return undefined;
+
+  return { part: { length: 1, replacement: [tokens[position]] }, heightChange: stackEffect.pushes - stackEffect.pops };
 }
 
 interface Pick {
@@ -237,9 +296,112 @@ function matchPick(tokens: string[], index: number): Pick | undefined {
   return { depth, end: index + 2 };
 }
 
-// <roll n> and <drop n> are the forms of <n> OP_ROLL and <n> OP_ROLL OP_DROP left after the hardcoded stack op rules
+// <pick n>, <roll n> and <drop n> are the forms of <n> OP_PICK, <n> OP_ROLL and <n> OP_ROLL OP_DROP that are left after
+// the hardcoded stack op rules above, e.g. OP_OVER instead of OP_1 OP_PICK
+const pickTokens = (depth: number): string[] => [['OP_DUP'], ['OP_OVER']][depth] ?? [encodeNumber(depth), 'OP_PICK'];
 const rollTokens = (depth: number): string[] => [[], ['OP_SWAP'], ['OP_ROT']][depth] ?? [encodeNumber(depth), 'OP_ROLL'];
 const dropTokens = (depth: number): string[] => [['OP_DROP'], ['OP_NIP']][depth] ?? [...rollTokens(depth), 'OP_DROP'];
+
+interface StackEffect {
+  pops: number;
+  pushes: number;
+}
+
+function getStackEffect(token: string | undefined): StackEffect | undefined {
+  if (token === undefined) return undefined;
+  if (isPush(token)) return { pops: 0, pushes: 1 };
+  return PURE_OPCODE_STACK_EFFECTS.find(({ opcodes }) => opcodes.includes(token));
+}
+
+// Opcodes that replace their `pops` top stack items with `pushes` items that only depend on the popped items and the
+// transaction. Any other opcode (e.g. OP_VERIFY, OP_ROLL, OP_TOALTSTACK or OP_IF) ends an expression.
+// OP_DUP, OP_OVER and OP_PICK are handled separately, because they can read items below the expression.
+const PURE_OPCODE_STACK_EFFECTS: Array<StackEffect & { opcodes: string[] }> = [
+  {
+    pops: 0,
+    pushes: 1,
+    opcodes: ['OP_INPUTINDEX', 'OP_ACTIVEBYTECODE', 'OP_TXVERSION', 'OP_TXINPUTCOUNT', 'OP_TXOUTPUTCOUNT', 'OP_TXLOCKTIME'],
+  },
+  { pops: 1, pushes: 0, opcodes: ['OP_DROP'] },
+  {
+    pops: 1,
+    pushes: 1,
+    opcodes: [
+      'OP_1ADD',
+      'OP_1SUB',
+      'OP_NEGATE',
+      'OP_ABS',
+      'OP_NOT',
+      'OP_0NOTEQUAL',
+      'OP_INVERT',
+      'OP_BIN2NUM',
+      'OP_REVERSEBYTES',
+      'OP_RIPEMD160',
+      'OP_SHA1',
+      'OP_SHA256',
+      'OP_HASH160',
+      'OP_HASH256',
+      'OP_UTXOVALUE',
+      'OP_UTXOBYTECODE',
+      'OP_OUTPOINTTXHASH',
+      'OP_OUTPOINTINDEX',
+      'OP_INPUTBYTECODE',
+      'OP_INPUTSEQUENCENUMBER',
+      'OP_OUTPUTVALUE',
+      'OP_OUTPUTBYTECODE',
+      'OP_UTXOTOKENCATEGORY',
+      'OP_UTXOTOKENCOMMITMENT',
+      'OP_UTXOTOKENAMOUNT',
+      'OP_OUTPUTTOKENCATEGORY',
+      'OP_OUTPUTTOKENCOMMITMENT',
+      'OP_OUTPUTTOKENAMOUNT',
+    ],
+  },
+  { pops: 1, pushes: 2, opcodes: ['OP_SIZE'] },
+  { pops: 2, pushes: 0, opcodes: ['OP_2DROP'] },
+  {
+    pops: 2,
+    pushes: 1,
+    opcodes: [
+      'OP_NIP',
+      'OP_CAT',
+      'OP_NUM2BIN',
+      'OP_AND',
+      'OP_OR',
+      'OP_XOR',
+      'OP_EQUAL',
+      'OP_ADD',
+      'OP_SUB',
+      'OP_MUL',
+      'OP_DIV',
+      'OP_MOD',
+      'OP_LSHIFTNUM',
+      'OP_RSHIFTNUM',
+      'OP_LSHIFTBIN',
+      'OP_RSHIFTBIN',
+      'OP_BOOLAND',
+      'OP_BOOLOR',
+      'OP_NUMEQUAL',
+      'OP_NUMNOTEQUAL',
+      'OP_LESSTHAN',
+      'OP_GREATERTHAN',
+      'OP_LESSTHANOREQUAL',
+      'OP_GREATERTHANOREQUAL',
+      'OP_MIN',
+      'OP_MAX',
+      'OP_CHECKSIG',
+    ],
+  },
+  { pops: 2, pushes: 2, opcodes: ['OP_SWAP', 'OP_SPLIT'] },
+  { pops: 2, pushes: 3, opcodes: ['OP_TUCK'] },
+  { pops: 2, pushes: 4, opcodes: ['OP_2DUP'] },
+  { pops: 3, pushes: 1, opcodes: ['OP_WITHIN', 'OP_CHECKDATASIG'] },
+  { pops: 3, pushes: 3, opcodes: ['OP_ROT'] },
+  { pops: 3, pushes: 6, opcodes: ['OP_3DUP'] },
+  { pops: 4, pushes: 4, opcodes: ['OP_2SWAP'] },
+  { pops: 4, pushes: 6, opcodes: ['OP_2OVER'] },
+  { pops: 6, pushes: 6, opcodes: ['OP_2ROT'] },
+];
 
 // Data pushes are hex tokens in the ASM, and number pushes are OP_0, OP_1NEGATE and OP_1 to OP_16
 function isPush(token: string | undefined): boolean {
