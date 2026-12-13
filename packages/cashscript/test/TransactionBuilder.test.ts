@@ -39,6 +39,7 @@ import { generateWcTransactionObjectFixture } from './fixture/walletconnect/fixt
 import {
   FailedTransactionError,
   InputMissingLockingBytecodeError,
+  InsufficientFundsError,
   OutputBchChangeLockedError,
   OutputTokenChangeLockedError,
   TokensToNonTokenAddressError,
@@ -494,6 +495,23 @@ describe('Transaction Builder', () => {
         expect(builder.outputs.length).toBe(outputCountBefore);
         expect(() => builder.addOpReturnOutput(['hello'])).toThrow(OutputBchChangeLockedError);
       });
+
+      it('should throw InsufficientFundsError when inputs cannot cover outputs and fee', () => {
+        const builder = new TransactionBuilder({ provider })
+          .addInput(randomContractUtxo({ satoshis: 1_000n }), carolUnlocker())
+          .addOutput({ to: bobAddress, amount: 1_000n });
+
+        try {
+          builder.addBchChangeOutputIfNeeded({ to: aliceAddress, feeRate: 1.0 });
+          expect.unreachable();
+        } catch (error) {
+          expect(error).toBeInstanceOf(InsufficientFundsError);
+          const insufficient = error as InsufficientFundsError;
+          expect(insufficient.available).toBe(1_000n);
+          expect(insufficient.shortfall).toBe(insufficient.required - 1_000n);
+          expect(insufficient.shortfall).toBeGreaterThan(0n);
+        }
+      });
     });
 
     describe('token change lock', () => {
@@ -599,6 +617,46 @@ describe('Transaction Builder', () => {
           builder.addTokenChangeOutputIfNeeded({ category: token.category, to: aliceTokenAddress });
         }).toThrow(OutputBchChangeLockedError);
       });
+    });
+  });
+
+  describe('getTxid and getOutputsAsUtxos', () => {
+    it('should return txid and spendable UTXOs (excluding OP_RETURN with preserved vout) for chaining', async () => {
+      const mockProvider = new MockNetworkProvider();
+      const token = randomToken({ amount: 500n });
+      const inputUtxo = mockProvider.addUtxo(aliceTokenAddress, randomUtxo({ satoshis: 10_000n, token }));
+      const aliceUnlocker = new SignatureTemplate(alicePriv).unlockP2PKH();
+
+      const tx1 = new TransactionBuilder({ provider: mockProvider })
+        .addInput(inputUtxo, aliceUnlocker)
+        .addOpReturnOutput(['memo'])
+        .addOutput({ to: aliceTokenAddress, amount: 8_000n, token });
+
+      const expectedTxid = tx1.getTxid();
+      const outputsAsUtxos = tx1.getOutputsAsUtxos();
+
+      expect(outputsAsUtxos).toHaveLength(1);
+      expect(outputsAsUtxos[0]).toMatchObject({ txid: expectedTxid, vout: 1, satoshis: 8_000n, token });
+
+      const tx1Details = await tx1.send();
+      expect(tx1Details.txid).toBe(expectedTxid);
+
+      // Chained transaction directly spends the UTXO returned by getOutputsAsUtxos()
+      const tx2 = new TransactionBuilder({ provider: mockProvider })
+        .addInput(outputsAsUtxos[0], aliceUnlocker)
+        .addOutput({ to: aliceTokenAddress, amount: 7_000n, token });
+      await expect(tx2.send()).resolves.toMatchObject({ txid: tx2.getTxid() });
+    });
+
+    it('should throw when a placeholder unlocker is present', () => {
+      const mockProvider = new MockNetworkProvider();
+      const inputUtxo = mockProvider.addUtxo(aliceAddress, randomUtxo({ satoshis: 10_000n }));
+      const builder = new TransactionBuilder({ provider: mockProvider })
+        .addInput(inputUtxo, placeholderP2PKHUnlocker(aliceAddress))
+        .addOutput({ to: bobAddress, amount: 9_000n });
+
+      expect(() => builder.getTxid()).toThrow('placeholder unlockers');
+      expect(() => builder.getOutputsAsUtxos()).toThrow('placeholder unlockers');
     });
   });
 });

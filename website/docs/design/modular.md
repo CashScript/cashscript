@@ -189,7 +189,7 @@ On the SDK side, every contract in the transaction is a separate `Contract` inst
 
 ```ts
 import { Contract, TransactionBuilder } from 'cashscript';
-import { decodeInt, encodeIntAsFixedBytes } from '@cashscript/utils';
+import { decodeIntFromFixedBytes, encodeIntAsFixedBytes } from '@cashscript/utils';
 import { binToHex, hexToBin, swapEndianness } from '@bitauth/libauth';
 
 const treasury = new Contract(treasuryArtifact, [], { provider });
@@ -214,7 +214,7 @@ const adminUtxo = adminUtxos.find(utxo => utxo.token?.category === adminCategory
 
 // Compute the new treasury state
 const amount = 50_000n;
-const totalWithdrawn = decodeInt(hexToBin(treasuryUtxo.token.nft.commitment)) + amount;
+const totalWithdrawn = decodeIntFromFixedBytes(hexToBin(treasuryUtxo.token.nft.commitment), 8) + amount;
 const newCommitment = binToHex(encodeIntAsFixedBytes(totalWithdrawn, 8));
 
 const txBuilder = new TransactionBuilder({ provider })

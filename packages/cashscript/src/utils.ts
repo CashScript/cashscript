@@ -120,7 +120,7 @@ export function validateOutput(output: Output, network: Network, changeLocks: Re
 
   const minimumAmount = calculateDust(output);
   if (output.amount < minimumAmount) {
-    throw new OutputSatoshisTooSmallError(output.amount, BigInt(minimumAmount));
+    throw new OutputSatoshisTooSmallError(output.amount, minimumAmount);
   }
 
   if (output.token) {
@@ -170,11 +170,16 @@ export function isOpReturnOutput(output: Output): output is Output & { to: Uint8
   return typeof output.to !== 'string' && output.to[0] === Op.OP_RETURN;
 }
 
-export function calculateDust(output: Output): number {
-  const outputSize = getOutputSize(output);
+/**
+ * Calculate the minimum standard satoshi amount (dust threshold) required for an output.
+ *
+ * @param output - The output destination and optional token details (`amount` does not affect dust).
+ * @returns The minimum satoshi amount as a `bigint`.
+ */
+export function calculateDust(output: Omit<Output, 'amount'> & { amount?: bigint }): bigint {
+  const outputSize = getOutputSize({ amount: 0n, ...output });
   // Formula used to calculate the minimum allowed output
-  const dustAmount = 444 + outputSize * 3;
-  return dustAmount;
+  return 444n + BigInt(outputSize) * 3n;
 }
 
 export function getOutputSize(output: Output): number {

@@ -1,4 +1,5 @@
 import { Utxo } from './interfaces.js';
+import { InsufficientFundsError } from './Errors.js';
 import { isFungibleTokenUtxo, isNonTokenUtxo } from './utils.js';
 
 /**
@@ -32,7 +33,7 @@ export function gatherBchUtxos<U extends Utxo>(utxos: U[], amount: bigint): Gath
   }
 
   if (total < amount) {
-    throw new Error('Not enough funds to cover the required amount');
+    throw new InsufficientFundsError(amount, total);
   }
 
   return { utxos: targetUtxos, totalAmount: total };
@@ -67,7 +68,7 @@ export function gatherFungibleTokenUtxos<U extends Utxo>(
   }
 
   if (total < amount) {
-    throw new Error('Not enough fungible tokens to cover the required amount');
+    throw new InsufficientFundsError(amount, total, tokenCategory);
   }
 
   return { utxos: targetUtxos, totalAmount: total };

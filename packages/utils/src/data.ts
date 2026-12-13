@@ -44,6 +44,23 @@ export function decodeInt(encodedInt: Uint8Array, maxLength: number = Infinity):
   return result;
 }
 
+export function decodeIntFromFixedBytes(encodedInt: Uint8Array, byteLength?: number): bigint {
+  if (byteLength !== undefined && encodedInt.length !== byteLength) {
+    throw new Error(`Expected ${byteLength} bytes, got ${encodedInt.length}`);
+  }
+
+  const result = vmNumberToBigInt(encodedInt, {
+    requireMinimalEncoding: false,
+    maximumVmNumberByteLength: Infinity,
+  });
+
+  if (isVmNumberError(result)) {
+    throw new Error(result);
+  }
+
+  return result;
+}
+
 export function encodeString(str: string): Uint8Array {
   return utf8ToBin(str);
 }

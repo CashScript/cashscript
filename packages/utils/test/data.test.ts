@@ -1,5 +1,15 @@
 import { hexToBin, VmNumberError } from '@bitauth/libauth';
-import { decodeBool, decodeInt, decodeString, encodeBool, encodeInt, encodeString, placeholder } from '../src/index.js';
+import {
+  decodeBool,
+  decodeInt,
+  decodeIntFromFixedBytes,
+  decodeString,
+  encodeBool,
+  encodeInt,
+  encodeIntAsFixedBytes,
+  encodeString,
+  placeholder,
+} from '../src/index.js';
 
 describe('data utils', () => {
   describe('encodeBool()', () => {
@@ -66,6 +76,20 @@ describe('data utils', () => {
       const expectedError = VmNumberError.outOfRange;
       expect(() => decodeInt(hexToBin('00000000000000000001'), 8)).toThrow(expectedError);
       expect(() => decodeInt(hexToBin('000001'), 2)).toThrow(expectedError);
+    });
+  });
+
+  describe('decodeIntFromFixedBytes()', () => {
+    it('should round-trip fixed-width encoded integers', () => {
+      expect(decodeIntFromFixedBytes(encodeIntAsFixedBytes(0n, 4), 4)).toEqual(0n);
+      expect(decodeIntFromFixedBytes(encodeIntAsFixedBytes(1n, 4), 4)).toEqual(1n);
+      expect(decodeIntFromFixedBytes(encodeIntAsFixedBytes(-1000n, 4), 4)).toEqual(-1000n);
+      expect(decodeIntFromFixedBytes(encodeIntAsFixedBytes(4722366482869645213696n, 16))).toEqual(4722366482869645213696n);
+      expect(decodeIntFromFixedBytes(hexToBin('00000080'))).toEqual(0n);
+    });
+
+    it('should throw when byteLength does not match', () => {
+      expect(() => decodeIntFromFixedBytes(encodeIntAsFixedBytes(1n, 4), 8)).toThrow('Expected 8 bytes, got 4');
     });
   });
 
