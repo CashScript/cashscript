@@ -1,6 +1,17 @@
-import { BytesType, encodeInt, Op, PrimitiveType, Script, Type } from '@cashscript/utils';
+import { BytesType, encodeInt, Op, PositionHint, PrimitiveType, Script, SingleLocationData, Type } from '@cashscript/utils';
+import { Node } from '../ast/AST.js';
 import { UnaryOperator, BinaryOperator, NullaryOperator } from '../ast/Operator.js';
 import { TimeOp } from '../ast/Globals.js';
+
+export const start = (node: Node): SingleLocationData => ({
+  location: node.location,
+  positionHint: PositionHint.START,
+});
+
+export const end = (node: Node): SingleLocationData => ({
+  location: node.location,
+  positionHint: PositionHint.END,
+});
 
 export function compileTimeOp(op: TimeOp): Script {
   const mapping = {

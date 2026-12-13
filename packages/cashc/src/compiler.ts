@@ -8,7 +8,6 @@ import {
   generateInlineRanges,
   optimiseBytecode,
   scriptToBytecode,
-  sourceMapToLocationData,
 } from '@cashscript/utils';
 import fs, { PathLike } from 'fs';
 import path from 'path';
@@ -20,7 +19,7 @@ import { CashScriptErrorListener, MissingContractError } from './Errors.js';
 import { CashScriptWarningListener, defaultWarningListener } from './Warnings.js';
 import { parseCode, parsePragmas } from './parser.js';
 import { createDiskResolver, createMemoryResolver, ImportResolver, resolveDependencies } from './dependency-resolution.js';
-import GenerateTargetTraversal from './generation/GenerateTargetTraversal.js';
+import { generateTarget } from './generation/generate.js';
 import { FoldGlobalConstantsTraversal } from './semantic/FoldGlobalConstantsTraversal.js';
 import SymbolTableTraversal from './semantic/SymbolTableTraversal.js';
 import UnusedCodeWarningsTraversal from './semantic/UnusedCodeTraversal.js';
@@ -133,17 +132,16 @@ function compileCode(
   ast = ast.accept(new DeadCodeEliminationTraversal()) as Ast;
 
   // Code generation
-  const traversal = new GenerateTargetTraversal({ ...mergedCompilerOptions, disableInlining });
-  ast = ast.accept(traversal) as Ast;
+  const generated = generateTarget(ast, { ...mergedCompilerOptions, disableInlining });
 
   // Bytecode optimisation
   const optimisationResult = optimiseBytecode(
-    traversal.output,
-    sourceMapToLocationData(traversal.sourceMap),
-    traversal.consoleLogs,
-    traversal.requires,
-    traversal.sourceTags,
-    traversal.inlineRanges,
+    generated.script,
+    generated.locationData,
+    generated.consoleLogs,
+    generated.requires,
+    generated.sourceTags,
+    generated.inlineRanges,
     constructorParamLength,
   );
 
@@ -153,7 +151,7 @@ function compileCode(
     logs: optimisationResult.logs,
     requires: optimisationResult.requires,
     sourceTags: generateSourceTags(optimisationResult.sourceTags) || undefined,
-    functions: traversal.frames.length > 0 ? traversal.frames : undefined,
+    functions: generated.frames.length > 0 ? generated.frames : undefined,
     sources: Object.keys(sources).length > 0 ? sources : undefined,
     inlineRanges: generateInlineRanges(optimisationResult.inlineRanges) || undefined,
   };
