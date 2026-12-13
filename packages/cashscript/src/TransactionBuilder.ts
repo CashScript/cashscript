@@ -1,5 +1,6 @@
 import {
   binToHex,
+  decodeAuthenticationInstructions,
   decodeTransaction,
   decodeTransactionUnsafe,
   encodeTransaction,
@@ -19,6 +20,7 @@ import {
   isContractUnlocker,
   isP2PKHUnlocker,
   isPlaceholderUnlocker,
+  SignatureAlgorithm,
   BchChangeOutputOptions,
   TokenChangeOutputOptions,
 } from './interfaces.js';
@@ -30,7 +32,6 @@ import {
   createOpReturnOutput,
   delay,
   generateLibauthSourceOutputs,
-  getOutputSize,
   validateInput,
   validateOutput,
   validateUnlocker,
@@ -46,6 +47,7 @@ import {
   TransactionTooLargeError,
 } from './Errors.js';
 import { DebugResults, debugTransaction } from './debugging.js';
+import SignatureTemplate from './SignatureTemplate.js';
 import { getLibauthTemplate, getBitauthUri } from './libauth-template/LibauthTemplate.js';
 import { createVirtualMachine, DEFAULT_VM_TARGET, VirtualMachineOptions } from './libauth-template/virtual-machine.js';
 import { getWcContractInfo, WcSourceOutput, WcTransactionOptions } from './walletconnect-utils.js';
@@ -188,6 +190,7 @@ export class TransactionBuilder {
    *
    * @param chunks - The data chunks to include after the `OP_RETURN` opcode.
    * @returns This builder for chaining.
+   * @throws If a `0x`-prefixed chunk is not a valid hex string.
    */
   addOpReturnOutput(chunks: string[]): this {
     this.addOutput(createOpReturnOutput(chunks));
@@ -211,7 +214,12 @@ export class TransactionBuilder {
     const totalBchOutputAmount = this.outputs.reduce((total, output) => total + output.amount, 0n);
 
     const tentativeSurplus = totalBchInputAmount - totalBchOutputAmount;
-    const tentativeTransactionSize = this.getTransactionSize();
+
+    // ECDSA signatures vary in length and are regenerated after adding the change output.
+    // Pad each ECDSA input to its maximum signature size and encode directly so CompactSize
+    // boundaries (e.g. 252 -> 253 bytes for unlocking bytecode or output count) are exact.
+    const maxSizeTransaction = this.withMaxSizeEcdsaInputs(this.buildLibauthTransaction(true));
+    const tentativeTransactionSize = BigInt(this.getEncodedTransactionSize(maxSizeTransaction));
     const tentativeFee = BigInt(Math.ceil(changeOutputOptions.feeRate * Number(tentativeTransactionSize)));
     const tentativeChangeAmount = tentativeSurplus - tentativeFee;
 
@@ -221,12 +229,16 @@ export class TransactionBuilder {
       );
     }
 
-    const changeOutputSize = getOutputSize({
+    const tentativeChangeOutput = cashScriptOutputToLibauthOutput({
       to: changeOutputOptions.to,
       amount: tentativeSurplus,
     });
-
-    const transactionSize = tentativeTransactionSize + BigInt(changeOutputSize);
+    const transactionSize = BigInt(
+      this.getEncodedTransactionSize({
+        ...maxSizeTransaction,
+        outputs: [...maxSizeTransaction.outputs, tentativeChangeOutput],
+      }),
+    );
     const calculatedFee = BigInt(Math.ceil(changeOutputOptions.feeRate * Number(transactionSize)));
 
     const changeAmount = tentativeSurplus - calculatedFee;
@@ -257,14 +269,15 @@ export class TransactionBuilder {
    * or BCH change output was already added.
    */
   addTokenChangeOutputIfNeeded(changeOutputOptions: TokenChangeOutputOptions): this {
-    const { category, to } = changeOutputOptions;
+    const category = changeOutputOptions.category.toLowerCase();
+    const { to } = changeOutputOptions;
 
     const inputAmount = this.inputs
-      .filter((input) => input.token?.category === category)
+      .filter((input) => input.token?.category.toLowerCase() === category)
       .reduce((total, input) => total + input.token!.amount, 0n);
 
     const outputAmount = this.outputs
-      .filter((output) => output.token?.category === category)
+      .filter((output) => output.token?.category.toLowerCase() === category)
       .reduce((total, output) => total + output.token!.amount, 0n);
 
     const changeAmount = inputAmount - outputAmount;
@@ -300,6 +313,30 @@ export class TransactionBuilder {
   private getEncodedTransactionSize(transaction: LibauthTransaction): number {
     const placeholderInputCount = this.inputs.filter((input) => isPlaceholderUnlocker(input.unlocker)).length;
     return encodeTransaction(transaction).byteLength + placeholderInputCount * PLACEHOLDER_P2PKH_UNLOCKING_SIZE;
+  }
+
+  // Pad each input's unlocking bytecode for ECDSA signatures up to their maximum BCH low-S length
+  private withMaxSizeEcdsaInputs(transaction: LibauthTransaction): LibauthTransaction {
+    // Max low-S DER signature on BCH (71 bytes) + sighash byte
+    const MAX_ECDSA_SIGNATURE_SIZE = 72;
+
+    const inputs = transaction.inputs.map((txInput, inputIndex) => {
+      const signatureIndices = getEcdsaSignaturePushIndices(this.inputs[inputIndex].unlocker);
+      if (signatureIndices.length === 0) return txInput;
+
+      const instructions = decodeAuthenticationInstructions(txInput.unlockingBytecode);
+      const margin = signatureIndices.reduce((total, index) => {
+        const instruction = instructions[index];
+        const signatureSize = instruction && 'data' in instruction ? instruction.data.length : MAX_ECDSA_SIGNATURE_SIZE;
+        return total + MAX_ECDSA_SIGNATURE_SIZE - signatureSize;
+      }, 0);
+
+      if (margin === 0) return txInput;
+
+      return { ...txInput, unlockingBytecode: new Uint8Array(txInput.unlockingBytecode.length + margin) };
+    });
+
+    return { ...transaction, inputs };
   }
 
   /**
@@ -605,12 +642,14 @@ export class TransactionBuilder {
 
     for (const input of this.inputs) {
       if (input.token?.amount) {
-        tokenInputAmounts[input.token.category] = (tokenInputAmounts[input.token.category] || 0n) + input.token.amount;
+        const category = input.token.category.toLowerCase();
+        tokenInputAmounts[category] = (tokenInputAmounts[category] || 0n) + input.token.amount;
       }
     }
     for (const output of this.outputs) {
       if (output.token?.amount) {
-        tokenOutputAmounts[output.token.category] = (tokenOutputAmounts[output.token.category] || 0n) + output.token.amount;
+        const category = output.token.category.toLowerCase();
+        tokenOutputAmounts[category] = (tokenOutputAmounts[category] || 0n) + output.token.amount;
       }
     }
 
@@ -696,3 +735,18 @@ const logVmResourceUsageTable = (
   console.log('VM Resource usage by inputs:');
   console.table(tableData);
 };
+
+function getEcdsaSignaturePushIndices(unlocker: Unlocker): number[] {
+  const isEcdsaTemplate = (param: unknown): boolean =>
+    param instanceof SignatureTemplate && param.signatureAlgorithm === SignatureAlgorithm.ECDSA;
+
+  // P2PKH unlocking bytecode is <signature> <public key>
+  if (isP2PKHUnlocker(unlocker)) return isEcdsaTemplate(unlocker.template) ? [0] : [];
+
+  // Contract function arguments are pushed in reverse order
+  if (isContractUnlocker(unlocker)) {
+    return unlocker.params.flatMap((param, i, params) => (isEcdsaTemplate(param) ? [params.length - 1 - i] : []));
+  }
+
+  return [];
+}

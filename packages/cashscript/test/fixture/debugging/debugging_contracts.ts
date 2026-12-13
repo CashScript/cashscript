@@ -737,6 +737,28 @@ export const artifactTestInlinedCallingDefined = compileString(CONTRACT_TEST_INL
 export const artifactTestOperationCostOverrun = compileString(CONTRACT_TEST_OPERATION_COST_OVERRUN);
 export const artifactTestControlStackOverflow = compileString(CONTRACT_TEST_CONTROL_STACK_OVERFLOW);
 export const artifactTestFinalRequireDefinedFunction = compileString(CONTRACT_TEST_FINAL_REQUIRE_DEFINED_FUNCTION);
+export const artifactTestLogAfterFailure = compileString(`
+contract Test() {
+  function test_log_after_failed_require(int x) {
+    require(x > 5, "x big");
+    console.log("after", x);
+    require(x < 100, "x small");
+  }
+
+  function test_log_after_division_by_zero(int x) {
+    int y = 10 / x;
+    console.log("after", y);
+    require(y > 1, "y big");
+  }
+}
+`);
+export const artifactTestOnlyParameterCheck = compileString(`
+contract Test() {
+  function spend(bool b) {
+    require(b);
+  }
+}
+`);
 export const artifactTestBudgetMeasurement = compileString(CONTRACT_TEST_BUDGET_MEASUREMENT);
 export const artifactTestSigCheckBudget = compileString(CONTRACT_TEST_SIG_CHECK_BUDGET);
 export const artifactTestDefineOperationCost = compileString(

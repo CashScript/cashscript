@@ -83,6 +83,15 @@ const debugSingleInput = (
     // - the same ip may be executed by multiple function frames, so they are matched against the active frame's logs.
     // - multiple log statements may exist for the same ip, so we need to handle all of them.
     const executedLogs = executedDebugSteps.flatMap((debugStep, index) => {
+      // A step with an error did not complete its instruction, so log entries after it were not reached.
+      // Libauth also repeats the final state at the end of the trace, which should only be matched once.
+      const previousDebugStep = executedDebugSteps[index - 1];
+      const isRepeatedFinalState =
+        index === executedDebugSteps.length - 1 &&
+        debugStep.ip === previousDebugStep?.ip &&
+        debugStep.instructions === previousDebugStep?.instructions;
+      if (debugStep.error || isRepeatedFinalState) return [];
+
       const frame = resolveFrame(artifact, debugStep);
       const logEntries = frame.logs.filter((log) => log.ip === debugStep.ip);
       if (logEntries.length === 0) return [];
