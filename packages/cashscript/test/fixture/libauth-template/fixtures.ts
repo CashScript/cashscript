@@ -359,9 +359,6 @@ export const fixtures: Fixture[] = [
               'pledge': '0x1027',
               'function_index': '0',
             },
-            'keys': {
-              'privateKeys': {},
-            },
           },
           'transaction': {
             'inputs': [
@@ -767,9 +764,6 @@ export const fixtures: Fixture[] = [
               'pk': '0x0373cc07b54c22da627b572a387a20ea190c9382e5e6d48c1d5b89c5cea2c4c088',
               's': '0x65f72c5cce773383b45032a3f9f9255814e3d53ee260056e3232cd89e91a0a84278b35daf8938d47047e7d3bd3407fe90b07dfabf4407947af6fb09730a34c0b61',
               'pkh': '0x512dbb2c8c02efbac8d92431aa0ac33f6b0bf970',
-            },
-            'keys': {
-              'privateKeys': {},
             },
           },
           'transaction': {

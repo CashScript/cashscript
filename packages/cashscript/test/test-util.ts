@@ -10,7 +10,7 @@ import {
 import PQueue from 'p-queue';
 import pRetry from 'p-retry';
 import { Output, Network, SpendableUtxo, Utxo, VmTarget } from '../src/interfaces.js';
-import { network as defaultNetwork, funderAddress, funderPriv } from './fixture/vars.js';
+import { network as defaultNetwork, funderAddress, funderPriv, alicePriv, bobPriv, carolPriv } from './fixture/vars.js';
 import { addressToLockScript, getNetworkPrefix, isNonTokenUtxo, libauthOutputToCashScriptOutput } from '../src/utils.js';
 import { utxoComparator } from '../src/utils.js';
 import MockNetworkProvider from '../src/network/MockNetworkProvider.js';
@@ -134,6 +134,16 @@ export function gatherUtxos<U extends Utxo>(
     total,
     changeAmount,
   };
+}
+
+// Verifies that a generated WalletTemplate does not embed any private keys or Key variables.
+export function expectNoPrivateKeysInTemplate(template: WalletTemplate): void {
+  const serialized = JSON.stringify(template);
+  for (const privKey of [alicePriv, bobPriv, carolPriv]) {
+    expect(serialized).not.toContain(binToHex(privKey));
+  }
+  expect(serialized).not.toContain('"type":"Key"');
+  expect(serialized).not.toContain('"privateKeys"');
 }
 
 // Verifies that direct VM debugging produces the same traces and pass/fail outcomes as

@@ -365,9 +365,6 @@ export const fixtures: Fixture[] = [
                       'function_index': '0',
                       'pkh_bar': '0x512dbb2c8c02efbac8d92431aa0ac33f6b0bf970',
                     },
-                    'keys': {
-                      'privateKeys': {},
-                    },
                   },
                 },
               },
@@ -420,9 +417,6 @@ export const fixtures: Fixture[] = [
                     'bytecode': {
                       'function_index': '1',
                       'pkh_bar': '0x512dbb2c8c02efbac8d92431aa0ac33f6b0bf970',
-                    },
-                    'keys': {
-                      'privateKeys': {},
                     },
                   },
                 },
@@ -615,9 +609,6 @@ export const fixtures: Fixture[] = [
                       'function_index': '0',
                       'pkh_bar': '0x512dbb2c8c02efbac8d92431aa0ac33f6b0bf970',
                     },
-                    'keys': {
-                      'privateKeys': {},
-                    },
                   },
                 },
               },
@@ -670,9 +661,6 @@ export const fixtures: Fixture[] = [
                     'bytecode': {
                       'function_index': '1',
                       'pkh_bar': '0x512dbb2c8c02efbac8d92431aa0ac33f6b0bf970',
-                    },
-                    'keys': {
-                      'privateKeys': {},
                     },
                   },
                 },
@@ -865,9 +853,6 @@ export const fixtures: Fixture[] = [
                       'function_index': '0',
                       'pkh_bar': '0x512dbb2c8c02efbac8d92431aa0ac33f6b0bf970',
                     },
-                    'keys': {
-                      'privateKeys': {},
-                    },
                   },
                 },
               },
@@ -920,9 +905,6 @@ export const fixtures: Fixture[] = [
                     'bytecode': {
                       'function_index': '1',
                       'pkh_bar': '0x512dbb2c8c02efbac8d92431aa0ac33f6b0bf970',
-                    },
-                    'keys': {
-                      'privateKeys': {},
                     },
                   },
                 },
@@ -1065,9 +1047,6 @@ export const fixtures: Fixture[] = [
               'pkh_bar': '0x512dbb2c8c02efbac8d92431aa0ac33f6b0bf970',
               'function_index': '0',
             },
-            'keys': {
-              'privateKeys': {},
-            },
           },
           'transaction': {
             'inputs': [
@@ -1170,9 +1149,6 @@ export const fixtures: Fixture[] = [
                     'bytecode': {
                       'function_index': '1',
                       'pkh_bar': '0x512dbb2c8c02efbac8d92431aa0ac33f6b0bf970',
-                    },
-                    'keys': {
-                      'privateKeys': {},
                     },
                   },
                 },
@@ -1378,9 +1354,6 @@ export const fixtures: Fixture[] = [
                       'function_index': '0',
                       'pkh_bar': '0x512dbb2c8c02efbac8d92431aa0ac33f6b0bf970',
                     },
-                    'keys': {
-                      'privateKeys': {},
-                    },
                   },
                 },
               },
@@ -1421,9 +1394,6 @@ export const fixtures: Fixture[] = [
                     'bytecode': {
                       'function_index': '1',
                       'pkh_bar': '0x512dbb2c8c02efbac8d92431aa0ac33f6b0bf970',
-                    },
-                    'keys': {
-                      'privateKeys': {},
                     },
                   },
                 },
@@ -1628,9 +1598,6 @@ export const fixtures: Fixture[] = [
                       'function_index': '0',
                       'pkh_bar': '0x512dbb2c8c02efbac8d92431aa0ac33f6b0bf970',
                     },
-                    'keys': {
-                      'privateKeys': {},
-                    },
                   },
                 },
               },
@@ -1672,9 +1639,6 @@ export const fixtures: Fixture[] = [
                     'bytecode': {
                       'function_index': '1',
                       'pkh_bar': '0x512dbb2c8c02efbac8d92431aa0ac33f6b0bf970',
-                    },
-                    'keys': {
-                      'privateKeys': {},
                     },
                   },
                 },
@@ -1818,9 +1782,6 @@ export const fixtures: Fixture[] = [
               'pkh_bar': '0x512dbb2c8c02efbac8d92431aa0ac33f6b0bf970',
               'function_index': '1',
             },
-            'keys': {
-              'privateKeys': {},
-            },
           },
           'transaction': {
             'inputs': [
@@ -1876,9 +1837,6 @@ export const fixtures: Fixture[] = [
                     'bytecode': {
                       'function_index': '0',
                       'pkh_bar': '0x512dbb2c8c02efbac8d92431aa0ac33f6b0bf970',
-                    },
-                    'keys': {
-                      'privateKeys': {},
                     },
                   },
                 },
@@ -2132,9 +2090,6 @@ export const fixtures: Fixture[] = [
             'bytecode': {
               'pkh_bar': '0x512dbb2c8c02efbac8d92431aa0ac33f6b0bf970',
               'function_index': '0',
-            },
-            'keys': {
-              'privateKeys': {},
             },
           },
           'transaction': {
