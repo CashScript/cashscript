@@ -320,7 +320,7 @@ You can create an `Artifact` for a fully hand-written contract so it becomes pos
 
 ### Method 2) Custom Unlockers
 
-In the [addInput() method][addInput()] on the TransactionBuilder you can provide a custom `Unlocker`
+To spend from a fully hand-written locking script without creating an artifact for it, you can provide a custom `Unlocker` in the [addInput() method][addInput()] on the TransactionBuilder
 
 ```ts
 transactionBuilder.addInput(utxo: SpendableUtxo, unlocker: Unlocker, options?: InputOptions): this
@@ -337,10 +337,38 @@ interface GenerateUnlockingBytecodeOptions {
   transaction: Transaction;
   sourceOutputs: LibauthOutput[];
   inputIndex: number;
+  usePlaceholderSignatures?: boolean;
 }
 ```
+
+When `usePlaceholderSignatures` is `true`, the TransactionBuilder is estimating the transaction size for `addBchChangeOutputIfNeeded()`. Because ECDSA signatures vary in length, a custom unlocker that uses them should then return placeholder signatures using the `generatePlaceholderSignature()` method of the [SignatureTemplate][SignatureTemplate]. Otherwise the fee can end up slightly below the `feeRate`, which at 1 sat/byte intermittently throws a `TransactionFeePerByteTooLowError`.
+
+#### Example
+```ts
+import { createSighashPreimage, type Unlocker } from 'cashscript';
+import { hash256, Op, scriptToBytecode } from '@cashscript/utils';
+import { alicePub, aliceTemplate } from './somewhere.js';
+
+// A hand-written pay-to-public-key locking script
+const lockingBytecode = scriptToBytecode([alicePub, Op.OP_CHECKSIG]);
+
+const customUnlocker: Unlocker = {
+  generateUnlockingBytecode: ({ transaction, sourceOutputs, inputIndex, usePlaceholderSignatures }) => {
+    if (usePlaceholderSignatures) return scriptToBytecode([aliceTemplate.generatePlaceholderSignature()]);
+
+    const { sighashType } = aliceTemplate;
+    const preimage = createSighashPreimage(transaction, sourceOutputs, inputIndex, lockingBytecode, sighashType);
+    return scriptToBytecode([aliceTemplate.generateSignature(hash256(preimage))]);
+  },
+};
+```
+
+:::note
+Transactions with custom unlockers can be debugged and sent like any other transaction, but `getBitauthUri()` and `getLibauthTemplate()` throw an error for them. For a P2SH locking script, pass the redeem script to `createSighashPreimage()` instead of the locking bytecode.
+:::
 
 
 [BitauthIDE]: https://ide.bitauth.com
 [Cauldron-Swap-SDK]: https://github.com/mr-zwets/Cauldron-Swap-SDK
 [addInput()]: /docs/sdk/transaction-builder#addinput
+[SignatureTemplate]: /docs/sdk/signature-templates

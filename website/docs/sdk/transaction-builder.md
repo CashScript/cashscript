@@ -60,7 +60,7 @@ transactionBuilder.addInput(utxo: SpendableUtxo, unlocker: Unlocker, options?: I
 Adds a single input UTXO to the transaction that can be unlocked using the provided unlocker. The unlocker can be derived from a `SignatureTemplate` or a `Contract` instance's spending functions. The `InputOptions` object can be used to specify the sequence number of the input. The default sequence number is `0xfffffffe` (non-final sequence number).
 
 :::note
-It is possible to create custom unlockers by implementing the `Unlocker` interface. Most use cases however are covered by the `SignatureTemplate` and `Contract` classes.
+It is possible to create [custom unlockers](/docs/design/optimization#method-2-custom-unlockers) by implementing the `Unlocker` interface. Most use cases however are covered by the `SignatureTemplate` and `Contract` classes.
 :::
 
 #### Example
@@ -453,6 +453,6 @@ interface FailedRequireError {
 }
 ```
 
-If you are using an artifact compiled with an older version of `cashc`, the error will always be of the type `FailedTransactionError`. In this case, you can use the `reason` property of the error to determine the reason for the failure.
+If you are using an artifact compiled with an older version of `cashc`, or if a custom unlocker input fails, the error will always be of the type `FailedTransactionError`. In this case, you can use the `reason` property of the error to determine the reason for the failure. For custom unlocker inputs the error also has an `inputIndex` property.
 
 [bitcoin-wiki-timelocks]: https://en.bitcoin.it/wiki/Timelock

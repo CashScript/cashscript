@@ -112,6 +112,12 @@ export class UnlockingBytecodeTooLargeError extends Error {
   }
 }
 
+export class InvalidUnlockingBytecodeError extends Error {
+  constructor(public inputIndex: number) {
+    super(`The unlocker for input #${inputIndex} did not return its unlocking bytecode as a Uint8Array`);
+  }
+}
+
 export class UnlockerLockingBytecodeMismatchError extends Error {
   constructor(
     public inputIndex: number,
@@ -179,8 +185,10 @@ export class FailedTransactionError extends Error {
   constructor(
     public reason: string,
     public bitauthUri: string,
+    public inputIndex?: number,
   ) {
-    super(`${reason}${bitauthUri ? `\n\nBitauth URI: ${bitauthUri}` : ''}`);
+    const location = inputIndex === undefined ? '' : `Error in transaction at input ${inputIndex}.\nReason: `;
+    super(`${location}${reason}${bitauthUri ? `\n\nBitauth URI: ${bitauthUri}` : ''}`);
   }
 }
 
