@@ -30,7 +30,6 @@ import {
   createOpReturnOutput,
   delay,
   generateLibauthSourceOutputs,
-  getOutputSize,
   validateInput,
   validateOutput,
   validateUnlocker,
@@ -188,6 +187,7 @@ export class TransactionBuilder {
    *
    * @param chunks - The data chunks to include after the `OP_RETURN` opcode.
    * @returns This builder for chaining.
+   * @throws If a `0x`-prefixed chunk is not a valid hex string.
    */
   addOpReturnOutput(chunks: string[]): this {
     this.addOutput(createOpReturnOutput(chunks));
@@ -211,7 +211,9 @@ export class TransactionBuilder {
     const totalBchOutputAmount = this.outputs.reduce((total, output) => total + output.amount, 0n);
 
     const tentativeSurplus = totalBchInputAmount - totalBchOutputAmount;
-    const tentativeTransactionSize = this.getTransactionSize();
+
+    const maxSizeTransaction = this.buildLibauthTransaction({ skipChecks: true, usePlaceholderSignatures: true });
+    const tentativeTransactionSize = BigInt(this.getEncodedTransactionSize(maxSizeTransaction));
     const tentativeFee = BigInt(Math.ceil(changeOutputOptions.feeRate * Number(tentativeTransactionSize)));
     const tentativeChangeAmount = tentativeSurplus - tentativeFee;
 
@@ -221,12 +223,16 @@ export class TransactionBuilder {
       );
     }
 
-    const changeOutputSize = getOutputSize({
+    const tentativeChangeOutput = cashScriptOutputToLibauthOutput({
       to: changeOutputOptions.to,
       amount: tentativeSurplus,
     });
-
-    const transactionSize = tentativeTransactionSize + BigInt(changeOutputSize);
+    const transactionSize = BigInt(
+      this.getEncodedTransactionSize({
+        ...maxSizeTransaction,
+        outputs: [...maxSizeTransaction.outputs, tentativeChangeOutput],
+      }),
+    );
     const calculatedFee = BigInt(Math.ceil(changeOutputOptions.feeRate * Number(transactionSize)));
 
     const changeAmount = tentativeSurplus - calculatedFee;
@@ -257,14 +263,15 @@ export class TransactionBuilder {
    * or BCH change output was already added.
    */
   addTokenChangeOutputIfNeeded(changeOutputOptions: TokenChangeOutputOptions): this {
-    const { category, to } = changeOutputOptions;
+    const category = changeOutputOptions.category.toLowerCase();
+    const { to } = changeOutputOptions;
 
     const inputAmount = this.inputs
-      .filter((input) => input.token?.category === category)
+      .filter((input) => input.token?.category.toLowerCase() === category)
       .reduce((total, input) => total + input.token!.amount, 0n);
 
     const outputAmount = this.outputs
-      .filter((output) => output.token?.category === category)
+      .filter((output) => output.token?.category.toLowerCase() === category)
       .reduce((total, output) => total + output.token!.amount, 0n);
 
     const changeAmount = inputAmount - outputAmount;
@@ -292,7 +299,7 @@ export class TransactionBuilder {
    * @returns The size of the transaction in bytes.
    */
   getTransactionSize(): bigint {
-    const transaction = this.buildLibauthTransaction(true);
+    const transaction = this.buildLibauthTransaction({ skipChecks: true });
     return BigInt(this.getEncodedTransactionSize(transaction));
   }
 
@@ -345,7 +352,11 @@ export class TransactionBuilder {
     return binToHex(encodeTransaction(transaction));
   }
 
-  private buildLibauthTransaction(skipChecks: boolean = false): LibauthTransaction {
+  private buildLibauthTransaction(
+    options: { skipChecks?: boolean; usePlaceholderSignatures?: boolean } = {},
+  ): LibauthTransaction {
+    const { skipChecks = false, usePlaceholderSignatures = false } = options;
+
     if (!skipChecks) {
       this.checkFungibleTokenBurn();
       this.checkInputsAndOutputs();
@@ -371,7 +382,7 @@ export class TransactionBuilder {
     const sourceOutputs = generateLibauthSourceOutputs(this.inputs);
 
     const inputScripts = this.inputs.map((input, inputIndex) =>
-      input.unlocker.generateUnlockingBytecode({ transaction, sourceOutputs, inputIndex }),
+      input.unlocker.generateUnlockingBytecode({ transaction, sourceOutputs, inputIndex, usePlaceholderSignatures }),
     );
 
     inputScripts.forEach((script, i) => {
@@ -605,12 +616,14 @@ export class TransactionBuilder {
 
     for (const input of this.inputs) {
       if (input.token?.amount) {
-        tokenInputAmounts[input.token.category] = (tokenInputAmounts[input.token.category] || 0n) + input.token.amount;
+        const category = input.token.category.toLowerCase();
+        tokenInputAmounts[category] = (tokenInputAmounts[category] || 0n) + input.token.amount;
       }
     }
     for (const output of this.outputs) {
       if (output.token?.amount) {
-        tokenOutputAmounts[output.token.category] = (tokenOutputAmounts[output.token.category] || 0n) + output.token.amount;
+        const category = output.token.category.toLowerCase();
+        tokenOutputAmounts[category] = (tokenOutputAmounts[category] || 0n) + output.token.amount;
       }
     }
 
