@@ -345,26 +345,18 @@ When `usePlaceholderSignatures` is `true`, the TransactionBuilder is estimating 
 
 #### Example
 ```ts
-import { createSighashPreimage, type Unlocker } from 'cashscript';
-import { hash256, Op, scriptToBytecode } from '@cashscript/utils';
-import { alicePub, aliceTemplate } from './somewhere.js';
+import { type Unlocker } from 'cashscript';
+import { scriptToBytecode } from '@cashscript/utils';
+import { secret } from './somewhere.js';
 
-// A hand-written pay-to-public-key locking script
-const lockingBytecode = scriptToBytecode([alicePub, Op.OP_CHECKSIG]);
-
+// Unlocks a hand-written hash lock (OP_SHA256 <hash> OP_EQUAL)
 const customUnlocker: Unlocker = {
-  generateUnlockingBytecode: ({ transaction, sourceOutputs, inputIndex, usePlaceholderSignatures }) => {
-    if (usePlaceholderSignatures) return scriptToBytecode([aliceTemplate.generatePlaceholderSignature()]);
-
-    const { sighashType } = aliceTemplate;
-    const preimage = createSighashPreimage(transaction, sourceOutputs, inputIndex, lockingBytecode, sighashType);
-    return scriptToBytecode([aliceTemplate.generateSignature(hash256(preimage))]);
-  },
+  generateUnlockingBytecode: () => scriptToBytecode([secret]),
 };
 ```
 
 :::note
-Transactions with custom unlockers can be debugged and sent like any other transaction, but `getBitauthUri()` and `getLibauthTemplate()` throw an error for them. For a P2SH locking script, pass the redeem script to `createSighashPreimage()` instead of the locking bytecode.
+Transactions with custom unlockers can be debugged and sent like any other transaction, but `getBitauthUri()` and `getLibauthTemplate()` throw an error for them.
 :::
 
 

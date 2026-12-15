@@ -394,7 +394,7 @@ export class TransactionBuilder {
     );
 
     inputScripts.forEach((script, i) => {
-      if (!ArrayBuffer.isView(script)) throw new InvalidUnlockingBytecodeError(i);
+      if (!(script instanceof Uint8Array)) throw new InvalidUnlockingBytecodeError(i);
       if (!skipChecks) this.checkUnlockingBytecodeSize(script);
       transaction.inputs[i].unlockingBytecode = script;
     });

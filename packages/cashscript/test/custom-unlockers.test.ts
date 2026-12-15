@@ -1,7 +1,6 @@
 import { binToHex } from '@bitauth/libauth';
 import { hash256, Op, scriptToBytecode } from '@cashscript/utils';
 import {
-  createSighashPreimage,
   InvalidUnlockingBytecodeError,
   MockNetworkProvider,
   SignatureAlgorithm,
@@ -11,7 +10,7 @@ import {
   type Unlocker,
   type Utxo,
 } from '../src/index.js';
-import { randomUtxo } from '../src/utils.js';
+import { createSighashPreimage, randomUtxo } from '../src/utils.js';
 import { aliceAddress, alicePriv, alicePub } from './fixture/vars.js';
 
 // Hand-written pay-to-public-key locking script without an artifact

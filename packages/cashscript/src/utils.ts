@@ -333,16 +333,6 @@ export function toSigningSerializationType(sighashType: SighashType): number {
   return sighashType | SigningSerializationFlag.forkId;
 }
 
-/**
- * Create the signing serialization (sighash preimage) for a transaction input.
- *
- * @param transaction - The transaction being signed.
- * @param sourceOutputs - The outputs being spent by all of the transaction's inputs.
- * @param inputIndex - The index of the input to sign.
- * @param coveredBytecode - The bytecode covered by the signature (the redeem script for P2SH inputs).
- * @param sighashType - The sighash type to sign with.
- * @returns The sighash preimage, to be hashed with `hash256` before signing.
- */
 export function createSighashPreimage(
   transaction: Transaction,
   sourceOutputs: LibauthOutput[],
