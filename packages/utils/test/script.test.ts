@@ -7,6 +7,7 @@ import {
   calculateBytesize,
   countOpcodes,
   encodeNullDataScript,
+  generateContractBytecodeScript,
   Op,
   scriptToAsm,
   scriptToBytecode,
@@ -119,7 +120,26 @@ describe('script utils', () => {
     });
   });
 
-  describe.skip('TODO: generateContractBytecodeScript()', () => {});
+  describe('generateContractBytecodeScript()', () => {
+    it('should add the constructor arguments in reverse order before the base script', () => {
+      const baseScript = [Op.OP_HASH160, Op.OP_EQUALVERIFY, Op.OP_CHECKSIG];
+      const encodedConstructorArgs = [hexToBin('01'), hexToBin('02')];
+
+      expect(generateContractBytecodeScript(baseScript, encodedConstructorArgs)).toEqual([
+        hexToBin('02'),
+        hexToBin('01'),
+        ...baseScript,
+      ]);
+    });
+
+    it('should not change the passed constructor arguments', () => {
+      const encodedConstructorArgs = [hexToBin('01'), hexToBin('02')];
+
+      generateContractBytecodeScript([Op.OP_CHECKSIG], encodedConstructorArgs);
+
+      expect(encodedConstructorArgs).toEqual([hexToBin('01'), hexToBin('02')]);
+    });
+  });
 
   describe.skip('TODO: optimiseBytecode()', () => {});
 });
