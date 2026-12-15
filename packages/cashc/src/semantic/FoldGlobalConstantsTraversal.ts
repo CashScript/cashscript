@@ -1,4 +1,4 @@
-import { PrimitiveType } from '@cashscript/utils';
+import { commonType, PrimitiveType } from '@cashscript/utils';
 import {
   BinaryOpNode,
   ConstantDefinitionNode,
@@ -16,7 +16,6 @@ import AstTraversal from '../ast/AstTraversal.js';
 import { GLOBAL_SYMBOL_TABLE } from '../ast/Globals.js';
 import { BinaryOperator, UnaryOperator } from '../ast/Operator.js';
 import { cloneConstantValue } from './LowerGlobalConstantsTraversal.js';
-import { resultingTypeForBinaryOp } from '../utils.js';
 import {
   CashScriptError,
   DivisionByZeroError,
@@ -141,9 +140,9 @@ function foldIntArithmetic(node: BinaryOpNode): LiteralNode {
 }
 
 function typeMismatchError(node: BinaryOpNode, expected: PrimitiveType): CashScriptError {
-  const resultingType = resultingTypeForBinaryOp(node.operator, node.left.type!, node.right.type!);
-  if (resultingType) return new UnsupportedTypeError(node, resultingType, expected);
-  return new UnequalTypeError(node);
+  const operandType = commonType(node.left.type, node.right.type);
+  if (!operandType) return new UnequalTypeError(node);
+  return new UnsupportedTypeError(node, operandType, expected);
 }
 
 function withLocation<T extends LiteralNode>(literal: T, source: Node): T {
