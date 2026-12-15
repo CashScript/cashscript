@@ -1,5 +1,6 @@
 import {
   ArrayType,
+  arrayType,
   BytesType,
   explicitlyCastable,
   implicitlyCastable,
@@ -172,9 +173,21 @@ describe('type utilities', () => {
     });
   });
 
-  describe.skip('TODO: resultingType()', () => {});
+  describe('arrayType()', () => {
+    it('returns the type that all elements can be implicitly cast to', () => {
+      expect(arrayType([PrimitiveType.INT, PrimitiveType.INT])).toEqual(PrimitiveType.INT);
+      expect(arrayType([new BytesType(4), new BytesType()])).toEqual(new BytesType());
+      expect(arrayType([new BytesType(4), new BytesType(8), new BytesType(4)])).toEqual(new BytesType());
+    });
 
-  describe.skip('TODO: arrayType()', () => {});
+    it('returns undefined for empty arrays', () => {
+      expect(arrayType([])).toBeUndefined();
+    });
+
+    it('returns undefined for incompatible elements', () => {
+      expect(arrayType([PrimitiveType.INT, PrimitiveType.STRING])).toBeUndefined();
+    });
+  });
 
   describe('implicitlyCastableSignature()', () => {
     it('can cast signatures if all types can be cast', () => {
