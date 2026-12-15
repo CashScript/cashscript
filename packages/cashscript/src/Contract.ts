@@ -195,11 +195,13 @@ class ContractInternal<
         transaction,
         sourceOutputs,
         inputIndex,
+        usePlaceholderSignatures,
       }: GenerateUnlockingBytecodeOptions): Uint8Array => {
         const bytecode = hexToBin(this.bytecode);
 
         const completeArgs = encodedArgs.map((arg) => {
           if (!(arg instanceof SignatureTemplate)) return arg;
+          if (usePlaceholderSignatures) return arg.generatePlaceholderSignature();
 
           // Generate transaction signature from SignatureTemplate
           const preimage = createSighashPreimage(transaction, sourceOutputs, inputIndex, bytecode, arg.sighashType);

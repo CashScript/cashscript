@@ -157,7 +157,7 @@ transactionBuilder.addOutputs([
 transactionBuilder.addOpReturnOutput(chunks: string[]): this
 ```
 
-Adds an OP_RETURN output to the transaction with the provided data chunks in string format. If the string is `0x`-prefixed, it is treated as a hex string. Otherwise it is treated as a UTF-8 string.
+Adds an OP_RETURN output to the transaction with the provided data chunks in string format. If the string is `0x`-prefixed, it is treated as a hex string, and an error is thrown if it is not valid hex. Otherwise it is treated as a UTF-8 string.
 
 #### Example
 ```ts
@@ -303,14 +303,22 @@ If you want to debug a transaction locally instead of sending it to the network,
 
 ### getBitauthUri()
 ```ts
-transactionBuilder.getBitauthUri(): string
+transactionBuilder.getBitauthUri(options?: BitauthTemplateOptions): string
+```
+
+```ts
+interface BitauthTemplateOptions {
+  includePrivateKeys?: boolean;
+}
 ```
 
 If you prefer a lower-level debugging experience, you can call the `getBitauthUri()` function on the transaction. This will return a URI that can be opened in the BitAuth IDE. This URI is also displayed in the console whenever a transaction fails.
 You can read more about debugging transactions on the [debugging page](/docs/guides/debugging).
 
+By default, contract `SignatureTemplate` arguments are exported as hardcoded signatures rather than private keys. Pass `{ includePrivateKeys: true }` if you want BitAuth IDE to re-sign the transaction as you edit bytecode.
+
 :::caution
-It is unsafe to debug transactions on mainnet using the BitAuth IDE as private keys will be exposed to BitAuth IDE and transmitted over the network.
+Do not enable `includePrivateKeys` for mainnet transactions using real private keys, as those private keys will be exposed in the BitAuth URI and transmitted to BitAuth IDE.
 :::
 
 ### getVmResourceUsage()

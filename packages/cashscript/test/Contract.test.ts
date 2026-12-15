@@ -1,4 +1,4 @@
-import { decodeTransactionUnsafe, hexToBin } from '@bitauth/libauth';
+import { binToHex, decodeTransactionUnsafe, hexToBin } from '@bitauth/libauth';
 import { placeholder } from '@cashscript/utils';
 import {
   Contract,
@@ -6,6 +6,7 @@ import {
   MockNetworkProvider,
   Network,
   randomUtxo,
+  SignatureAlgorithm,
   SignatureTemplate,
   TransactionBuilder,
 } from '../src/index.js';
@@ -224,6 +225,22 @@ describe('Contract', () => {
           '4135fac4118af15e0d66f30548dd0c31e1108f3389af96bb9db4f2305706e18fe52cc7163f6440fae98c48332d09c30380527a90604f14b4b3fc0c3aa0884c9c0a61210373cc07b54c22da627b572a387a20ea190c9382e5e6d48c1d5b89c5cea2c4c0881914512dbb2c8c02efbac8d92431aa0ac33f6b0bf97078a988ac',
         ),
       );
+    });
+
+    it('uses placeholder signatures when usePlaceholderSignatures is true', () => {
+      const ecdsaTemplate = new SignatureTemplate(alicePriv, undefined, SignatureAlgorithm.ECDSA);
+      const signSpy = vi.spyOn(ecdsaTemplate, 'generateSignature');
+      const unlocker = instance.unlock.spend(alicePub, ecdsaTemplate);
+
+      const placeholderScript = unlocker.generateUnlockingBytecode({
+        transaction: { inputs: [], locktime: 0, outputs: [], version: 2 },
+        sourceOutputs: [],
+        inputIndex: 0,
+        usePlaceholderSignatures: true,
+      });
+
+      expect(signSpy).not.toHaveBeenCalled();
+      expect(placeholderScript).toEqual(hexToBin(`48${'00'.repeat(72)}21${binToHex(alicePub)}19${instance.bytecode}`));
     });
   });
 });

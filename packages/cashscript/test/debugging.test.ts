@@ -27,6 +27,8 @@ import {
   artifactTestOperationCostOverrun,
   artifactTestControlStackOverflow,
   artifactTestFinalRequireDefinedFunction,
+  artifactTestLogAfterFailure,
+  artifactTestOnlyParameterCheck,
   artifactTestBudgetMeasurement,
   artifactTestSigCheckBudget,
   artifactTestDefineOperationCost,
@@ -256,6 +258,60 @@ describe('Debugging tests', () => {
       expect(transaction).toLog(new RegExp('^\\[Input #0] Test.cash:29 for i: 0 sum: 0$'));
       expect(transaction).toLog(new RegExp('^\\[Input #0] Test.cash:29 for i: 1 sum: 1$'));
       expect(transaction).toLog(new RegExp('^\\[Input #0] Test.cash:29 for i: 2 sum: 3$'));
+    });
+
+    it('should not log console.log statements after a failing require statement', async () => {
+      const contract = new Contract(artifactTestLogAfterFailure, [], { provider });
+      const utxo = provider.addUtxo(contract.address, randomUtxo());
+
+      const transaction = new TransactionBuilder({ provider })
+        .addInput(utxo, contract.unlock.test_log_after_failed_require(1n))
+        .addOutput({ to: contract.address, amount: 10000n });
+
+      expect(transaction).not.toLog();
+      expect(transaction).toFailRequireWith('Failing statement: require(x > 5, "x big")');
+    });
+
+    it('should not log console.log statements after a division by zero', async () => {
+      const contract = new Contract(artifactTestLogAfterFailure, [], { provider });
+      const utxo = provider.addUtxo(contract.address, randomUtxo());
+
+      const transaction = new TransactionBuilder({ provider })
+        .addInput(utxo, contract.unlock.test_log_after_division_by_zero(0n))
+        .addOutput({ to: contract.address, amount: 10000n });
+
+      expect(transaction).not.toLog();
+      expect(() => transaction.debug()).toThrow(
+        expect.objectContaining({
+          libauthErrorMessage: expect.stringContaining(AuthenticationErrorCommon.divisionByZero),
+        }),
+      );
+    });
+
+    it('should log a console.log statement at the final instruction pointer only once', () => {
+      // Libauth's vm.debug() appends the final state a second time at the end of the trace
+      const artifact = {
+        ...artifactTestOnlyParameterCheck,
+        debug: {
+          ...artifactTestOnlyParameterCheck.debug!,
+          logs: [{ ip: 1, line: 4, data: ['done'] }],
+        },
+      };
+      const contract = new Contract(artifact, [], { provider });
+      const utxo = provider.addUtxo(contract.address, randomUtxo());
+
+      const transaction = new TransactionBuilder({ provider })
+        .addInput(utxo, contract.unlock.spend(true))
+        .addOutput({ to: contract.address, amount: 10000n });
+
+      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+      try {
+        transaction.debug();
+        expect(logSpy).toHaveBeenCalledTimes(1);
+        expect(logSpy).toHaveBeenCalledWith('[Input #0] Test.cash:4 done');
+      } finally {
+        logSpy.mockRestore();
+      }
     });
 
     it.todo('should log intermediate results that get optimised out inside a loop');
@@ -786,6 +842,19 @@ describe('Debugging tests', () => {
         .addOutput({ to: contract.address, amount: 1000n });
 
       expect(transaction).not.toFailRequire();
+    });
+
+    it('should build a template, debug, and send a function that only consists of a parameter type check', async () => {
+      const contract = new Contract(artifactTestOnlyParameterCheck, [], { provider });
+      const contractUtxo = provider.addUtxo(contract.address, randomUtxo());
+
+      const transaction = new TransactionBuilder({ provider })
+        .addInput(contractUtxo, contract.unlock.spend(true))
+        .addOutput({ to: contract.address, amount: 1000n });
+
+      expect(() => transaction.getLibauthTemplate()).not.toThrow();
+      expect(transaction).not.toFailRequire();
+      await expect(transaction.send()).resolves.toBeDefined();
     });
   });
 

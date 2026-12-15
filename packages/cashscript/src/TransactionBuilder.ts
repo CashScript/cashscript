@@ -21,6 +21,7 @@ import {
   isPlaceholderUnlocker,
   BchChangeOutputOptions,
   TokenChangeOutputOptions,
+  BitauthTemplateOptions,
 } from './interfaces.js';
 import { PLACEHOLDER_P2PKH_UNLOCKING_SIZE } from './constants.js';
 import { MockNetworkProvider, NetworkProvider } from './network/index.js';
@@ -30,7 +31,6 @@ import {
   createOpReturnOutput,
   delay,
   generateLibauthSourceOutputs,
-  getOutputSize,
   validateInput,
   validateOutput,
   validateUnlocker,
@@ -47,6 +47,7 @@ import {
   TransactionTooLargeError,
 } from './Errors.js';
 import { DebugResults, debugTransaction } from './debugging.js';
+import SignatureTemplate from './SignatureTemplate.js';
 import { getLibauthTemplate, getBitauthUri } from './libauth-template/LibauthTemplate.js';
 import { createVirtualMachine, DEFAULT_VM_TARGET, VirtualMachineOptions } from './libauth-template/virtual-machine.js';
 import { getWcContractInfo, WcSourceOutput, WcTransactionOptions } from './walletconnect-utils.js';
@@ -189,6 +190,7 @@ export class TransactionBuilder {
    *
    * @param chunks - The data chunks to include after the `OP_RETURN` opcode.
    * @returns This builder for chaining.
+   * @throws If a `0x`-prefixed chunk is not a valid hex string.
    */
   addOpReturnOutput(chunks: string[]): this {
     this.addOutput(createOpReturnOutput(chunks));
@@ -212,7 +214,9 @@ export class TransactionBuilder {
     const totalBchOutputAmount = this.outputs.reduce((total, output) => total + output.amount, 0n);
 
     const tentativeSurplus = totalBchInputAmount - totalBchOutputAmount;
-    const tentativeTransactionSize = this.getTransactionSize();
+
+    const maxSizeTransaction = this.buildLibauthTransaction({ skipChecks: true, usePlaceholderSignatures: true });
+    const tentativeTransactionSize = BigInt(this.getEncodedTransactionSize(maxSizeTransaction));
     const tentativeFee = BigInt(Math.ceil(changeOutputOptions.feeRate * Number(tentativeTransactionSize)));
     const tentativeChangeAmount = tentativeSurplus - tentativeFee;
 
@@ -225,12 +229,16 @@ export class TransactionBuilder {
       );
     }
 
-    const changeOutputSize = getOutputSize({
+    const tentativeChangeOutput = cashScriptOutputToLibauthOutput({
       to: changeOutputOptions.to,
       amount: tentativeSurplus,
     });
-
-    const transactionSize = tentativeTransactionSize + BigInt(changeOutputSize);
+    const transactionSize = BigInt(
+      this.getEncodedTransactionSize({
+        ...maxSizeTransaction,
+        outputs: [...maxSizeTransaction.outputs, tentativeChangeOutput],
+      }),
+    );
     const calculatedFee = BigInt(Math.ceil(changeOutputOptions.feeRate * Number(transactionSize)));
 
     const changeAmount = tentativeSurplus - calculatedFee;
@@ -261,14 +269,15 @@ export class TransactionBuilder {
    * or BCH change output was already added.
    */
   addTokenChangeOutputIfNeeded(changeOutputOptions: TokenChangeOutputOptions): this {
-    const { category, to } = changeOutputOptions;
+    const category = changeOutputOptions.category.toLowerCase();
+    const { to } = changeOutputOptions;
 
     const inputAmount = this.inputs
-      .filter((input) => input.token?.category === category)
+      .filter((input) => input.token?.category.toLowerCase() === category)
       .reduce((total, input) => total + input.token!.amount, 0n);
 
     const outputAmount = this.outputs
-      .filter((output) => output.token?.category === category)
+      .filter((output) => output.token?.category.toLowerCase() === category)
       .reduce((total, output) => total + output.token!.amount, 0n);
 
     const changeAmount = inputAmount - outputAmount;
@@ -296,7 +305,7 @@ export class TransactionBuilder {
    * @returns The size of the transaction in bytes.
    */
   getTransactionSize(): bigint {
-    const transaction = this.buildLibauthTransaction(true);
+    const transaction = this.buildLibauthTransaction({ skipChecks: true });
     return BigInt(this.getEncodedTransactionSize(transaction));
   }
 
@@ -349,7 +358,11 @@ export class TransactionBuilder {
     return binToHex(encodeTransaction(transaction));
   }
 
-  private buildLibauthTransaction(skipChecks: boolean = false): LibauthTransaction {
+  private buildLibauthTransaction(
+    options: { skipChecks?: boolean; usePlaceholderSignatures?: boolean } = {},
+  ): LibauthTransaction {
+    const { skipChecks = false, usePlaceholderSignatures = false } = options;
+
     if (!skipChecks) {
       this.checkFungibleTokenBurn();
       this.checkInputsAndOutputs();
@@ -375,7 +388,7 @@ export class TransactionBuilder {
     const sourceOutputs = generateLibauthSourceOutputs(this.inputs);
 
     const inputScripts = this.inputs.map((input, inputIndex) =>
-      input.unlocker.generateUnlockingBytecode({ transaction, sourceOutputs, inputIndex }),
+      input.unlocker.generateUnlockingBytecode({ transaction, sourceOutputs, inputIndex, usePlaceholderSignatures }),
     );
 
     inputScripts.forEach((script, i) => {
@@ -456,32 +469,37 @@ export class TransactionBuilder {
   }
 
   /**
-   * Build a Bitauth IDE URI that loads the transaction (and all private keys required to sign it)
-   * in the online Bitauth IDE debugger.
+   * Build a Bitauth IDE URI that loads the transaction in the online Bitauth IDE debugger.
    *
-   * WARNING: The URI embeds every private key used in the transaction. Do not share this URI if
-   * the transaction is signed with real private keys.
+   * By default, contract `SignatureTemplate` arguments are embedded as hardcoded signatures so no
+   * private keys are exposed. Pass `{ includePrivateKeys: true }` to embed private keys instead,
+   * which allows editing contract bytecode in-place in Bitauth IDE while keeping signatures valid.
    *
+   * @param options - Optional settings controlling private key inclusion in the generated template.
    * @returns A Bitauth IDE URL for debugging this transaction.
    * @throws If the transaction cannot be built (fee exceeds limit or fungible tokens burned).
    */
-  getBitauthUri(): string {
-    console.warn(
-      'WARNING: it is unsafe to use this Bitauth URI when using real private keys as they are included in the transaction template',
-    );
-    return getBitauthUri(this.getLibauthTemplate());
+  getBitauthUri(options?: BitauthTemplateOptions): string {
+    if (options?.includePrivateKeys && this.hasContractSignatureTemplates()) {
+      console.warn(
+        'WARNING: it is unsafe to use this Bitauth URI when using real private keys as they are included in the transaction template',
+      );
+    }
+
+    return getBitauthUri(this.getLibauthTemplate(options));
   }
 
   /**
    * Build the transaction and return the corresponding libauth `WalletTemplate`. Useful for
    * exporting the transaction to external libauth-compatible tooling.
    *
+   * @param options - Optional settings controlling private key inclusion in the generated template.
    * @returns A libauth `WalletTemplate` describing this transaction.
    * @throws If the transaction cannot be built (fee exceeds limit or fungible tokens burned).
    */
-  getLibauthTemplate(): WalletTemplate {
+  getLibauthTemplate(options?: BitauthTemplateOptions): WalletTemplate {
     const libauthTransaction = this.buildLibauthTransaction();
-    return getLibauthTemplate(this, libauthTransaction);
+    return getLibauthTemplate(this, libauthTransaction, options);
   }
 
   /**
@@ -521,6 +539,13 @@ export class TransactionBuilder {
 
     // The transaction was broadcast successfully, so failing to retrieve it afterwards is not a failed transaction
     return raw ? this.getTxDetails(txid, raw) : this.getTxDetails(txid);
+  }
+
+  private hasContractSignatureTemplates(): boolean {
+    return this.inputs.some(
+      (input) =>
+        isContractUnlocker(input.unlocker) && input.unlocker.params.some((param) => param instanceof SignatureTemplate),
+    );
   }
 
   // Building the link must not replace the error it is attached to
@@ -609,12 +634,14 @@ export class TransactionBuilder {
 
     for (const input of this.inputs) {
       if (input.token?.amount) {
-        tokenInputAmounts[input.token.category] = (tokenInputAmounts[input.token.category] || 0n) + input.token.amount;
+        const category = input.token.category.toLowerCase();
+        tokenInputAmounts[category] = (tokenInputAmounts[category] || 0n) + input.token.amount;
       }
     }
     for (const output of this.outputs) {
       if (output.token?.amount) {
-        tokenOutputAmounts[output.token.category] = (tokenOutputAmounts[output.token.category] || 0n) + output.token.amount;
+        const category = output.token.category.toLowerCase();
+        tokenOutputAmounts[category] = (tokenOutputAmounts[category] || 0n) + output.token.amount;
       }
     }
 
