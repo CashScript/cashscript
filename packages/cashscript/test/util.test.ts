@@ -1,16 +1,21 @@
-import { binToHex } from '@bitauth/libauth';
+import { binToHex, hexToBin } from '@bitauth/libauth';
 import { asmToBytecode, asmToScript, bytecodeToAsm, placeholder } from '@cashscript/utils';
 import {
   InsufficientFundsError,
+  MockNetworkProvider,
+  SignatureTemplate,
+  TransactionBuilder,
   calculateDust,
   gatherBchUtxos,
   gatherFungibleTokenUtxos,
+  getOutputsAsUtxos,
   randomToken,
   randomUtxo,
+  toTxid,
 } from '../src/index.js';
 import { scriptToAddress, createUnlockingBytecode, getInputSize } from '../src/utils.js';
 import { Network } from '../src/interfaces.js';
-import { aliceAddress, alicePkh, alicePub, aliceTokenAddress } from './fixture/vars.js';
+import { aliceAddress, alicePkh, alicePriv, alicePub, aliceTokenAddress } from './fixture/vars.js';
 
 describe('utils', () => {
   describe('getInputSize', () => {
@@ -149,6 +154,47 @@ describe('utils', () => {
           tokenCategory: token.category,
         });
       }
+    });
+  });
+
+  describe('toTxid and getOutputsAsUtxos', () => {
+    it('should return txid and spendable UTXOs (excluding OP_RETURN with preserved vout) for chaining', async () => {
+      const mockProvider = new MockNetworkProvider();
+      const token = randomToken({ amount: 500n });
+      const inputUtxo = mockProvider.addUtxo(aliceTokenAddress, randomUtxo({ satoshis: 10_000n, token }));
+      const aliceUnlocker = new SignatureTemplate(alicePriv).unlockP2PKH();
+
+      const tx1 = new TransactionBuilder({ provider: mockProvider })
+        .addInput(inputUtxo, aliceUnlocker)
+        .addOpReturnOutput(['memo'])
+        .addOutput({ to: aliceTokenAddress, amount: 8_000n, token });
+
+      const tx1Hex = tx1.build();
+      const tx1Bytes = hexToBin(tx1Hex);
+      const expectedTxid = toTxid(tx1Hex);
+      const outputsAsUtxos = getOutputsAsUtxos(tx1Hex);
+
+      expect(toTxid(tx1Bytes)).toBe(expectedTxid);
+      expect(getOutputsAsUtxos(tx1Bytes)).toEqual(outputsAsUtxos);
+      expect(outputsAsUtxos).toHaveLength(1);
+      expect(outputsAsUtxos[0]).toMatchObject({ txid: expectedTxid, vout: 1, satoshis: 8_000n, token });
+
+      const tx1Details = await tx1.send();
+      expect(tx1Details.txid).toBe(expectedTxid);
+
+      // Chained transaction directly spends the UTXO returned by getOutputsAsUtxos()
+      const tx2 = new TransactionBuilder({ provider: mockProvider })
+        .addInput(outputsAsUtxos[0], aliceUnlocker)
+        .addOutput({ to: aliceTokenAddress, amount: 7_000n, token });
+      const tx2Hex = tx2.build();
+      await expect(tx2.send()).resolves.toMatchObject({ txid: toTxid(tx2Hex) });
+    });
+
+    it('should throw on invalid hex or malformed transaction bytes', () => {
+      expect(() => toTxid('not-hex')).toThrow('Invalid transaction hex');
+      expect(() => getOutputsAsUtxos('not-hex')).toThrow('Invalid transaction hex');
+      expect(() => toTxid('deadbeef')).toThrow('Invalid transaction');
+      expect(() => getOutputsAsUtxos(new Uint8Array([0x01, 0x02]))).toThrow('Invalid transaction');
     });
   });
 });

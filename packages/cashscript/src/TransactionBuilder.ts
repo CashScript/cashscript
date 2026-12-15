@@ -7,7 +7,6 @@ import {
   Transaction as LibauthTransaction,
   WalletTemplate,
 } from '@bitauth/libauth';
-import { hash256 } from '@cashscript/utils';
 import {
   Unlocker,
   Output,
@@ -32,8 +31,6 @@ import {
   delay,
   generateLibauthSourceOutputs,
   getOutputSize,
-  isOpReturnOutput,
-  libauthTokenDetailsToCashScriptTokenDetails,
   validateInput,
   validateOutput,
   validateUnlocker,
@@ -350,53 +347,6 @@ export class TransactionBuilder {
   build(): string {
     const transaction = this.buildLibauthTransaction();
     return binToHex(encodeTransaction(transaction));
-  }
-
-  /**
-   * Build the transaction and return its transaction ID (lowercase hex, display byte order).
-   *
-   * @returns The transaction ID as a 64-character hex string.
-   * @throws If any input uses a placeholder unlocker, or if the transaction fails build checks.
-   */
-  getTxid(): string {
-    return this.buildWithTxid().txid;
-  }
-
-  /**
-   * Build the transaction and return its spendable outputs as `SpendableUtxo` objects (with the
-   * computed txid, original `vout`, `satoshis`, `lockingBytecode`, and optional `token`).
-   * Unspendable `OP_RETURN` outputs are excluded while preserving the original `vout` indices of
-   * remaining outputs. Useful for chaining transactions before broadcast.
-   *
-   * @returns The spendable outputs as `SpendableUtxo` objects.
-   * @throws If any input uses a placeholder unlocker, or if the transaction fails build checks.
-   */
-  getOutputsAsUtxos(): SpendableUtxo[] {
-    const { transaction, txid } = this.buildWithTxid();
-
-    return transaction.outputs.flatMap((output, vout): SpendableUtxo[] => {
-      if (isOpReturnOutput(this.outputs[vout])) return [];
-
-      return [
-        {
-          txid,
-          vout,
-          satoshis: output.valueSatoshis,
-          lockingBytecode: binToHex(output.lockingBytecode),
-          ...(output.token ? { token: libauthTokenDetailsToCashScriptTokenDetails(output.token) } : {}),
-        },
-      ];
-    });
-  }
-
-  private buildWithTxid(): { transaction: LibauthTransaction; txid: string } {
-    if (this.inputs.some((input) => isPlaceholderUnlocker(input.unlocker))) {
-      throw new Error('Cannot compute txid for a transaction with placeholder unlockers');
-    }
-
-    const transaction = this.buildLibauthTransaction();
-    const txid = binToHex(hash256(encodeTransaction(transaction)).reverse());
-    return { transaction, txid };
   }
 
   private buildLibauthTransaction(skipChecks: boolean = false): LibauthTransaction {

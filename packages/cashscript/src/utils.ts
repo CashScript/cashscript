@@ -214,6 +214,16 @@ export function libauthOutputToCashScriptOutput(output: LibauthOutput): Output {
   };
 }
 
+export function libauthOutputToSpendableUtxo(output: LibauthOutput, txid: string, vout: number): SpendableUtxo {
+  return {
+    txid,
+    vout,
+    satoshis: output.valueSatoshis,
+    lockingBytecode: binToHex(output.lockingBytecode),
+    ...(output.token ? { token: libauthTokenDetailsToCashScriptTokenDetails(output.token) } : {}),
+  };
+}
+
 export function libauthTokenDetailsToCashScriptTokenDetails(token: LibauthTokenDetails): TokenDetails {
   return {
     ...token,

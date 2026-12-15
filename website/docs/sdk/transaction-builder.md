@@ -294,14 +294,6 @@ const txHex = new TransactionBuilder({ provider, maximumFeeSatoshis })
   .build()
 ```
 
-### getTxid() & getOutputsAsUtxos()
-```ts
-transactionBuilder.getTxid(): string
-transactionBuilder.getOutputsAsUtxos(): SpendableUtxo[]
-```
-
-Computes the transaction ID or returns the spendable outputs as `SpendableUtxo` objects (with `txid`, original `vout`, `satoshis`, `lockingBytecode`, and optional `token`) before broadcasting — useful for chaining transactions. Unspendable `OP_RETURN` outputs are excluded from `getOutputsAsUtxos()` while preserving the original `vout` indices of the remaining outputs. Both methods throw if any input uses a placeholder unlocker.
-
 ### debug()
 ```ts
 transactionBuilder.debug(): Array<DebugResult>
