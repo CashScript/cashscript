@@ -174,8 +174,6 @@ Adds a change output to the transaction if the transaction has enough funds to c
 
 After a BCH change output has been added, no more inputs or outputs can be added to the transaction. This is enforced by the SDK to prevent accidentally invalidating the change calculation.
 
-The fee is calculated as if every ECDSA signature in the transaction has its maximum length (72 bytes), since ECDSA signatures vary in length and are generated again once the change output is added. Inputs with a `placeholderP2PKHUnlocker()` are sized for a 65-byte Schnorr signature, so a wallet that signs them with ECDSA makes the transaction larger than the fee was calculated for.
-
 ```ts
 interface BchChangeOutputOptions {
   to: string | Uint8Array;
