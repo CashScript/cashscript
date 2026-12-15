@@ -496,8 +496,7 @@ export class TransactionBuilder {
    */
   getLibauthTemplate(options?: BitauthTemplateOptions): WalletTemplate {
     const libauthTransaction = this.buildLibauthTransaction();
-    const includePrivateKeys = options?.includePrivateKeys ?? this.options.includePrivateKeysInBitauthUri ?? false;
-    return getLibauthTemplate(this, libauthTransaction, { includePrivateKeys });
+    return getLibauthTemplate(this, libauthTransaction, { includePrivateKeys: this.shouldIncludePrivateKeys(options) });
   }
 
   /**
@@ -539,9 +538,12 @@ export class TransactionBuilder {
     return raw ? this.getTxDetails(txid, raw) : this.getTxDetails(txid);
   }
 
+  private shouldIncludePrivateKeys(options?: BitauthTemplateOptions): boolean {
+    return options?.includePrivateKeys ?? this.options.includePrivateKeysInBitauthUri ?? false;
+  }
+
   private willEmbedPrivateKeys(options?: BitauthTemplateOptions): boolean {
-    const includePrivateKeys = options?.includePrivateKeys ?? this.options.includePrivateKeysInBitauthUri ?? false;
-    if (!includePrivateKeys) return false;
+    if (!this.shouldIncludePrivateKeys(options)) return false;
 
     return this.inputs.some(
       (input) =>
@@ -552,10 +554,9 @@ export class TransactionBuilder {
   // Building the link must not replace the error it is attached to
   private getBitauthUriWithFallback(libauthTransaction?: LibauthTransaction): string {
     try {
-      const includePrivateKeys = this.options.includePrivateKeysInBitauthUri ?? false;
       const template = libauthTransaction
-        ? getLibauthTemplate(this, libauthTransaction, { includePrivateKeys })
-        : this.getLibauthTemplate({ includePrivateKeys });
+        ? getLibauthTemplate(this, libauthTransaction, { includePrivateKeys: this.shouldIncludePrivateKeys() })
+        : this.getLibauthTemplate();
       return getBitauthUri(template);
     } catch {
       return 'Bitauth URI generation failed';

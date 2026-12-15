@@ -163,9 +163,10 @@ export class FailedTransactionError extends Error {
     public bitauthUri: string,
     includePrivateKeyWarning: boolean = false,
   ) {
-    const warning = includePrivateKeyWarning
-      ? '\n\nWARNING: it is unsafe to use this Bitauth URI when using real private keys as they are included in the transaction template'
-      : '';
+    const warning =
+      includePrivateKeyWarning && bitauthUri.startsWith('https://')
+        ? '\n\nWARNING: it is unsafe to use this Bitauth URI when using real private keys as they are included in the transaction template'
+        : '';
     super(`${reason}${bitauthUri ? `${warning}\n\nBitauth URI: ${bitauthUri}` : ''}`);
   }
 }
