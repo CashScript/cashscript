@@ -2,11 +2,7 @@ import { binToHex, decodeTransactionUnsafe, hexToBin, isHex, Transaction as Liba
 import { sha256 } from '@cashscript/utils';
 import { SpendableUtxo, Utxo, Network, VmTarget } from '../interfaces.js';
 import NetworkProvider from './NetworkProvider.js';
-import {
-  addressToLockScript,
-  cashScriptOutputToLibauthOutput,
-  libauthTokenDetailsToCashScriptTokenDetails,
-} from '../utils.js';
+import { addressToLockScript, cashScriptOutputToLibauthOutput, libauthOutputToSpendableUtxo } from '../utils.js';
 import { createVirtualMachine, DEFAULT_VM_TARGET } from '../libauth-template/virtual-machine.js';
 import { NetworkProviderAbsoluteTimelockError } from './errors.js';
 
@@ -116,12 +112,8 @@ export default class MockNetworkProvider implements NetworkProvider {
     this.utxoSet = this.utxoSet.filter((entry) => !spentUtxoEntries.includes(entry));
 
     decodedTransaction.outputs.forEach((output, vout) => {
-      this.addUtxo(binToHex(output.lockingBytecode), {
-        txid,
-        vout,
-        satoshis: output.valueSatoshis,
-        token: output.token && libauthTokenDetailsToCashScriptTokenDetails(output.token),
-      });
+      const utxo = libauthOutputToSpendableUtxo(output, txid, vout);
+      this.addUtxo(utxo.lockingBytecode, utxo);
     });
 
     return txid;

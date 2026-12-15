@@ -41,6 +41,7 @@ import { generateWcTransactionObjectFixture } from './fixture/walletconnect/fixt
 import {
   FailedTransactionError,
   InputMissingLockingBytecodeError,
+  InsufficientFundsError,
   OutputBchChangeLockedError,
   OutputTokenChangeLockedError,
   TokensToNonTokenAddressError,
@@ -512,6 +513,23 @@ describe('Transaction Builder', () => {
 
         expect(builder.outputs.length).toBe(outputCountBefore);
         expect(() => builder.addOpReturnOutput(['hello'])).toThrow(OutputBchChangeLockedError);
+      });
+
+      it('should throw InsufficientFundsError when inputs cannot cover outputs and fee', () => {
+        const builder = new TransactionBuilder({ provider })
+          .addInput(randomContractUtxo({ satoshis: 1_000n }), carolUnlocker())
+          .addOutput({ to: bobAddress, amount: 1_000n });
+
+        try {
+          builder.addBchChangeOutputIfNeeded({ to: aliceAddress, feeRate: 1.0 });
+          expect.unreachable();
+        } catch (error) {
+          expect(error).toBeInstanceOf(InsufficientFundsError);
+          const insufficient = error as InsufficientFundsError;
+          expect(insufficient.available).toBe(1_000n);
+          expect(insufficient.shortfall).toBe(insufficient.required - 1_000n);
+          expect(insufficient.shortfall).toBeGreaterThan(0n);
+        }
       });
     });
 

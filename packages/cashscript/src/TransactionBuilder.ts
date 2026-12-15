@@ -37,6 +37,7 @@ import {
 } from './utils.js';
 import {
   FailedTransactionError,
+  InsufficientFundsError,
   TransactionFeeTooHighError,
   TransactionFeePerByteTooHighError,
   TransactionFeePerByteTooLowError,
@@ -220,7 +221,10 @@ export class TransactionBuilder {
     const tentativeChangeAmount = tentativeSurplus - tentativeFee;
 
     if (tentativeChangeAmount < 0n) {
-      throw new Error(
+      throw new InsufficientFundsError(
+        totalBchOutputAmount + tentativeFee,
+        totalBchInputAmount,
+        undefined,
         `Transaction does not have enough funds to cover the transaction fee rate of ${changeOutputOptions.feeRate} even without adding a change output. Current surplus: ${tentativeSurplus}, current fee: ${tentativeFee}, current change amount: ${tentativeChangeAmount}`,
       );
     }
@@ -287,7 +291,7 @@ export class TransactionBuilder {
       amount: 0n,
       token: { amount: changeAmount, category },
     };
-    changeOutput.amount = BigInt(calculateDust(changeOutput));
+    changeOutput.amount = calculateDust(changeOutput);
 
     this.addOutput(changeOutput);
     this.changeLocks[category] = true;

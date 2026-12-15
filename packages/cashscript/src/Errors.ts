@@ -151,6 +151,24 @@ export class TransactionFeePerByteTooLowError extends Error {
   }
 }
 
+export class InsufficientFundsError extends Error {
+  public readonly shortfall: bigint;
+
+  constructor(
+    public readonly required: bigint,
+    public readonly available: bigint,
+    public readonly tokenCategory?: string,
+    message?: string,
+  ) {
+    const shortfall = required - available;
+    const defaultMessage = tokenCategory
+      ? `Not enough fungible tokens of category ${tokenCategory} to cover the required amount (required: ${required}, available: ${available}, shortfall: ${shortfall})`
+      : `Not enough funds to cover the required amount (required: ${required}, available: ${available}, shortfall: ${shortfall})`;
+    super(message ?? defaultMessage);
+    this.shortfall = shortfall;
+  }
+}
+
 export class NoDebugInformationInArtifactError extends Error {
   constructor() {
     super('No debug information found in artifact, please recompile with cashc version 0.10.0 or newer.');
