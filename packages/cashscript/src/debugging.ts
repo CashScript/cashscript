@@ -59,21 +59,24 @@ const debugSingleInput = (
 ): DebugResult => {
   const fullDebugSteps = vm.debug(program);
 
+  // Libauth's vm.debug() appends the final evaluation result after the step trace (repeating the last
+  // step, or adding a post-script error like cleanstack). Separate it so each trace step appears once.
+  const finalDebugStep = fullDebugSteps[fullDebugSteps.length - 1];
+  const traceSteps = fullDebugSteps.slice(0, -1);
+
   // P2SH executions have 3 phases, we only want the last one (locking script execution)
   // https://libauth.org/types/AuthenticationVirtualMachine.html#__type.debug
   // We additionally require an empty control stack: an invoked function body (OP_INVOKE) also starts at
   // ip 0, but always with a saved return frame on the control stack.
-  const lockingScriptDebugResult = fullDebugSteps.slice(
-    findLastIndex(fullDebugSteps, (state) => state.ip === 0 && state.controlStack.length === 0),
-  );
+  const lockingScriptStartIndex = findLastIndex(traceSteps, (state) => state.ip === 0 && state.controlStack.length === 0);
+  const lockingScriptDebugResult = lockingScriptStartIndex === -1 ? [] : traceSteps.slice(lockingScriptStartIndex);
 
-  // The controlStack determines whether the current debug step is in the executed branch
-  // It also tracks loop / function usage, but for the purpose of determining whether a step was executed,
-  // we only need to check that there are no 'false' items in the control stack.
+  // Keep only steps that actually completed: exclude skipped branches (any 'false' in controlStack)
+  // and errored steps (whose instruction did not complete).
   // https://libauth.org/types/AuthenticationProgramStateControlStack.html
   // https://github.com/bitjson/bch-loops#control-stack
-  const executedDebugSteps = lockingScriptDebugResult.filter((debugStep) =>
-    debugStep.controlStack.every((item) => item !== false),
+  const executedDebugSteps = lockingScriptDebugResult.filter(
+    (debugStep) => !debugStep.error && debugStep.controlStack.every((item) => item !== false),
   );
 
   // P2PKH inputs do not have an artifact, so we skip the console.log handling
@@ -83,15 +86,6 @@ const debugSingleInput = (
     // - the same ip may be executed by multiple function frames, so they are matched against the active frame's logs.
     // - multiple log statements may exist for the same ip, so we need to handle all of them.
     const executedLogs = executedDebugSteps.flatMap((debugStep, index) => {
-      // A step with an error did not complete its instruction, so log entries after it were not reached.
-      // Libauth also repeats the final state at the end of the trace, which should only be matched once.
-      const previousDebugStep = executedDebugSteps[index - 1];
-      const isRepeatedFinalState =
-        index === executedDebugSteps.length - 1 &&
-        debugStep.ip === previousDebugStep?.ip &&
-        debugStep.instructions === previousDebugStep?.instructions;
-      if (debugStep.error || isRepeatedFinalState) return [];
-
       const frame = resolveFrame(artifact, debugStep);
       const logEntries = frame.logs.filter((log) => log.ip === debugStep.ip);
       if (logEntries.length === 0) return [];
@@ -113,20 +107,15 @@ const debugSingleInput = (
     }
   }
 
-  // Instructions in a branch that is not taken are skipped, but still cost operations, so a resource limit can be reached on
-  // one of them. Evaluation stops at the step that raised an error, so that step is kept even if it was skipped.
-  const finalDebugStep = lockingScriptDebugResult[lockingScriptDebugResult.length - 1];
-  const lastExecutedDebugStep = finalDebugStep?.error ? finalDebugStep : executedDebugSteps[executedDebugSteps.length - 1];
-
-  // If an error is present in the last step, that means a require statement in the middle of the function failed
-  if (lastExecutedDebugStep.error) {
+  // If an error is present in the final step, that means an instruction failed (including a require
+  // statement in the middle of the function, or a resource limit reached on a skipped branch)
+  if (finalDebugStep.error) {
     // In Libauth any thrown error gets registered in the instruction that happens right *after* the instruction that
     // caused the error (in other words the OP_VERIFY). We need to decrement the instruction pointer to get the correct
     // failing instruction. When OP_INVOKE triggers a post-operation error (e.g. control stack overflow or op-cost limit),
     // Libauth has already entered the callee at ip 0 with the caller's frame on top of the control stack.
-    const topControlItem = lastExecutedDebugStep.controlStack.at(-1);
-    const failingStep =
-      lastExecutedDebugStep.ip === 0 && typeof topControlItem === 'object' ? topControlItem : lastExecutedDebugStep;
+    const topControlItem = finalDebugStep.controlStack.at(-1);
+    const failingStep = finalDebugStep.ip === 0 && typeof topControlItem === 'object' ? topControlItem : finalDebugStep;
 
     const failingIp = failingStep.ip - 1;
     const failingInstruction = failingStep.instructions[failingIp];
@@ -137,13 +126,13 @@ const debugSingleInput = (
     // implicit final VERIFY. The error message is registered in the next instruction, so we need to increment the
     // instruction pointer to get the correct error message from the require messages in the artifact.
     // Note that we do NOT use this adjusted IP when passing the failing IP into the FailedRequireError.
-    const isNullFail = lastExecutedDebugStep.error.includes(AuthenticationErrorCommon.nonNullSignatureFailure);
+    const isNullFail = finalDebugStep.error.includes(AuthenticationErrorCommon.nonNullSignatureFailure);
     const requireStatementIp = failingIp + (isNullFail && isSignatureCheckWithoutVerify(failingInstruction) ? 1 : 0);
 
     const {
       program: { inputIndex },
       error,
-    } = lastExecutedDebugStep;
+    } = finalDebugStep;
 
     // If there is no artifact, this is a P2PKH debug error, error can occur when final CHECKSIG fails with NULLFAIL or when
     // public key does not match pkh in EQUALVERIFY
@@ -160,7 +149,7 @@ const debugSingleInput = (
       : frame.requires.find((statement) => statement.ip === requireStatementIp);
 
     if (requireStatement) {
-      const callStack = buildCallStack(artifact, lastExecutedDebugStep, frame, requireStatement, failingIp);
+      const callStack = buildCallStack(artifact, finalDebugStep, frame, requireStatement, failingIp);
 
       // Note that we use failingIp here rather than requireStatementIp, see comment above
       throw new FailedRequireError(
@@ -180,12 +169,12 @@ const debugSingleInput = (
   }
 
   // Evaluate the final program state to see if it evaluated successfully
-  const evaluationResult = vm.stateSuccess(lastExecutedDebugStep);
+  const evaluationResult = vm.stateSuccess(finalDebugStep);
 
   // Check if the evaluation failed matches any of the possible failure cases
   if (failedFinalVerify(evaluationResult)) {
     // Only consider steps in the final frame; steps inside OP_INVOKE'd functions have their own instructions and ips
-    const finalFrameSteps = executedDebugSteps.filter((step) => step.instructions === lastExecutedDebugStep.instructions);
+    const finalFrameSteps = executedDebugSteps.filter((step) => step.instructions === finalDebugStep.instructions);
     const finalExecutedVerifyIp = getFinalExecutedVerifyIp(finalFrameSteps);
 
     // The final executed verify instruction points to the "implicit" VERIFY that is added at the end of the script.
@@ -193,13 +182,13 @@ const debugSingleInput = (
     // actual final executed statement (which is *not* the require statement, but the evaluation within)
     const sourcemapInstructionPointer = finalExecutedVerifyIp - 1;
 
-    // logDebugSteps(executedDebugSteps, lastExecutedDebugStep.instructions);
+    // logDebugSteps(executedDebugSteps, finalDebugStep.instructions);
     // console.warn('message', finalExecutedVerifyIp);
     // console.warn(artifact.debug?.requires);
 
     const {
       program: { inputIndex },
-    } = lastExecutedDebugStep;
+    } = finalDebugStep;
 
     // If there is no artifact, this is a P2PKH debug error, final verify can only occur when final CHECKSIG failed
     // Note: due to P2PKHUnlocker implementation, this cannot happen in practice
@@ -207,17 +196,11 @@ const debugSingleInput = (
       throw new FailedTransactionError(evaluationResult, getErrorBitauthUri());
     }
 
-    const frame = resolveFrame(artifact, lastExecutedDebugStep);
+    const frame = resolveFrame(artifact, finalDebugStep);
     const requireStatement = frame.requires.find((message) => message.ip === finalExecutedVerifyIp);
 
     if (requireStatement) {
-      const callStack = buildCallStack(
-        artifact,
-        lastExecutedDebugStep,
-        frame,
-        requireStatement,
-        sourcemapInstructionPointer,
-      );
+      const callStack = buildCallStack(artifact, finalDebugStep, frame, requireStatement, sourcemapInstructionPointer);
 
       throw new FailedRequireError(
         artifact,
