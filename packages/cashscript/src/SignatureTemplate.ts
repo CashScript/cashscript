@@ -59,6 +59,19 @@ export default class SignatureTemplate {
   }
 
   /**
+   * Generate a zero-filled placeholder signature with the maximum length for this template's
+   * signature algorithm (65 bytes for Schnorr, 72 bytes for BCH low-S ECDSA), including the
+   * sighash type byte.
+   *
+   * @returns A zero-filled placeholder signature.
+   */
+  generatePlaceholderSignature(): Uint8Array {
+    // Schnorr: 64 bytes + sighash byte. BCH low-S DER ECDSA: max 71 bytes + sighash byte.
+    const maxSignatureSize = this.signatureAlgorithm === SignatureAlgorithm.SCHNORR ? 65 : 72;
+    return new Uint8Array(maxSignatureSize);
+  }
+
+  /**
    * Sign a raw 32-byte message hash using the template's private key and signature algorithm.
    *
    * @param payload - The 32-byte hash to sign.
@@ -83,7 +96,16 @@ export default class SignatureTemplate {
     const prevOutScript = publicKeyToP2PKHLockingBytecode(this.publicKey);
 
     return {
-      generateUnlockingBytecode: ({ transaction, sourceOutputs, inputIndex }: GenerateUnlockingBytecodeOptions) => {
+      generateUnlockingBytecode: ({
+        transaction,
+        sourceOutputs,
+        inputIndex,
+        usePlaceholderSignatures,
+      }: GenerateUnlockingBytecodeOptions) => {
+        if (usePlaceholderSignatures) {
+          return scriptToBytecode([this.generatePlaceholderSignature(), this.publicKey]);
+        }
+
         const preimage = createSighashPreimage(transaction, sourceOutputs, inputIndex, prevOutScript, this.sighashType);
         const sighash = hash256(preimage);
         const signature = this.generateSignature(sighash);

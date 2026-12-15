@@ -42,6 +42,7 @@ export interface GenerateUnlockingBytecodeOptions {
   transaction: Transaction;
   sourceOutputs: LibauthOutput[];
   inputIndex: number;
+  usePlaceholderSignatures?: boolean;
 }
 
 export interface Unlocker {

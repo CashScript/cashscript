@@ -58,6 +58,16 @@ describe('SignatureTemplate', () => {
     });
   });
 
+  describe('generatePlaceholderSignature', () => {
+    it('should return a 65-byte placeholder for Schnorr and a 72-byte placeholder for ECDSA', () => {
+      const schnorrTemplate = new SignatureTemplate(alicePriv);
+      const ecdsaTemplate = new SignatureTemplate(alicePriv, undefined, SignatureAlgorithm.ECDSA);
+
+      expect(schnorrTemplate.generatePlaceholderSignature()).toEqual(new Uint8Array(65));
+      expect(ecdsaTemplate.generatePlaceholderSignature()).toEqual(new Uint8Array(72));
+    });
+  });
+
   describe('signMessageHash', () => {
     it('should generate a correct signature using Schnorr', () => {
       const signatureTemplate = new SignatureTemplate(alicePriv);
@@ -113,6 +123,22 @@ describe('SignatureTemplate', () => {
           '415cbd7f111be33daa9578ed7ace1b6721a5d14206302c628b1bfc27cfef92a334943504089731b7ce10173be7f22dc175f6d10c8c5a3d1b41a64db09555ebb00d61210373cc07b54c22da627b572a387a20ea190c9382e5e6d48c1d5b89c5cea2c4c088',
         ),
       );
+    });
+
+    it('should use a placeholder signature when usePlaceholderSignatures is true', () => {
+      const ecdsaTemplate = new SignatureTemplate(alicePriv, undefined, SignatureAlgorithm.ECDSA);
+      const unlocker = ecdsaTemplate.unlockP2PKH();
+      const signSpy = vi.spyOn(ecdsaTemplate, 'generateSignature');
+
+      const placeholderScript = unlocker.generateUnlockingBytecode({
+        transaction: { inputs: [], locktime: 0, outputs: [], version: 2 },
+        sourceOutputs: [],
+        inputIndex: 0,
+        usePlaceholderSignatures: true,
+      });
+
+      expect(signSpy).not.toHaveBeenCalled();
+      expect(placeholderScript).toEqual(hexToBin(`48${'00'.repeat(72)}21${binToHex(alicePub)}`));
     });
   });
 });

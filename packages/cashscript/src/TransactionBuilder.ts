@@ -1,6 +1,5 @@
 import {
   binToHex,
-  decodeAuthenticationInstructions,
   decodeTransaction,
   decodeTransactionUnsafe,
   encodeTransaction,
@@ -20,7 +19,6 @@ import {
   isContractUnlocker,
   isP2PKHUnlocker,
   isPlaceholderUnlocker,
-  SignatureAlgorithm,
   BchChangeOutputOptions,
   TokenChangeOutputOptions,
 } from './interfaces.js';
@@ -47,7 +45,6 @@ import {
   TransactionTooLargeError,
 } from './Errors.js';
 import { DebugResults, debugTransaction } from './debugging.js';
-import SignatureTemplate from './SignatureTemplate.js';
 import { getLibauthTemplate, getBitauthUri } from './libauth-template/LibauthTemplate.js';
 import { createVirtualMachine, DEFAULT_VM_TARGET, VirtualMachineOptions } from './libauth-template/virtual-machine.js';
 import { getWcContractInfo, WcSourceOutput, WcTransactionOptions } from './walletconnect-utils.js';
@@ -215,10 +212,7 @@ export class TransactionBuilder {
 
     const tentativeSurplus = totalBchInputAmount - totalBchOutputAmount;
 
-    // ECDSA signatures vary in length and are regenerated after adding the change output.
-    // Pad each ECDSA input to its maximum signature size and encode directly so CompactSize
-    // boundaries (e.g. 252 -> 253 bytes for unlocking bytecode or output count) are exact.
-    const maxSizeTransaction = this.withMaxSizeEcdsaInputs(this.buildLibauthTransaction(true));
+    const maxSizeTransaction = this.buildLibauthTransaction({ skipChecks: true, usePlaceholderSignatures: true });
     const tentativeTransactionSize = BigInt(this.getEncodedTransactionSize(maxSizeTransaction));
     const tentativeFee = BigInt(Math.ceil(changeOutputOptions.feeRate * Number(tentativeTransactionSize)));
     const tentativeChangeAmount = tentativeSurplus - tentativeFee;
@@ -305,7 +299,7 @@ export class TransactionBuilder {
    * @returns The size of the transaction in bytes.
    */
   getTransactionSize(): bigint {
-    const transaction = this.buildLibauthTransaction(true);
+    const transaction = this.buildLibauthTransaction({ skipChecks: true });
     return BigInt(this.getEncodedTransactionSize(transaction));
   }
 
@@ -313,30 +307,6 @@ export class TransactionBuilder {
   private getEncodedTransactionSize(transaction: LibauthTransaction): number {
     const placeholderInputCount = this.inputs.filter((input) => isPlaceholderUnlocker(input.unlocker)).length;
     return encodeTransaction(transaction).byteLength + placeholderInputCount * PLACEHOLDER_P2PKH_UNLOCKING_SIZE;
-  }
-
-  // Pad each input's unlocking bytecode for ECDSA signatures up to their maximum BCH low-S length
-  private withMaxSizeEcdsaInputs(transaction: LibauthTransaction): LibauthTransaction {
-    // Max low-S DER signature on BCH (71 bytes) + sighash byte
-    const MAX_ECDSA_SIGNATURE_SIZE = 72;
-
-    const inputs = transaction.inputs.map((txInput, inputIndex) => {
-      const signatureIndices = getEcdsaSignaturePushIndices(this.inputs[inputIndex].unlocker);
-      if (signatureIndices.length === 0) return txInput;
-
-      const instructions = decodeAuthenticationInstructions(txInput.unlockingBytecode);
-      const margin = signatureIndices.reduce((total, index) => {
-        const instruction = instructions[index];
-        const signatureSize = instruction && 'data' in instruction ? instruction.data.length : MAX_ECDSA_SIGNATURE_SIZE;
-        return total + MAX_ECDSA_SIGNATURE_SIZE - signatureSize;
-      }, 0);
-
-      if (margin === 0) return txInput;
-
-      return { ...txInput, unlockingBytecode: new Uint8Array(txInput.unlockingBytecode.length + margin) };
-    });
-
-    return { ...transaction, inputs };
   }
 
   /**
@@ -382,7 +352,11 @@ export class TransactionBuilder {
     return binToHex(encodeTransaction(transaction));
   }
 
-  private buildLibauthTransaction(skipChecks: boolean = false): LibauthTransaction {
+  private buildLibauthTransaction(
+    options: { skipChecks?: boolean; usePlaceholderSignatures?: boolean } = {},
+  ): LibauthTransaction {
+    const { skipChecks = false, usePlaceholderSignatures = false } = options;
+
     if (!skipChecks) {
       this.checkFungibleTokenBurn();
       this.checkInputsAndOutputs();
@@ -408,7 +382,7 @@ export class TransactionBuilder {
     const sourceOutputs = generateLibauthSourceOutputs(this.inputs);
 
     const inputScripts = this.inputs.map((input, inputIndex) =>
-      input.unlocker.generateUnlockingBytecode({ transaction, sourceOutputs, inputIndex }),
+      input.unlocker.generateUnlockingBytecode({ transaction, sourceOutputs, inputIndex, usePlaceholderSignatures }),
     );
 
     inputScripts.forEach((script, i) => {
@@ -735,18 +709,3 @@ const logVmResourceUsageTable = (
   console.log('VM Resource usage by inputs:');
   console.table(tableData);
 };
-
-function getEcdsaSignaturePushIndices(unlocker: Unlocker): number[] {
-  const isEcdsaTemplate = (param: unknown): boolean =>
-    param instanceof SignatureTemplate && param.signatureAlgorithm === SignatureAlgorithm.ECDSA;
-
-  // P2PKH unlocking bytecode is <signature> <public key>
-  if (isP2PKHUnlocker(unlocker)) return isEcdsaTemplate(unlocker.template) ? [0] : [];
-
-  // Contract function arguments are pushed in reverse order
-  if (isContractUnlocker(unlocker)) {
-    return unlocker.params.flatMap((param, i, params) => (isEcdsaTemplate(param) ? [params.length - 1 - i] : []));
-  }
-
-  return [];
-}
