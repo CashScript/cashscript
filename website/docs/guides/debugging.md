@@ -60,7 +60,7 @@ It's also possible to export the transaction for step-by-step debugging in the B
 const uri = transactionBuilder.getBitauthUri();
 ```
 
-By default, BitAuth URIs embed the generated signatures rather than private keys so real private keys are not exposed. If you are working on chipnet or with test keys and want BitAuth IDE to re-sign the transaction as you edit bytecode in-place, you can opt in via `getBitauthUri({ includePrivateKeys: true })` or `new TransactionBuilder({ provider, includePrivateKeysInBitauthUri: true })`.
+By default, BitAuth URIs embed the generated signatures rather than private keys so real private keys are not exposed. If you are working on chipnet or with test keys and want BitAuth IDE to re-sign the transaction as you edit bytecode in-place, you can opt in via `getBitauthUri({ includePrivateKeys: true })`.
 
 :::caution
 Do not enable `includePrivateKeys` for mainnet transactions using real private keys, as those private keys will be exposed in the BitAuth URI and transmitted to BitAuth IDE.

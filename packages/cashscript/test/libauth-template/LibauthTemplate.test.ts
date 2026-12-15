@@ -37,61 +37,54 @@ describe('Private key configuration in Bitauth templates and URIs', () => {
   const mecenasContract = new Contract(Mecenas, [alicePkh, bobPkh, 10_000n], { provider });
   const mecenasUtxo = provider.addUtxo(mecenasContract.address, randomUtxo({ satoshis: 50_000n }));
 
-  const buildP2pkhTx = (includePrivateKeysInBitauthUri?: boolean, signerPriv = alicePriv): TransactionBuilder =>
-    new TransactionBuilder({ provider, includePrivateKeysInBitauthUri })
+  const buildP2pkhTx = (signerPriv = alicePriv): TransactionBuilder =>
+    new TransactionBuilder({ provider })
       .addInput(p2pkhUtxo, p2pkhContract.unlock.spend(alicePub, new SignatureTemplate(signerPriv)))
       .addOutput({ to: aliceAddress, amount: 9_000n });
 
-  const buildMecenasTx = (includePrivateKeysInBitauthUri: boolean, pledgeAmount = 10_000n): TransactionBuilder =>
-    new TransactionBuilder({ provider, includePrivateKeysInBitauthUri })
+  const buildMecenasTx = (): TransactionBuilder =>
+    new TransactionBuilder({ provider })
       .addInput(mecenasUtxo, mecenasContract.unlock.receive())
-      .addOutput({ to: aliceAddress, amount: pledgeAmount })
+      .addOutput({ to: aliceAddress, amount: 10_000n })
       .addOutput({ to: mecenasContract.address, amount: 39_000n });
 
-  const getFailedRequireMessage = (tx: TransactionBuilder): string => {
-    try {
-      tx.debug();
-    } catch (error) {
-      expect(error).toBeInstanceOf(FailedRequireError);
-      return (error as FailedRequireError).message;
-    }
-    throw new Error('Expected debug() to fail');
-  };
-
-  it('should respect TransactionBuilder includePrivateKeysInBitauthUri and per-call overrides', () => {
-    const defaultTx = buildP2pkhTx();
-    const optInTx = buildP2pkhTx(true);
+  it('should omit private keys by default and include them when includePrivateKeys is true', () => {
+    const tx = buildP2pkhTx();
     const alicePrivHex = binToHex(alicePriv);
 
-    expectNoPrivateKeysInTemplate(defaultTx.getLibauthTemplate());
-    expect(JSON.stringify(defaultTx.getLibauthTemplate({ includePrivateKeys: true }))).toContain(alicePrivHex);
-    expect(JSON.stringify(optInTx.getLibauthTemplate())).toContain(alicePrivHex);
-    expectNoPrivateKeysInTemplate(optInTx.getLibauthTemplate({ includePrivateKeys: false }));
-
-    expect(defaultTx.getBitauthUri()).toBe(optInTx.getBitauthUri({ includePrivateKeys: false }));
-    expect(defaultTx.getBitauthUri({ includePrivateKeys: true })).toBe(optInTx.getBitauthUri());
+    expectNoPrivateKeysInTemplate(tx.getLibauthTemplate());
+    expectNoPrivateKeysInTemplate(tx.getLibauthTemplate({ includePrivateKeys: false }));
+    expect(JSON.stringify(tx.getLibauthTemplate({ includePrivateKeys: true }))).toContain(alicePrivHex);
+    expect(tx.getBitauthUri()).toBe(tx.getBitauthUri({ includePrivateKeys: false }));
+    expect(tx.getBitauthUri({ includePrivateKeys: true })).not.toBe(tx.getBitauthUri());
   });
 
   it('should only warn in getBitauthUri when private keys are actually embedded', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       buildP2pkhTx().getBitauthUri();
-      buildP2pkhTx(true).getBitauthUri({ includePrivateKeys: false });
-      buildMecenasTx(true).getBitauthUri();
+      buildP2pkhTx().getBitauthUri({ includePrivateKeys: false });
+      buildMecenasTx().getBitauthUri({ includePrivateKeys: true });
       expect(warnSpy).not.toHaveBeenCalled();
 
       buildP2pkhTx().getBitauthUri({ includePrivateKeys: true });
-      buildP2pkhTx(true).getBitauthUri();
-      expect(warnSpy).toHaveBeenCalledTimes(2);
+      expect(warnSpy).toHaveBeenCalledTimes(1);
       expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('WARNING: it is unsafe'));
     } finally {
       warnSpy.mockRestore();
     }
   });
 
-  it('should only include the private key warning in debug errors when keys are embedded', () => {
-    expect(getFailedRequireMessage(buildP2pkhTx(false, bobPriv))).not.toContain('WARNING: it is unsafe');
-    expect(getFailedRequireMessage(buildP2pkhTx(true, bobPriv))).toContain('WARNING: it is unsafe');
-    expect(getFailedRequireMessage(buildMecenasTx(true, 5_000n))).not.toContain('WARNING: it is unsafe');
+  it('should omit private keys and the unsafe warning from debug error URIs', () => {
+    const failingTx = buildP2pkhTx(bobPriv);
+    try {
+      failingTx.debug();
+      expect.unreachable('Expected debug() to fail');
+    } catch (error) {
+      expect(error).toBeInstanceOf(FailedRequireError);
+      const failedRequireError = error as FailedRequireError;
+      expect(failedRequireError.message).not.toContain('WARNING: it is unsafe');
+      expect(failedRequireError.bitauthUri).toBe(failingTx.getBitauthUri());
+    }
   });
 });
