@@ -963,7 +963,8 @@
         "find": "['intro', 'split', 'slice', 'cast', 'call', 'new', 'opaque', 'loopVariable', 'loopResult'].includes(x.t) ||",
         "replace": "['intro', 'split', 'slice', 'cast', 'call', 'new'].includes(x.t) ||"
       }
-    ]
+    ],
+    "equivalent": "folding `false && x` to false or `true || x` to true when x is unknown is logically valid (the VM evaluates x too, and can only fail on it), so no claim changes; no output difference in any scan"
   },
   {
     "id": "X06",
@@ -997,7 +998,7 @@
         "replace": "keys.has(key(negate(g))) || concreteBool(g) === true);"
       }
     ],
-    "equivalent": "equivalent: no fact carries a constant guard (a constant branch condition eliminates the branch, a true guard is dropped first), so the test never sees one"
+    "equivalent": "no fact carries a constant guard (a constant branch condition eliminates the branch, a true guard is dropped first), so the test never sees one"
   },
   {
     "id": "X09",
@@ -1005,11 +1006,10 @@
     "edits": [
       {
         "file": "loops.ts",
-        "find": "  if (iterations === 0 && !interpreter.exhausted) {",
-        "replace": "  if (iterations === 0) {"
+        "find": "    if (interpreter.exhausted) interpreter.skipExhausted(part);\n    else interpreter.skip(part, 'unreachable', 'the loop runs zero times');",
+        "replace": "    interpreter.skip(part, 'unreachable', 'the loop runs zero times');"
       }
-    ],
-    "equivalent": "equivalent: once exhausted no statement runs, so a loop is only reached exhausted through its own condition, which then contains an unknown and never folds to false"
+    ]
   },
   {
     "id": "X10",
@@ -1021,7 +1021,7 @@
         "replace": "if (++iterations > interpreter.limits.unroll) return undefined;"
       }
     ],
-    "equivalent": "equivalent: after exhaustion no statement changes a variable, so the condition stays true or becomes unknown and the loop ends in the same undecided result, only later"
+    "equivalent": "after exhaustion no statement changes a variable, so the condition stays true or becomes unknown and the loop ends in the same undecided result, only later"
   },
   {
     "id": "X11",

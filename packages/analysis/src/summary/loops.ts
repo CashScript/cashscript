@@ -68,12 +68,19 @@ function tryUnroll(interpreter: Interpreter, node: LoopNode): { paths: bigint; i
     paths *= interpreter.executeBlock(node.block);
     if (isFor) interpreter.execute(node.update);
   }
-  if (iterations === 0 && !interpreter.exhausted) {
-    interpreter.skip(node.block, 'unreachable', 'the loop runs zero times');
-    if (isFor) interpreter.skip(node.update, 'unreachable', 'the loop runs zero times');
-  }
+  if (iterations === 0) skipLoopBody(interpreter, node);
   if (isFor) interpreter.scopes.pop();
   return { paths, iterations };
+}
+
+// A loop that runs zero times: unreachable, unless the budget ran out on the way (in a `for` init or the condition),
+// in which case nothing computed since is trusted and the body is not analysed
+function skipLoopBody(interpreter: Interpreter, node: LoopNode): void {
+  const parts = node instanceof ForNode ? [node.block, node.update] : [node.block];
+  for (const part of parts) {
+    if (interpreter.exhausted) interpreter.skipExhausted(part);
+    else interpreter.skip(part, 'unreachable', 'the loop runs zero times');
+  }
 }
 
 function evaluateSymbolically(interpreter: Interpreter, node: LoopNode): bigint {

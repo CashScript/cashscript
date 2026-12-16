@@ -1563,4 +1563,27 @@ function five() returns (int) { int r = 2; r = r + 3; return r; }`,
     outputs: [o(1000n), o(2000n)],
     variants: [{ args: [2n], inputs: [S, MF], outputs: [o(1000n), o(2000n)] }],
   },
+  {
+    // a `for` init that runs out of budget, then a constant false condition: the body must still be accounted for
+    name: 'W5 for-loops whose condition does not involve the loop variable',
+    scan: true,
+    src: T5(
+      `function f(int a) {
+  int n = 0;
+  int w = burn(a);
+  for (int i = 0; n > 5; i++) { require(out[0].value == 1); }
+  for (int i = burn(0); n > 5; i++) { require(out[0].value == 2); }
+  for (int i = 0; n < 1; i++) { n = n + 1; require(out[1].value == 1000); }
+  int m = 3;
+  for (int q = burn(1); m > 5; q++) { require(out[0].value == 3); }
+  require(out[0].value == 1000 + w - a);
+}`,
+      '',
+      'function burn(int k) returns (int) { int r = k; r = r + 1; r = r + 1; r = r + 1; r = r - 3; return r; }',
+    ),
+    fn: 'f',
+    args: [1n],
+    inputs: [S, MF],
+    outputs: [o(1000n), o(1000n)],
+  },
 ];

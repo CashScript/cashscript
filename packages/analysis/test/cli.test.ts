@@ -65,7 +65,12 @@ describe('cashcheck command line', () => {
     for (const budget of ['abc', '0', '-5', '1.5', '2000000']) {
       expect(run(['summary', fixture('shapes/multi.cash'), '--budget', budget]).code).toEqual(1);
     }
-    expect(run(['summary', fixture('shapes/multi.cash'), '--max-call-depth', 'x']).code).toEqual(1);
+    // text that is not a whole number is rejected by the flag, even where Number() would read it as one
+    for (const flag of ['--max-call-depth', '--max-unroll', '--time-limit']) {
+      for (const value of ['x', '1e1', '0x10', '']) {
+        expect(run(['summary', fixture('shapes/multi.cash'), flag, value]).err).toMatch(/a whole number/);
+      }
+    }
     expect(run(['summary', fixture('shapes/multi.cash'), '--max-unroll', '5000']).code).toEqual(1);
     const limited = JSON.parse(
       run(['summary', fixture('shapes/multi.cash'), '--json', '--max-call-depth', '2', '--max-unroll', '3']).out,
@@ -74,5 +79,20 @@ describe('cashcheck command line', () => {
     const low = run(['summary', fixture('shapes/helpers.cash'), '--budget', '2']);
     expect(low.code).toEqual(0);
     expect(low.out).toMatch(/ANALYSIS BUDGET EXCEEDED/);
+  });
+
+  it('passes --time-limit to the analysis', () => {
+    // the clock reads 0 when the analysis starts and 2 seconds on every later read
+    let reads = 0;
+    const spy = vi.spyOn(Date, 'now').mockImplementation(() => (reads++ === 0 ? 0 : 2000));
+    try {
+      expect(run(['summary', fixture('shapes/helpers.cash'), '--time-limit', '1000']).out).toMatch(
+        /ANALYSIS BUDGET EXCEEDED/,
+      );
+      reads = 0;
+      expect(run(['summary', fixture('shapes/helpers.cash')]).out).not.toMatch(/ANALYSIS BUDGET EXCEEDED/);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

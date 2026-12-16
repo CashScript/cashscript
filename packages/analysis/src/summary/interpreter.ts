@@ -227,6 +227,11 @@ export class Interpreter {
     }
   }
 
+  // Register every check under `node` as not analysed because the budget ran out
+  skipExhausted(node: Node): void {
+    this.skip(node, 'notAnalysed', BUDGET_EXCEEDED);
+  }
+
   checkText(node: Node, source = this.source): string {
     return node instanceof TimeOpNode && node.isGuard ? INJECTED_GUARD_TEXT : this.text(node, source);
   }

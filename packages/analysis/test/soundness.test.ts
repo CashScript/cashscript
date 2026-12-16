@@ -670,6 +670,27 @@ describe('fifth review', () => {
     expect(f.outputs.map((p) => p.index)).toEqual([{ kind: 'fixed', index: 3 }]);
   });
 
+  it('W5: a for loop whose init runs out of budget leaves its body not analysed, and accounting complete', () => {
+    const code = `function burn(int k) returns (int) { int r = k; r = r + 1; r = r - 1; return r; }
+      contract T() { function f(int a) { int n = 0;
+        for (int i = burn(a); n > 5; i = i + 1) { require(tx.outputs[0].value == 1); }
+        require(tx.outputs[1].value == a); } }`;
+    for (let budget = 1; budget <= 60; budget++) {
+      const f = summarizeString(code, { analysisBudget: budget }).functions[0];
+      expect(f.accounting.complete).toBe(true);
+    }
+    // at budget 5 the budget runs out inside burn, in the init: the condition is a constant, but it is decided after
+    // the budget ran out, so it is not trusted
+    const cut = summarizeString(code, { analysisBudget: 5 }).functions[0];
+    expect(cut.unreachable).toEqual([]);
+    expect(cut.notAnalysed.map((n) => [n.source.text, n.reason])).toEqual([
+      ['require(tx.outputs[0].value == 1);', 'analysis budget exceeded'],
+      ['require(tx.outputs[1].value == a);', 'analysis budget exceeded'],
+    ]);
+    const full = summarizeString(code).functions[0];
+    expect(full.unreachable.map((u) => u.source.text)).toEqual(['require(tx.outputs[0].value == 1);']);
+  });
+
   it('R4-1b: a branch whose condition runs out of budget counts as one control path', () => {
     const code = `function h(int x) returns (int) { int r = x; r = r + 1; r = r + 1; return r; }
       contract T() { function f(int a) {
@@ -686,5 +707,11 @@ describe('fifth review', () => {
         require(tx.outputs[1].value == amount); } }`).functions[0];
     expect(Object.keys(f.definitions)).toEqual(['amount']);
     expect(constrained(output(f, '0'), 'value')[0]).toMatchObject({ value: 'amount' });
+  });
+
+  it('a value rebuilt when a branch value in its index is split keeps its name', () => {
+    const f = summarise(`function f(bool x) { int k = 0; if (x) { k = 1; }
+      int amount = tx.inputs[k].value - 1000; require(tx.outputs[0].value == amount); }`);
+    expect(f.definitions).toEqual({ amount: 'in[1].value - 1000', 'amount#2': 'in[0].value - 1000' });
   });
 });

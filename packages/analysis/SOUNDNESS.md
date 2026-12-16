@@ -7,8 +7,10 @@ as cashc type-checks it; nothing is checked against the bytecode.
 
 **Design invariant: running out of analysis resources may reduce precision but never manufactures a guarantee.** A
 lower budget may only move checks from analysed to not analysed (or keep a claim under more conditions); it never
-changes a value, a condition, a count or reachability. Covered by the budget scan of `test/vm-differential.test.ts`
-(every claim at a lower budget is a claim of the full analysis, possibly with more conditions, no new unreachable
+changes a value, a condition, a count or reachability. One exception is presentation only: a relation is shown on a
+field's row only while no direct check on that field is analysed, so that row entry can appear at a lower budget and
+not at the full one; the relation itself is listed under `relations` at every budget. Covered by the budget scan of
+`test/vm-differential.test.ts` (every claim at a lower budget is a claim of the full analysis, possibly with more conditions, no new unreachable
 check, and true on the VM), the same assertions with the wall-clock guard forced at each of the first 30 statements,
 and mutants R4-1b, R4-1c, R4-1e, R4-1f, R4-1g, N06, N07, N23, X11, X17 (R4-1a and R4-1d are equivalent: each removes
 one of two layers that give an unfinished helper an unknown value, and the other layer covers it). Under the
@@ -60,7 +62,9 @@ A folded value is never stronger than the VM: anything the VM would fail on is n
 Only when (a) a branch condition folds to a constant (computed from constants, or by an `&&`/`||` whose constant
 operand decides it and whose other operand cannot fail, before the budget ran out: E3, E7, T1, R4-1f), (b)
 the conditions of a fact contain a condition and its negation, or a condition folding to false (compared by
-canonical key), or (c) a loop whose condition folds to false runs zero times. Covered by soundness "B3" and the
+canonical key), or (c) a loop whose condition folds to false runs zero times, decided before the budget ran out (a
+`for` whose init runs out of budget leaves its body not analysed, even when its condition is a constant that does not
+read the init: nothing evaluated after the budget ran out is trusted; W5). Covered by soundness "B3" and the
 budget scan (no check is unreachable at a lower budget that is reachable at the full one), R4-1g.
 
 ## How conditions attach to facts

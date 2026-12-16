@@ -210,7 +210,7 @@ contract and 22 hand-counted constructs with an independent walk over the AST, a
 
 ### What is tested against the VM
 
-`test/vm-differential.test.ts` runs 135 contracts (`test/vm-specs.ts`: the shapes of five earlier reviews,
+`test/vm-differential.test.ts` runs 136 contracts (`test/vm-specs.ts`: the shapes of five earlier reviews,
 including every shape that made the summary claim too much, one shape per finding fixed since, nested loops, every
 kind of cast, `this.age` operands, signatures, and the fixture contracts), each with an honest transaction and,
 where a branch or a loop needs it, variants. On the VM of the SDK's `MockNetworkProvider`:
@@ -238,7 +238,9 @@ where a branch or a loop needs it, variants. On the VM of the SDK's `MockNetwork
   forced (by a mocked clock) at each of the first 30 statements, and at call-depth and unroll limits from 0 to 4.
   Every claim of each such summary must hold on the accepted transactions, and the accounting must be complete. For
   the budget and the clock, every claim must also be a claim of the full analysis (possibly under more conditions),
-  no check may become unreachable, and `budgetExceeded` must be true exactly when the analysis stopped early. Under
+  with one exception in presentation: a relation is shown on a field's row only while no direct check on that field
+  is analysed, so that row entry can appear at a lower budget and not at the full one, while the relation itself
+  stays under `relations`. No check may become unreachable, and `budgetExceeded` must be true exactly when the analysis stopped early. Under
   the call-depth and unroll limits a claim may take another, equally true form (a loop row instead of fixed rows, a
   row relative to the active input instead of a fixed one), so only its truth is checked. `BUDGET_SCAN_SMALL`,
   `BUDGET_SCAN_SAMPLES`, `CLOCK_SCAN` and `LIMIT_SCAN` set the scan.
@@ -251,12 +253,12 @@ The number of random transactions per honest one is a constant (`VM_DIFFERENTIAL
 
 **Mutation run.** `pnpm --filter @cashscript/analysis run mutants` plants each bug of `scripts/mutants.json` in a copy
 of the sources and runs the test suite on it: the mutants of the third, fourth and fifth reviews, one per bug class
-found in all five reviews, and seven for running out of budget, 101 in all. 96 are killed, 72 of them by the VM test (22 by it
-alone). The 5 that survive change no output, and each is marked `equivalent` with the reason in
-`scripts/mutants.json`: two remove one of the two layers that give a helper cut short by the budget an unknown value
-(the other layer covers it; removing both, the fourth review's bug, is killed), and three change code that a function
-never reaches in that state (a constant guard on a fact, a loop reached after the budget ran out, unrolling after it
-ran out).
+found in all five reviews, and seven for running out of budget, 101 in all. 96 are killed. 5 survive, none unsound: two each remove
+one of the two layers that give a helper cut short by the budget an unknown value (the other layer covers it;
+removing both, the fourth review's bug, is killed), one folds `false && x` or `true || x` with an unknown `x`, which
+is logically valid, and two change code no function reaches in that state (a constant guard on a fact, unrolling after
+the budget ran out). They change no output in any scan, and each is marked `equivalent` with its reason in
+`scripts/mutants.json`.
 
 ### Future work
 
