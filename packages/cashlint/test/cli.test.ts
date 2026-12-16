@@ -1,0 +1,64 @@
+import { runCli } from '../src/index.js';
+import { fixture } from './helpers.js';
+
+function run(args: string[]): { code: number; out: string; err: string } {
+  let out = '';
+  let err = '';
+  const code = runCli(args, { out: (text) => void (out += text), err: (text) => void (err += text) });
+  return { code, out, err };
+}
+
+describe('cashlint command line', () => {
+  it('prints a text summary and exits 0, observations included', () => {
+    const result = run(['summary', fixture('observations/escrow-shared.cash')]);
+    expect(result.code).toEqual(0);
+    expect(result.out).toMatch(/^EscrowShared {4}escrow-shared\.cash {4}\(cashlint [\d.]+, cashc [\d.]+\)/);
+    expect(result.out).toMatch(/^EscrowShared\.spend\(pubkey pk, sig s\)/m);
+    expect(result.out).toMatch(/\[output-shared-by-inputs\]/);
+  });
+
+  it('prints JSON for one function, with its provenance', () => {
+    const result = run(['summary', fixture('shapes/multi.cash'), '--function', 'inherit', '--json']);
+    expect(result.code).toEqual(0);
+    const json = JSON.parse(result.out);
+    expect(Object.keys(json)).toEqual([
+      'schemaVersion',
+      'provenance',
+      'contract',
+      'file',
+      'constructorParameters',
+      'functions',
+    ]);
+    expect(json.schemaVersion).toEqual(1);
+    expect(json.provenance).toMatchObject({
+      tool: 'cashlint',
+      compilerOptions: { enforceFunctionParameterTypes: true, enforceLocktimeGuard: true },
+      sources: [{ file: 'multi.cash', sha256: expect.stringMatching(/^[0-9a-f]{64}$/) }],
+    });
+    expect(json.functions.map((f: { name: string }) => f.name)).toEqual(['inherit']);
+    expect(Object.keys(json.functions[0])).toContain('accounting');
+  });
+
+  it('passes the compiler options on and records them', () => {
+    const result = run(['summary', fixture('shapes/multi.cash'), '-S', '-L', '--json']);
+    const json = JSON.parse(result.out);
+    expect(json.provenance.compilerOptions).toEqual({ enforceFunctionParameterTypes: false, enforceLocktimeGuard: false });
+    const text = run(['summary', fixture('shapes/multi.cash'), '--skip-enforce-locktime-guard']).out;
+    expect(text).toMatch(/function parameter types enforced on, locktime guard OFF/);
+  });
+
+  it('exits 1 for a missing file, an unknown function and usage errors', () => {
+    expect(run(['summary', 'no-such-file.cash'])).toMatchObject({ code: 1, err: 'No such file: no-such-file.cash\n' });
+    const unknown = run(['summary', fixture('shapes/multi.cash'), '--function', 'nope']);
+    expect(unknown).toMatchObject({ code: 1, err: "Function 'nope' not found in contract Multi\n" });
+    expect(run(['summary']).code).toEqual(1);
+    expect(run(['lint']).code).toEqual(1);
+  });
+
+  it('exits 1 with the compiler error, without an internal-error prefix, when the contract does not compile', () => {
+    const result = run(['summary', fixture('invalid/does-not-compile.cash')]);
+    expect(result.code).toEqual(1);
+    expect(result.err).toMatch(/^Type 'bytes1' can not be assigned to variable of type 'int' at Line 4/);
+    expect(result.err).not.toMatch(/Internal error/);
+  });
+});

@@ -1,0 +1,10 @@
+// Value and token conservation: relations over several fields
+contract Conservation() {
+    function spend() {
+        require(this.activeInputIndex == 0);
+        require(tx.outputs[0].lockingBytecode == tx.inputs[0].lockingBytecode);
+        int paid = tx.inputs[0].value - tx.outputs[0].value;
+        require(paid <= 10000);
+        require(tx.outputs[0].tokenAmount + tx.outputs[1].tokenAmount == tx.inputs[0].tokenAmount);
+    }
+}

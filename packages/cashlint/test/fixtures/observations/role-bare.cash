@@ -1,0 +1,6 @@
+// input 1 is identified by a bare 32-byte category only
+contract RoleBare(bytes32 adminCategory) {
+    function spend() {
+        require(tx.inputs[1].tokenCategory == adminCategory);
+    }
+}

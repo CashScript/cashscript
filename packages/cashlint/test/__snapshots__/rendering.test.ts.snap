@@ -1,0 +1,234 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`rendering > renders JSON with a schema version and provenance 1`] = `
+{
+  "constructorParameters": [
+    {
+      "name": "adminCategory",
+      "type": "bytes32",
+    },
+  ],
+  "contract": "RoleBare",
+  "file": "role-bare.cash",
+  "functions": [
+    {
+      "accounting": {
+        "analysed": 1,
+        "checks": 1,
+        "complete": true,
+        "notAnalysed": 0,
+        "unreachable": 0,
+      },
+      "activeInputIndex": {
+        "kind": "free",
+      },
+      "controlPaths": "1",
+      "definitions": {},
+      "furtherOutputs": {
+        "fromIndex": 0,
+        "kind": "unconstrained",
+      },
+      "inputCount": {
+        "exact": null,
+        "max": null,
+        "min": null,
+        "otherBounds": [],
+      },
+      "inputs": [
+        {
+          "fields": [
+            {
+              "entries": [
+                {
+                  "operator": "==",
+                  "source": {
+                    "column": 8,
+                    "file": "role-bare.cash",
+                    "line": 4,
+                    "text": "require(tx.inputs[1].tokenCategory == adminCategory);",
+                  },
+                  "status": "constrained",
+                  "strength": "constant",
+                  "value": "adminCategory",
+                },
+              ],
+              "field": "tokenCategory",
+            },
+          ],
+          "index": {
+            "index": 1,
+            "kind": "fixed",
+          },
+          "label": "1",
+          "read": [],
+        },
+      ],
+      "line": 3,
+      "loops": [],
+      "name": "spend",
+      "notAnalysed": [],
+      "observations": [
+        {
+          "details": {
+            "category": "adminCategory",
+            "comparison": "fullCategory",
+          },
+          "id": "category-only-input",
+          "message": "input 1 is identified only by its token category adminCategory, a bare category declared as bytes32 (a width the VM does not check): fungible tokens or any immutable NFT of that category match",
+          "positions": [
+            "in[1]",
+          ],
+        },
+      ],
+      "otherChecks": [],
+      "outputCount": {
+        "exact": null,
+        "max": null,
+        "min": null,
+        "otherBounds": [],
+      },
+      "outputs": [],
+      "parameters": [],
+      "relations": [],
+      "signatures": [],
+      "timeChecks": [],
+      "unreachable": [],
+    },
+  ],
+  "provenance": {
+    "cashcVersion": Any<String>,
+    "compilerOptions": {
+      "enforceFunctionParameterTypes": true,
+      "enforceLocktimeGuard": true,
+    },
+    "sources": [
+      {
+        "file": "role-bare.cash",
+        "sha256": StringMatching /\\^\\[0-9a-f\\]\\{64\\}\\$/,
+      },
+    ],
+    "tool": "cashlint",
+    "toolVersion": Any<String>,
+  },
+  "schemaVersion": 1,
+}
+`;
+
+exports[`rendering > renders observations/escrow-shared.cash as text 1`] = `
+"EscrowShared    escrow-shared.cash    (cashlint VERSION, cashc VERSION)
+  compiler options: function parameter types enforced on, locktime guard on
+
+EscrowShared.spend(pubkey pk, sig s)    escrow-shared.cash:3
+  checks           4 (4 analysed, 0 not analysed, 0 unreachable); control paths 1
+  signatures
+    checkSig with pk (argument, where hash160(pk) == arbiter)
+  active input     not fixed
+  inputs           count: not constrained
+    [this.activeInputIndex] read only: value
+  outputs          count: not constrained
+    [0]           lockingBytecode  == LockingBytecodeP2PKH(buyer)   [constant]
+                  value            == in[this.activeInputIndex].value - 1000   [expression]
+                  tokenCategory    unconstrained (no recognised check)
+                  tokenAmount      unconstrained (no recognised check)
+                  nftCommitment    unconstrained (no recognised check)
+    outputs from 1 on: unconstrained (no recognised check)
+  other checks
+    hash160(pk) == arbiter
+  observations
+    [output-shared-by-inputs] output 0 is constrained from input values (value) at a fixed index, and the input count is not pinned to 1: two inputs of this contract may check the same output
+"
+`;
+
+exports[`rendering > renders shapes/branch-index.cash as text 1`] = `
+"BranchIndex    branch-index.cash    (cashlint VERSION, cashc VERSION)
+  compiler options: function parameter types enforced on, locktime guard on
+
+BranchIndex.spend(bool closing)    branch-index.cash:3
+  checks           2 (2 analysed, 0 not analysed, 0 unreachable); control paths 2
+  signatures       none
+  active input     not fixed
+  inputs           count: not constrained
+    [this.activeInputIndex] read only: lockingBytecode
+  outputs          count: not constrained
+    [0]           lockingBytecode  == in[this.activeInputIndex].lockingBytecode   [copied from in[this.activeInputIndex]; when !closing]
+                                   == LockingBytecodeP2PKH(owner)   [constant; when closing]
+                  value            unconstrained (no recognised check)
+                  tokenCategory    unconstrained (no recognised check)
+                  tokenAmount      unconstrained (no recognised check)
+                  nftCommitment    unconstrained (no recognised check)
+    [1]           lockingBytecode  == LockingBytecodeP2PKH(owner)   [constant; when !closing]
+                  value            unconstrained (no recognised check)
+                  tokenCategory    unconstrained (no recognised check)
+                  tokenAmount      unconstrained (no recognised check)
+                  nftCommitment    unconstrained (no recognised check)
+    outputs from 2 on: unconstrained (no recognised check)
+  observations
+    [output-shared-by-inputs] output 0 is constrained from input values (lockingBytecode) at a fixed index, and the input count is not pinned to 1: two inputs of this contract may check the same output
+    [recreated-output-fields-unconstrained] output 0 has the locking bytecode in[this.activeInputIndex].lockingBytecode but leaves value, tokenCategory, tokenAmount, nftCommitment unconstrained
+"
+`;
+
+exports[`rendering > renders shapes/cursor.cash as text 1`] = `
+"Cursor    cursor.cash    (cashlint VERSION, cashc VERSION)
+  compiler options: function parameter types enforced on, locktime guard on
+
+Cursor.spend(int withdrawn)    cursor.cash:3
+  checks           4 (4 analysed, 0 not analysed, 0 unreachable); control paths 2
+  signatures       none
+  active input     not fixed
+  inputs           count: <= 4
+  outputs          count: not constrained
+    [1]           lockingBytecode  unconstrained (no recognised check)
+                  value            unconstrained (no recognised check)
+                  tokenCategory    == 0x   [constant; when withdrawn <= 0]
+                  tokenAmount      == withdrawn   [uses a function argument; when withdrawn > 0]
+                  nftCommitment    unconstrained (no recognised check)
+    [2]           lockingBytecode  unconstrained (no recognised check)
+                  value            unconstrained (no recognised check)
+                  tokenCategory    == 0x   [constant; when withdrawn > 0]
+                  tokenAmount      unconstrained (no recognised check)
+                  nftCommitment    unconstrained (no recognised check)
+    [next]        lockingBytecode  unconstrained (no recognised check)
+                  value            unconstrained (no recognised check)
+                  tokenCategory    [0:32] (category id) != category   [exclusion]
+                  tokenAmount      unconstrained (no recognised check)
+                  nftCommitment    unconstrained (no recognised check)
+                  ^ index next, for every next from next#2 up to (not including) tx.outputs.length (loop at line 11)
+    outputs from 3 on: see the loop at line 11
+  loops
+    line 11: counted, while next < tx.outputs.length
+  observations
+    [category-exclusion-only] out[next]: token category constrained only by exclusion of category (the 32-byte category id is compared, so every capability is excluded)
+  where
+    next#2 = next#3 + 1
+    next#3 = (withdrawn > 0) ? 2 : 1
+"
+`;
+
+exports[`rendering > renders shapes/data-loop.cash as text 1`] = `
+"DataLoop    data-loop.cash    (cashlint VERSION, cashc VERSION)
+  compiler options: function parameter types enforced on, locktime guard on
+
+DataLoop.spend()    data-loop.cash:3
+  checks           4 (2 analysed, 2 not analysed, 0 unreachable); control paths 1
+  signatures       none
+  active input     this.activeInputIndex == 0
+  inputs           count: not constrained
+    [0]           read only: lockingBytecode
+  outputs          count: not constrained
+    [0]           lockingBytecode  == in[0].lockingBytecode   [copied from in[0]]
+                                   NOT ANALYSED (a check that was not analysed reads this field at an index it could not determine)
+                  value            unconstrained (no recognised check)
+                  tokenCategory    unconstrained (no recognised check)
+                  tokenAmount      unconstrained (no recognised check)
+                  nftCommitment    unconstrained (no recognised check)
+    outputs from 1 on: NOT ANALYSED (lockingBytecode read by a check that was not analysed)
+  loops
+    line 6: dataDependent, while tx.inputs[i - 1].tokenCategory == category
+  NOT ANALYSED
+    data-loop.cash:8  require(tx.outputs[i].lockingBytecode == tx.inputs[i].lockingBytecode);   (inside a loop whose number of iterations depends on the transaction)
+    data-loop.cash:10  require(i < tx.inputs.length);   (depends on i after the loop at line 6)
+  observations
+    [recreated-output-fields-unconstrained] output 0 has the locking bytecode in[0].lockingBytecode but leaves value, tokenCategory, tokenAmount, nftCommitment unconstrained
+"
+`;

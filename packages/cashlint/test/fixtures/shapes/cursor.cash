@@ -1,0 +1,17 @@
+// A cursor advanced in branches, then a loop over the remaining outputs
+contract Cursor(bytes32 category) {
+    function spend(int withdrawn) {
+        int next = 1;
+        if (withdrawn > 0) {
+            require(tx.outputs[next].tokenAmount == withdrawn);
+            next = next + 1;
+        }
+        require(tx.outputs[next].tokenCategory == 0x);
+        next = next + 1;
+        while (next < tx.outputs.length) {
+            require(tx.outputs[next].tokenCategory.split(32)[0] != category);
+            next = next + 1;
+        }
+        require(tx.inputs.length <= 4);
+    }
+}

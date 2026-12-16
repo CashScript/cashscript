@@ -1,0 +1,6 @@
+// output 1 may hold any token but one: the full tokenCategory is compared with a 32-byte category
+contract GuardFullCategory(bytes32 category) {
+    function spend() {
+        require(tx.outputs[1].tokenCategory != category);
+    }
+}

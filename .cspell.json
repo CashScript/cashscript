@@ -36,6 +36,7 @@
         "cashaddress",
         "cashc",
         "cashlibs",
+        "cashlint",
         "cashscript",
         "cashtokens",
         "castable",
@@ -313,6 +314,7 @@
         "**/build/**",
         "**/.docusaurus/**",
         "**/grammar/**",
+        "**/__snapshots__/**",
         // Do not spellcheck vendor code
         "**/node_modules/**",
         "**/supporters.tsx",

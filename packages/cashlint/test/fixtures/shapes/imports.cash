@@ -1,0 +1,12 @@
+// Imported constants and helpers
+import "./lib/shared.cash";
+
+contract Imports(bytes32 category) {
+    function spend() {
+        require(this.activeInputIndex == 0);
+        require(tx.inputs[0].tokenCategory == category + MUTABLE);
+        require(tx.outputs[0].value == DUST);
+        keepsState(0);
+        require(tx.outputs[0].tokenCategory == tx.inputs[0].tokenCategory);
+    }
+}

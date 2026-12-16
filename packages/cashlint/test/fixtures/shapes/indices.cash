@@ -1,0 +1,9 @@
+// Literal and active-relative indices
+contract Indices(bytes20 owner) {
+    function spend() {
+        require(tx.outputs[0].lockingBytecode == new LockingBytecodeP2PKH(owner));
+        require(tx.outputs[0].value == 1000);
+        require(tx.outputs[this.activeInputIndex + 1].lockingBytecode == tx.inputs[this.activeInputIndex].lockingBytecode);
+        require(tx.inputs[this.activeInputIndex + 1].outpointTransactionHash == tx.inputs[this.activeInputIndex].outpointTransactionHash);
+    }
+}

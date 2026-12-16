@@ -1,0 +1,6 @@
+// the same exclusion through the 32-byte category id, which excludes every capability
+contract GuardSplitCategory(bytes32 category) {
+    function spend() {
+        require(tx.outputs[1].tokenCategory.split(32)[0] != category);
+    }
+}

@@ -1,0 +1,10 @@
+// the same, with a single input
+contract EscrowSingleInput(bytes20 arbiter, bytes20 buyer) {
+    function spend(pubkey pk, sig s) {
+        require(hash160(pk) == arbiter);
+        require(checkSig(s, pk));
+        require(tx.inputs.length == 1);
+        require(tx.outputs[0].value == tx.inputs[this.activeInputIndex].value - 1000);
+        require(tx.outputs[0].lockingBytecode == new LockingBytecodeP2PKH(buyer));
+    }
+}

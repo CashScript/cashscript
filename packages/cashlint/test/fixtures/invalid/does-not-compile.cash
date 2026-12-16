@@ -1,0 +1,7 @@
+// does not compile: the type of `amount` does not match
+contract DoesNotCompile() {
+    function spend() {
+        int amount = 0x00;
+        require(amount > 0);
+    }
+}

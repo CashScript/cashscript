@@ -1,0 +1,13 @@
+// &&, ||, negation and an implication
+contract Boolean(bytes20 a, bytes20 b, bytes32 category) {
+    function spend() {
+        require(tx.outputs[0].value > 1000 && tx.outputs[0].value < 5000);
+        bool toA = tx.outputs[0].lockingBytecode == new LockingBytecodeP2PKH(a);
+        bool toB = tx.outputs[0].lockingBytecode == new LockingBytecodeP2PKH(b);
+        require(toA || toB);
+        require(!(tx.outputs[1].tokenCategory == category + 0x02));
+        bool holdsCategory = tx.outputs[1].tokenCategory == category;
+        require(!holdsCategory || tx.outputs[1].nftCommitment == 0x);
+        require(tx.outputs[2].value == 1000 || tx.outputs[3].value == 1000);
+    }
+}

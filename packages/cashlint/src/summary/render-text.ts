@@ -1,0 +1,176 @@
+// Text rendering of a ContractSummary. It only formats the public object, so text and JSON never disagree. Long
+// values are shortened here and only here; the JSON keeps them whole.
+import type {
+  AccountedCheck,
+  Check,
+  ConstrainedEntry,
+  ContractSummary,
+  CountSummary,
+  FieldEntry,
+  FunctionSummary,
+  PositionSummary,
+  SignatureCheck,
+} from './types.js';
+
+export function renderSummaryText(summary: ContractSummary): string {
+  return [headerText(summary), ...summary.functions.map((f) => renderFunction(summary, f))].join('\n\n') + '\n';
+}
+
+function headerText(summary: ContractSummary): string {
+  const { provenance: p } = summary;
+  const options = p.compilerOptions;
+  const enforced = (on: boolean): string => (on ? 'on' : 'OFF');
+  return [
+    `${summary.contract}    ${summary.file}    (cashlint ${p.toolVersion}, cashc ${p.cashcVersion})`,
+    `  compiler options: function parameter types enforced ${enforced(options.enforceFunctionParameterTypes)}, ` +
+      `locktime guard ${enforced(options.enforceLocktimeGuard)}`,
+  ].join('\n');
+}
+
+function renderFunction(summary: ContractSummary, f: FunctionSummary): string {
+  const params = f.parameters.map((p) => `${p.type} ${p.name}`).join(', ');
+  const lines = [
+    `${summary.contract}.${f.name}(${params})    ${summary.file}:${f.line}`,
+    `  checks           ${accountingText(f)}`,
+  ];
+  lines.push(f.signatures.length ? '  signatures' : '  signatures       none');
+  f.signatures.forEach((s) => lines.push(`    ${signatureText(s)}`));
+  lines.push(`  active input     ${activeText(f)}`);
+  lines.push(`  inputs           count: ${countText(f.inputCount)}`);
+  f.inputs.forEach((p) => lines.push(...positionLines(p)));
+  lines.push(`  outputs          count: ${countText(f.outputCount)}`);
+  f.outputs.forEach((p) => lines.push(...positionLines(p)));
+  lines.push(`    ${furtherOutputsText(f)}`);
+  pushChecks(lines, 'time checks', f.timeChecks);
+  pushChecks(lines, 'relations', f.relations);
+  pushChecks(lines, 'other checks', f.otherChecks);
+  pushLoops(lines, f);
+  pushAccounted(lines, 'NOT ANALYSED', f.notAnalysed);
+  pushAccounted(lines, 'unreachable', f.unreachable);
+  if (f.observations.length) lines.push('  observations', ...f.observations.map((o) => `    [${o.id}] ${o.message}`));
+  const names = Object.entries(f.definitions);
+  if (names.length) lines.push('  where', ...names.map(([name, value]) => `    ${name} = ${truncate(value)}`));
+  return lines.join('\n');
+}
+
+function accountingText(f: FunctionSummary): string {
+  const a = f.accounting;
+  const parts = [`${a.analysed} analysed`, `${a.notAnalysed} not analysed`, `${a.unreachable} unreachable`];
+  const incomplete = a.complete ? '' : ' (INCOMPLETE: the analysis lost track of a check, listed as not analysed)';
+  return `${a.checks} (${parts.join(', ')})${incomplete}; control paths ${f.controlPaths}`;
+}
+
+function signatureText(s: SignatureCheck): string {
+  const origin = s.keyOrigin === 'argumentComparedWithConstant' ? `argument, where ${s.keyComparison}` : s.keyOrigin;
+  return `${s.kind} with ${s.key} (${origin})${s.message ? ` over ${s.message}` : ''}${conditionText(s.condition)}`;
+}
+
+function activeText(f: FunctionSummary): string {
+  const a = f.activeInputIndex;
+  if (a.kind === 'fixed') return `this.activeInputIndex == ${a.index}`;
+  if (a.kind === 'oneOf') return `one of { ${a.indices.join(', ')} }`;
+  return 'not fixed';
+}
+
+function countText(c: CountSummary): string {
+  const parts: string[] = [];
+  if (c.exact !== null) parts.push(`== ${c.exact}`);
+  else {
+    if (c.min !== null) parts.push(`>= ${c.min}`);
+    if (c.max !== null) parts.push(`<= ${c.max}`);
+  }
+  if (!parts.length && !c.otherBounds.length) return 'not constrained';
+  const bounds = c.otherBounds.map((b) => `      also: ${truncate(b.expression)}${conditionText(b.condition)}`);
+  return [parts.join(', ') || 'no constant bound', ...bounds].join('\n');
+}
+
+function positionLines(p: PositionSummary): string[] {
+  const head = `[${p.label}]`;
+  const lines: string[] = [];
+  const pad = (text: string, n: number): string => (text.length >= n ? `${text} ` : text.padEnd(n));
+  p.fields.forEach((field, i) => {
+    field.entries.forEach((entry, j) => {
+      const left = i === 0 && j === 0 ? pad(head, 14) : ' '.repeat(Math.max(14, head.length + 1));
+      lines.push(`    ${left}${pad(j === 0 ? field.field : '', 17)}${entryText(entry)}`);
+    });
+  });
+  if (p.read.length) lines.push(`    ${lines.length ? ' '.repeat(14) : pad(head, 14)}read only: ${p.read.join(', ')}`);
+  if (p.index.kind === 'loop') {
+    const { variable, offset, from, to, line } = p.index;
+    const range = `for every ${variable} from ${from} up to (not including) ${to}`;
+    lines.push(
+      `    ${' '.repeat(14)}^ index ${p.label}, ${range} (loop at line ${line}${offset ? `, offset ${offset}` : ''})`,
+    );
+  }
+  return lines;
+}
+
+function entryText(entry: FieldEntry): string {
+  if (entry.status === 'unconstrained') return 'unconstrained (no recognised check)';
+  if (entry.status === 'notAnalysed') return `NOT ANALYSED (${entry.reason})`;
+  return constrainedText(entry);
+}
+
+function constrainedText(entry: ConstrainedEntry): string {
+  const value = 'values' in entry ? `{ ${entry.values.join(', ')} }` : entry.value;
+  const operator = entry.operator === 'relation' ? 'in relation' : entry.operator;
+  const tags = [strengthText(entry), ...(entry.condition?.length ? [`when ${entry.condition.join(' && ')}`] : [])];
+  return `${entry.projection ? `${entry.projection} ` : ''}${operator} ${truncate(value)}   [${tags.join('; ')}]`;
+}
+
+function strengthText(entry: ConstrainedEntry): string {
+  switch (entry.strength) {
+    case 'copiedFromInput':
+      return `copied from in[${entry.copiedFrom}]`;
+    case 'functionArgument':
+      return 'uses a function argument';
+    case 'oneOf':
+      return 'one of';
+    default:
+      return entry.strength;
+  }
+}
+
+function furtherOutputsText(f: FunctionSummary): string {
+  const further = f.furtherOutputs;
+  if (further.kind === 'none') return 'no further outputs (output count bound)';
+  if (further.kind === 'loop') return `outputs from ${further.fromIndex} on: see the loop at line ${further.line}`;
+  if (further.kind === 'notAnalysed') {
+    const fields = further.fields.join(', ');
+    return `outputs from ${further.fromIndex} on: NOT ANALYSED (${fields} read by a check that was not analysed)`;
+  }
+  const which = further.fromIndex === 0 ? 'any outputs' : `outputs from ${further.fromIndex} on`;
+  if (further.loopFrom === undefined) return `${which}: unconstrained (no recognised check)`;
+  const range = `outputs ${further.fromIndex} to ${further.loopFrom - 1}`;
+  return `${range}: unconstrained (no recognised check); from ${further.loopFrom} on: see the loop at line ${further.line}`;
+}
+
+function pushChecks(lines: string[], title: string, checks: Check[]): void {
+  if (!checks.length) return;
+  lines.push(`  ${title}`);
+  checks.forEach((c) =>
+    lines.push(`    ${truncate(c.expression)}${c.note ? ` (${c.note})` : ''}${conditionText(c.condition)}`),
+  );
+}
+
+function pushLoops(lines: string[], f: FunctionSummary): void {
+  if (!f.loops.length) return;
+  lines.push('  loops');
+  for (const l of f.loops) {
+    const iterations = l.iterations !== undefined ? ` (${l.iterations} iterations)` : '';
+    lines.push(`    line ${l.line}: ${l.handling}${iterations}${l.condition ? `, while ${l.condition}` : ''}`);
+  }
+}
+
+function pushAccounted(lines: string[], title: string, checks: AccountedCheck[]): void {
+  if (!checks.length) return;
+  lines.push(`  ${title}`);
+  for (const { source, reason } of checks) {
+    const via = source.via ? ` via ${source.via.join(' > ')}` : '';
+    lines.push(`    ${source.file}:${source.line}  ${truncate(source.text)}${via}   (${reason})`);
+  }
+}
+
+const conditionText = (condition?: string[]): string => (condition?.length ? `   [when ${condition.join(' && ')}]` : '');
+
+const truncate = (text: string): string => (text.length > 160 ? `${text.slice(0, 157)}...` : text);

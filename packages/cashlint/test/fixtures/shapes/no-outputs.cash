@@ -1,0 +1,7 @@
+// A contract that constrains no output
+contract NoOutputs(pubkey owner) {
+    function spend(sig s, int deadline) {
+        require(tx.time >= deadline);
+        require(checkSig(s, owner));
+    }
+}

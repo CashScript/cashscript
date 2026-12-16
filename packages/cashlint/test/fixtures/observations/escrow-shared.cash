@@ -1,0 +1,9 @@
+// output 0 is checked against the active input, and the input count is not pinned
+contract EscrowShared(bytes20 arbiter, bytes20 buyer) {
+    function spend(pubkey pk, sig s) {
+        require(hash160(pk) == arbiter);
+        require(checkSig(s, pk));
+        require(tx.outputs[0].value == tx.inputs[this.activeInputIndex].value - 1000);
+        require(tx.outputs[0].lockingBytecode == new LockingBytecodeP2PKH(buyer));
+    }
+}

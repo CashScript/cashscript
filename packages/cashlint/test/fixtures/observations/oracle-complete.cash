@@ -1,0 +1,12 @@
+// recreates itself with all five fields constrained
+contract OracleComplete(pubkey oracle) {
+    function update(bytes8 message, datasig signature) {
+        require(this.activeInputIndex == 0);
+        require(checkDataSig(signature, message, oracle));
+        require(tx.outputs[0].lockingBytecode == tx.inputs[0].lockingBytecode);
+        require(tx.outputs[0].tokenCategory == tx.inputs[0].tokenCategory);
+        require(tx.outputs[0].nftCommitment == message);
+        require(tx.outputs[0].value == tx.inputs[0].value);
+        require(tx.outputs[0].tokenAmount == 0);
+    }
+}
