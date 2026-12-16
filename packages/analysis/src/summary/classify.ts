@@ -65,7 +65,13 @@ export type Constraint =
       (
         | { category: 'count'; which: 'inputs' | 'outputs'; op: string; rhs: SymValue }
         | { category: 'activeIndex'; op: string; rhs: SymValue }
-        | { category: 'signature'; kind: 'checkSig' | 'checkMultiSig' | 'checkDataSig'; key: SymValue; message?: SymValue }
+        | {
+            category: 'signature';
+            kind: 'checkSig' | 'checkMultiSig' | 'checkDataSig';
+            key: SymValue;
+            signature: SymValue;
+            message?: SymValue;
+          }
         | { category: 'relation'; expression: SymValue; fields: FieldRef[] }
         | { category: 'timeCheck'; timeOp: string; rhs: SymValue }
         | { category: 'other'; expression: SymValue; note?: string }
@@ -102,13 +108,18 @@ function classifyAtom(atom: Atom, base: ConstraintBase): Constraint {
 }
 
 function classifyPredicate(e: SymValue, negated: boolean, base: ConstraintBase): Constraint {
-  if (!negated && e.t === 'call' && e.fn === 'checkSig')
-    return { ...base, category: 'signature', kind: 'checkSig', key: e.args[1] };
-  if (!negated && e.t === 'call' && e.fn === 'checkMultiSig') {
-    return { ...base, category: 'signature', kind: 'checkMultiSig', key: e.args[1] };
+  if (!negated && e.t === 'call' && (e.fn === 'checkSig' || e.fn === 'checkMultiSig')) {
+    return { ...base, category: 'signature', kind: e.fn, key: e.args[1], signature: e.args[0] };
   }
   if (!negated && e.t === 'call' && e.fn === 'checkDataSig') {
-    return { ...base, category: 'signature', kind: 'checkDataSig', key: e.args[2], message: e.args[1] };
+    return {
+      ...base,
+      category: 'signature',
+      kind: 'checkDataSig',
+      key: e.args[2],
+      signature: e.args[0],
+      message: e.args[1],
+    };
   }
   const expression: SymValue = negated ? { t: 'un', op: '!', e } : e;
   return relationOrOther(expression, base);
@@ -261,7 +272,7 @@ function constraintValues(c: Constraint): SymValue[] {
     case 'timeCheck':
       return [c.rhs];
     case 'signature':
-      return [c.key, ...(c.message ? [c.message] : [])];
+      return [c.key, c.signature, ...(c.message ? [c.message] : [])];
     case 'relation':
     case 'other':
       return [c.expression];

@@ -12,7 +12,7 @@ import {
   Row,
 } from './analysis.js';
 import { categoryPart, Constraint, FieldConstraint, hasValue, isWhole, Projection, valuesOf } from './classify.js';
-import type { SourceUnit } from './interpreter.js';
+import { DEFAULT_ANALYSIS_BUDGET, SourceUnit } from './interpreter.js';
 import { observationsOf } from './observations.js';
 import { toTerm } from './terms.js';
 import {
@@ -20,6 +20,7 @@ import {
   ActiveInputIndex,
   Check,
   CompilerOptionsUsed,
+  Observation,
   ContractSummary,
   CountSummary,
   FieldEntry,
@@ -30,6 +31,7 @@ import {
   PositionSummary,
   Provenance,
   SignatureCheck,
+  SequenceLock,
   SourceReference,
   SUMMARY_SCHEMA_VERSION,
   Term,
@@ -48,6 +50,7 @@ import {
   render,
   RenderContext,
   some,
+  startKeyGeneration,
   SymValue,
 } from './values.js';
 
@@ -65,31 +68,34 @@ export function summarizeUnit(
   unit: SourceUnit,
   compilerOptions: CompilerOptionsUsed,
   functionName?: string,
+  analysisBudget = DEFAULT_ANALYSIS_BUDGET,
 ): ContractSummary {
+  startKeyGeneration();
   const contract = unit.ast.contract!;
   const definitions = contract.functions.filter((f) => !functionName || f.name === functionName);
   if (functionName && !definitions.length)
     throw new FunctionNotFoundError(`Function '${functionName}' not found in contract ${contract.name}`);
   return {
     schemaVersion: SUMMARY_SCHEMA_VERSION,
-    provenance: provenanceOf(unit, compilerOptions),
+    provenance: provenanceOf(unit, compilerOptions, analysisBudget),
     contract: contract.name,
     file: unit.fileName,
     constructorParameters: contract.parameters.map((p) => ({ name: p.name, type: String(p.type) })),
     functions: definitions.map((definition) =>
-      toFunctionSummary(analyseFunction(unit, contract, definition), compilerOptions),
+      toFunctionSummary(analyseFunction(unit, contract, definition, analysisBudget), compilerOptions),
     ),
   };
 }
 
-function provenanceOf(unit: SourceUnit, compilerOptions: CompilerOptionsUsed): Provenance {
+function provenanceOf(unit: SourceUnit, compilerOptions: CompilerOptionsUsed, analysisBudget: number): Provenance {
   const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
   const imported = Object.entries(unit.sources).map(([file, text]) => ({ file, sha256: sha256(text) }));
   return {
-    tool: 'cashlint',
+    tool: '@cashscript/analysis',
     toolVersion,
     cashcVersion,
     compilerOptions,
+    analysisBudget,
     sources: [{ file: unit.fileName, sha256: sha256(unit.code) }, ...imported],
   };
 }
@@ -100,6 +106,7 @@ function toFunctionSummary(analysis: FunctionAnalysis, compilerOptions: Compiler
   const c = analysis.constraints;
   const { accounting } = analysis;
   const outputs = positions(analysis, 'out', rc, r);
+  const timeChecks = c.flatMap((x) => (x.category === 'timeCheck' ? [timeCheck(x, r)] : []));
   const summary: FunctionSummary = {
     name: analysis.definition.name,
     parameters: analysis.definition.parameters.map((p) => ({ name: p.name, type: String(p.type) })),
@@ -112,13 +119,16 @@ function toFunctionSummary(analysis: FunctionAnalysis, compilerOptions: Compiler
     furtherOutputs: furtherOutputs(analysis, outputs),
     unmentionedOutputs: unmentionedOutputs(analysis, outputs),
     signatures: c.flatMap((x) => (x.category === 'signature' ? [signatureCheck(x, c, r)] : [])),
-    timeChecks: c.flatMap((x) => (x.category === 'timeCheck' ? [check(timeCheckValue(x), x, r)] : [])),
+    timeChecks,
     relations: c.flatMap((x) => (x.category === 'relation' ? [check(x.expression, x, r)] : [])),
     otherChecks: c.flatMap((x) => otherCheck(x, analysis, r)),
-    notAnalysed: accounting.notAnalysed.map(accountedCheck),
-    unreachable: accounting.unreachable.map(accountedCheck),
-    observations: observationsOf(analysis, r.text, compilerOptions.enforceFunctionParameterTypes),
-    loops: analysis.loops.map(({ line, handling, iterations, condition }) => ({ line, handling, iterations, condition })),
+    notAnalysed: groupedChecks(accounting.notAnalysed),
+    unreachable: groupedChecks(accounting.unreachable),
+    observations: [
+      ...observationsOf(analysis, r.text, compilerOptions.enforceFunctionParameterTypes),
+      ...timeChecks.flatMap(sequenceLockObservation),
+    ],
+    loops: uniqueLoops(analysis),
     controlPaths: analysis.controlPaths.toString(),
     accounting: {
       checks: accounting.checks,
@@ -212,17 +222,26 @@ function unmentionedOutputs(analysis: FunctionAnalysis, outputs: PositionSummary
   let next = 0;
   for (const i of [...listed, end]) {
     if (i > next) {
-      const mayBeSameAs = positionsReaching(outputs, i - 1);
       ranges.push({
         from: next,
         to: i - 1,
-        mayBeSameAs: mayBeSameAs.length ? mayBeSameAs : undefined,
+        ...capped('mayBeSameAs', positionsReaching(outputs, i - 1)),
         notAnalysedFields: notAnalysedFields.length ? notAnalysedFields : undefined,
       });
     }
     next = i + 1;
   }
   return ranges;
+}
+
+// A list of position labels, at most MAX_LABELS of them, and how many more there are: with many positions whose
+// indices cannot be told apart, every position would otherwise list every other one
+const MAX_LABELS = 10;
+function capped<K extends string>(name: K, labels: string[]): Partial<Record<K, string[]> & Record<`${K}More`, number>> {
+  if (!labels.length) return {};
+  const result: Record<string, unknown> = { [name]: labels.slice(0, MAX_LABELS) };
+  if (labels.length > MAX_LABELS) result[`${name}More`] = labels.length - MAX_LABELS;
+  return result as Partial<Record<K, string[]> & Record<`${K}More`, number>>;
 }
 
 // Labels of the positions whose index is not fixed and may reach an index up to `last` (a loop row starting above
@@ -295,7 +314,10 @@ function position(
   return {
     index: positionIndex(row, labels.get(row)!, r),
     label: labels.get(row)!,
-    mayBeSameAs: sameAs.length ? sameAs.map((other) => labels.get(other)!) : undefined,
+    ...capped(
+      'mayBeSameAs',
+      sameAs.map((other) => labels.get(other)!),
+    ),
     fields: fieldNames.map((field) => fieldSummary(analysis, row, field, sameAs, labels, r)),
     read: [...row.read].filter((f) => !mentioned.has(f)),
   };
@@ -376,7 +398,15 @@ function fieldSummary(
   );
   return {
     field,
-    entries: [{ status: 'unconstrained', checkedAt: checkedAt.length ? checkedAt.map((o) => labels.get(o)!) : undefined }],
+    entries: [
+      {
+        status: 'unconstrained',
+        ...capped(
+          'checkedAt',
+          checkedAt.map((o) => labels.get(o)!),
+        ),
+      },
+    ],
   };
 }
 
@@ -463,12 +493,12 @@ function furtherOutputs(analysis: FunctionAnalysis, outputs: PositionSummary[]):
   const covered = loopCoverage(rows);
   const loopRow = rows.find((row) => row.quantified);
   const reaching = positionsReaching(outputs, Infinity);
-  const mayBeSameAs = reaching.length ? reaching : undefined;
-  if (covered === undefined || !loopRow?.quantified) return { kind: 'unconstrained', fromIndex, mayBeSameAs };
+  const sameAs = capped('mayBeSameAs', reaching);
+  if (covered === undefined || !loopRow?.quantified) return { kind: 'unconstrained', fromIndex, ...sameAs };
   const line = loopRow.quantified.loop.line;
   return covered <= fromIndex
     ? { kind: 'loop', fromIndex: covered, line }
-    : { kind: 'unconstrained', fromIndex, loopFrom: covered, line, mayBeSameAs };
+    : { kind: 'unconstrained', fromIndex, loopFrom: covered, line, ...sameAs };
 }
 
 // ------------------------------------------------------------------ checks
@@ -489,7 +519,10 @@ function signatureCheck(c: Extract<Constraint, { category: 'signature' }>, all: 
     keyOrigin,
     keyComparison: comparison ? r.text(comparison) : undefined,
     message: c.message ? r.text(c.message) : undefined,
-    condition: conditionsOf(c, r).condition,
+    keyTerm: r.term(c.key),
+    signatureTerm: r.term(c.signature),
+    messageTerm: c.message ? r.term(c.message) : undefined,
+    ...conditionsOf(c, r),
     loops: loopsOf(c),
     source: sourceOf(c),
   };
@@ -529,6 +562,62 @@ function check(expression: SymValue, c: Constraint, r: Renderer, note?: string):
   };
 }
 
+function timeCheck(c: Extract<Constraint, { category: 'timeCheck' }>, r: Renderer): Check {
+  const result = check(timeCheckValue(c), c, r);
+  return c.timeOp === 'this.age' ? { ...result, sequenceLock: sequenceLock(c.rhs) } : result;
+}
+
+// What OP_CHECKSEQUENCEVERIFY enforces for the operand (libauth: opCheckSequenceVerify; BIP68/BIP112)
+export function sequenceLock(operand: SymValue): SequenceLock {
+  const n = concreteInt(operand);
+  if (n === undefined) {
+    const reason =
+      'the operand is not a literal or constant: the VM compares only its low 16 bits and its type flag, ' +
+      'and bit 31 disables the check';
+    return { kind: 'notCovered', reason };
+  }
+  if (n < 0n || n >= 2n ** 39n) return { kind: 'fails' };
+  if (n & DISABLE_FLAG) return { kind: 'disabled' };
+  const time = (n & TYPE_FLAG) !== 0n;
+  const minimum = Number(n & 0xffffn);
+  const operandValid = (n & ~(TYPE_FLAG | 0xffffn)) === 0n;
+  return {
+    kind: 'relative',
+    type: time ? 'time' : 'blocks',
+    minimum,
+    seconds: time ? minimum * 512 : undefined,
+    operandValid,
+  };
+}
+
+const minimumText = (lock: Extract<SequenceLock, { kind: 'relative' }>): string =>
+  `${lock.minimum} ${lock.type === 'time' ? 'units of 512 seconds' : 'blocks'}`;
+
+// An operand of `this.age` that does not say what the VM enforces
+function sequenceLockObservation(c: Check): Observation[] {
+  const lock = c.sequenceLock;
+  const problem =
+    lock?.kind === 'disabled'
+      ? 'has bit 31 set, which disables the check: any sequence number passes'
+      : lock?.kind === 'fails'
+        ? 'is negative or longer than 5 bytes: the check always fails'
+        : lock?.kind === 'relative' && !lock.operandValid
+          ? `has bits other than 0-15 and 22 set, which the VM ignores: it enforces at least ${minimumText(lock)}`
+          : undefined;
+  if (!problem) return [];
+  return [
+    {
+      id: 'sequence-lock-operand',
+      message: `the operand of ${c.expression} ${problem}`,
+      positions: [],
+      details: { check: c.expression },
+    },
+  ];
+}
+
+const DISABLE_FLAG = 1n << 31n;
+const TYPE_FLAG = 1n << 22n;
+
 // `tx.time >= x` and `this.age >= x` come from time checks; comparisons with tx.locktime are kept as written
 function timeCheckValue(c: Extract<Constraint, { category: 'timeCheck' }>): SymValue {
   return c.timeOp === 'tx.locktime' ? c.rhs : binary('>=', { t: 'nullary', op: c.timeOp }, c.rhs);
@@ -546,6 +635,28 @@ function otherCheck(c: Constraint, analysis: FunctionAnalysis, r: Renderer): Che
 function sourceOf(c: Constraint): SourceReference {
   const { location, text, via } = c.fact;
   return { ...location, text, via: via.length ? via : undefined };
+}
+
+// One entry per loop and way it was handled: an inner loop unrolled once per outer iteration is listed once
+function uniqueLoops(analysis: FunctionAnalysis): FunctionSummary['loops'] {
+  const seen = new Map<string, FunctionSummary['loops'][number]>();
+  for (const { line, handling, iterations, condition } of analysis.loops) {
+    const k = JSON.stringify([line, handling, iterations, condition]);
+    if (!seen.has(k)) seen.set(k, { line, handling, iterations, condition });
+  }
+  return [...seen.values()];
+}
+
+// One entry per source location and reason; `occurrences` counts the call sites (and helper paths) it stands for
+function groupedChecks(checks: InternalAccountedCheck[]): AccountedCheck[] {
+  const groups = new Map<string, AccountedCheck>();
+  for (const c of checks) {
+    const k = `${c.location.file}:${c.location.line}:${c.location.column}|${c.reason}`;
+    const known = groups.get(k);
+    if (known) known.occurrences = (known.occurrences ?? 1) + 1;
+    else groups.set(k, accountedCheck(c));
+  }
+  return [...groups.values()];
 }
 
 function accountedCheck(c: InternalAccountedCheck): AccountedCheck {

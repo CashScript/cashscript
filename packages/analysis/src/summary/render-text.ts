@@ -25,7 +25,7 @@ function headerText(summary: ContractSummary): string {
   const options = p.compilerOptions;
   const enforced = (on: boolean): string => (on ? 'on' : 'OFF');
   return [
-    `${summary.contract}    ${summary.file}    (cashlint ${p.toolVersion}, cashc ${p.cashcVersion})`,
+    `${summary.contract}    ${summary.file}    (${p.tool} ${p.toolVersion}, cashc ${p.cashcVersion})`,
     `  compiler options: function parameter types enforced ${enforced(options.enforceFunctionParameterTypes)}, ` +
       `locktime guard ${enforced(options.enforceLocktimeGuard)}`,
   ].join('\n');
@@ -44,11 +44,11 @@ function renderFunction(summary: ContractSummary, f: FunctionSummary): string {
   f.inputs.forEach((p) => lines.push(...positionLines(p)));
   lines.push(`  outputs          count: ${countText(f.outputCount)}`);
   f.outputs.forEach((p) => lines.push(...positionLines(p)));
-  for (const { from, to, mayBeSameAs, notAnalysedFields } of f.unmentionedOutputs) {
+  for (const { from, to, mayBeSameAs, mayBeSameAsMore, notAnalysedFields } of f.unmentionedOutputs) {
     const head = `[${from === to ? from : `${from}..${to}`}]`.padEnd(14);
     const notes = [
       ...(notAnalysedFields ? [`${notAnalysedFields.join(', ')} NOT ANALYSED (read by a check that was not analysed)`] : []),
-      ...(mayBeSameAs ? [`may be the same position as ${mayBeSameAs.map((l) => `[${l}]`).join(', ')}`] : []),
+      ...(mayBeSameAs ? [`may be the same position as ${labelsText(mayBeSameAs, mayBeSameAsMore)}`] : []),
     ];
     lines.push(`    ${head}no check at a fixed index${notes.length ? `; ${notes.join('; ')}` : ''}`);
   }
@@ -108,7 +108,7 @@ function positionLines(p: PositionSummary): string[] {
   });
   if (p.read.length) lines.push(`    ${lines.length ? ' '.repeat(14) : pad(head, 14)}read only: ${p.read.join(', ')}`);
   if (p.mayBeSameAs)
-    lines.push(`    ${' '.repeat(14)}may be the same position as ${p.mayBeSameAs.map((l) => `[${l}]`).join(', ')}`);
+    lines.push(`    ${' '.repeat(14)}may be the same position as ${labelsText(p.mayBeSameAs, p.mayBeSameAsMore)}`);
   if (p.index.kind === 'loop') {
     const { variable, offset, from, to, line } = p.index;
     const range = `for every ${variable} from ${from} up to (not including) ${to}`;
@@ -122,7 +122,7 @@ function positionLines(p: PositionSummary): string[] {
 function entryText(entry: FieldEntry): string {
   if (entry.status === 'unconstrained') {
     const elsewhere = entry.checkedAt
-      ? `; checked at ${entry.checkedAt.map((l) => `[${l}]`).join(', ')}, which may be the same`
+      ? `; checked at ${labelsText(entry.checkedAt, entry.checkedAtMore)}, which may be the same`
       : '';
     return `unconstrained (no recognised check at this index${elsewhere})`;
   }
@@ -164,7 +164,7 @@ function furtherOutputsText(f: FunctionSummary): string {
   }
   const which = further.fromIndex === 0 ? 'any outputs' : `outputs from ${further.fromIndex} on`;
   const same = further.mayBeSameAs
-    ? `; may be the same position as ${further.mayBeSameAs.map((l) => `[${l}]`).join(', ')}`
+    ? `; may be the same position as ${labelsText(further.mayBeSameAs, further.mayBeSameAsMore)}`
     : '';
   if (further.loopFrom === undefined) return `${which}: unconstrained (no recognised check at a fixed index${same})`;
   const range = `outputs ${further.fromIndex} to ${further.loopFrom - 1}`;
@@ -175,8 +175,22 @@ function pushChecks(lines: string[], title: string, checks: Check[]): void {
   if (!checks.length) return;
   lines.push(`  ${title}`);
   checks.forEach((c) =>
-    lines.push(`    ${truncate(c.expression)}${c.note ? ` (${c.note})` : ''}${conditionText(c.condition)}`),
+    lines.push(
+      `    ${truncate(c.expression)}${c.note ? ` (${c.note})` : ''}${conditionText(c.condition)}${sequenceText(c)}`,
+    ),
   );
+}
+
+function sequenceText(c: Check): string {
+  const lock = c.sequenceLock;
+  if (!lock) return '';
+  if (lock.kind === 'disabled') return '\n      enforced: nothing (bit 31 of the operand disables the check)';
+  if (lock.kind === 'fails') return '\n      enforced: the check always fails';
+  if (lock.kind === 'notCovered') return `\n      NOT COVERED: ${lock.reason}`;
+  const units = lock.type === 'time' ? `${lock.minimum} units of 512 seconds (${lock.seconds} s)` : `${lock.minimum} blocks`;
+  const type = lock.type === 'time' ? 'time' : 'block';
+  const sequence = `the active input's sequence number has the disable flag clear, the ${type} type`;
+  return `\n      enforced: tx.version >= 2, and ${sequence}, and a relative lock of at least ${units}`;
 }
 
 function pushLoops(lines: string[], f: FunctionSummary): void {
@@ -191,8 +205,10 @@ function pushLoops(lines: string[], f: FunctionSummary): void {
 function pushAccounted(lines: string[], title: string, checks: AccountedCheck[]): void {
   if (!checks.length) return;
   lines.push(`  ${title}`);
-  for (const { source, reason } of checks) {
-    const via = source.via ? ` via ${source.via.join(' > ')}` : '';
+  for (const { source, reason, occurrences } of checks) {
+    const via = source.via
+      ? ` via ${source.via.join(' > ')}${occurrences ? ` (and ${occurrences - 1} more call paths)` : ''}`
+      : '';
     lines.push(`    ${source.file}:${source.line}  ${truncate(source.text)}${via}   (${reason})`);
   }
 }
@@ -200,3 +216,6 @@ function pushAccounted(lines: string[], title: string, checks: AccountedCheck[])
 const conditionText = (condition?: string[]): string => (condition?.length ? `   [when ${condition.join(' && ')}]` : '');
 
 const truncate = (text: string): string => (text.length > 160 ? `${text.slice(0, 157)}...` : text);
+
+const labelsText = (labels: string[], more?: number): string =>
+  `${labels.map((l) => `[${l}]`).join(', ')}${more ? ` and ${more} more` : ''}`;

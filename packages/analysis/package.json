@@ -1,5 +1,5 @@
 {
-  "name": "cashlint",
+  "name": "@cashscript/analysis",
   "version": "0.14.0",
   "private": true,
   "description": "Per-function spend summaries of CashScript contracts, by symbolic evaluation of the compiler's type-checked AST",
@@ -28,7 +28,7 @@
   "type": "module",
   "sideEffects": false,
   "bin": {
-    "cashlint": "dist/cashlint-cli.js"
+    "cashcheck": "dist/cashcheck-cli.js"
   },
   "directories": {
     "lib": "src",
@@ -39,6 +39,7 @@
     "clean": "rm -rf ./dist",
     "compile": "tsc -p tsconfig.build.json",
     "lint": "oxlint -c ../../.oxlintrc.json",
+    "mutants": "node scripts/mutants.mjs",
     "prepack": "pnpm build",
     "prepublishOnly": "pnpm test && pnpm lint",
     "test": "vitest run"

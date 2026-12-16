@@ -66,14 +66,27 @@ function findDecidingIte(e: SymValue): SymValue | undefined {
 }
 
 // Replace every occurrence of `target` (by canonical key) and rebuild only the nodes that changed, keeping aliases
-function substitute(v: SymValue, target: SymValue, replacement: SymValue, targetKey = key(target)): SymValue {
-  if (key(v) === targetKey) return replacement;
-  const kids = children(v);
-  if (!kids.length) return v;
-  const mapped = kids.map((child) => substitute(child, target, replacement, targetKey));
-  if (mapped.every((child, i) => child === kids[i])) return v;
-  const rebuilt = rebuild(v, mapped);
-  return v.alias ? withAlias(rebuilt, v.alias) : rebuilt;
+function substitute(
+  v: SymValue,
+  target: SymValue,
+  replacement: SymValue,
+  targetKey = key(target),
+  done = new Map<SymValue, SymValue>(),
+): SymValue {
+  const known = done.get(v);
+  if (known) return known;
+  let result = v;
+  if (key(v) === targetKey) result = replacement;
+  else {
+    const kids = children(v);
+    const mapped = kids.map((child) => substitute(child, target, replacement, targetKey, done));
+    if (!mapped.every((child, i) => child === kids[i])) {
+      const rebuilt = rebuild(v, mapped);
+      result = v.alias ? withAlias(rebuilt, v.alias) : rebuilt;
+    }
+  }
+  done.set(v, result);
+  return result;
 }
 
 function rebuild(v: SymValue, mapped: SymValue[]): SymValue {

@@ -8,7 +8,7 @@
 
 import { execFileSync } from 'node:child_process';
 
-type Area = 'compiler' | 'sdk' | 'utils' | 'linter' | 'website' | 'examples' | 'repository';
+type Area = 'compiler' | 'sdk' | 'utils' | 'analysis' | 'website' | 'examples' | 'repository';
 type Kind = 'source' | 'tests' | 'docs' | 'dependencies' | 'config' | 'version' | 'generated';
 
 interface FileChange {
@@ -28,7 +28,7 @@ const areaRules: { area: Area; prefix: string }[] = [
   { area: 'compiler', prefix: 'packages/cashc/' },
   { area: 'sdk', prefix: 'packages/cashscript/' },
   { area: 'utils', prefix: 'packages/utils/' },
-  { area: 'linter', prefix: 'packages/cashlint/' },
+  { area: 'analysis', prefix: 'packages/analysis/' },
   { area: 'website', prefix: 'website/' },
   { area: 'examples', prefix: 'examples/' },
 ];
@@ -60,7 +60,7 @@ const areaLabels: Record<Area, string> = {
   compiler: 'Compiler (`cashc`)',
   sdk: 'SDK (`cashscript`)',
   utils: 'Utils (`@cashscript/utils`)',
-  linter: 'Linter (`cashlint`)',
+  analysis: 'Analysis (`@cashscript/analysis`)',
   website: 'Website',
   examples: 'Examples',
   repository: 'Repository',
@@ -76,7 +76,7 @@ const kindLabels: Record<Kind, string> = {
   generated: 'Generated',
 };
 
-const areaOrder: Area[] = ['compiler', 'sdk', 'utils', 'linter', 'website', 'examples', 'repository'];
+const areaOrder: Area[] = ['compiler', 'sdk', 'utils', 'analysis', 'website', 'examples', 'repository'];
 const kindOrder: Kind[] = ['source', 'tests', 'docs', 'dependencies', 'config', 'version', 'generated'];
 
 // Version bumps and generated files are left out of the totals: there is nothing in them to review, and a
@@ -85,7 +85,7 @@ const excludedFromTotal: Kind[] = ['version', 'generated'];
 
 // Workspace packages are bumped together on every release. Their version lines count as version bumps
 // rather than dependency changes, and are summarised once instead of listed per package.json.
-const workspacePackages = ['cashc', 'cashscript', '@cashscript/utils', 'cashlint'];
+const workspacePackages = ['cashc', 'cashscript', '@cashscript/utils', '@cashscript/analysis'];
 const versionConstantPath = 'packages/cashc/src/index.ts';
 
 const releaseNotesPath = 'website/docs/releases/release-notes.md';

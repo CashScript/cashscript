@@ -115,6 +115,16 @@ function hb(int i) returns (bool) { require(tx.outputs[i].tokenCategory == 0x); 
     ['for-init', 'for (int i = h(0); i < 2; i = i + 1) { require(i >= 0); }', 2],
     ['for-condition', 'for (int i = 0; i < h(1); i = i + 1) { require(i >= 0); }', 2],
     ['for-update', 'for (int i = 0; i < 2; i = i + h(1)) { require(i >= 0); }', 2],
+    [
+      'for-update of a loop evaluated symbolically',
+      'for (int i = 0; i < data.length; i = i + h(1)) { require(i >= 0); }',
+      2,
+    ],
+    [
+      'do-while condition of a loop evaluated symbolically',
+      'int w = 0; do { w = w + 1; } while (w < h(data.length)); require(w > 0);',
+      2,
+    ],
     ['while condition', 'int w = 0; while (hb(3)) { w = w + 1; if (w > 0) { w = 0 - 100; } } require(w < 0);', 2],
     ['do-while condition', 'int w = 0; do { w = w + 1; } while (w < h(4)); require(w > 0);', 2],
     ['if condition', 'if (hb(5)) { require(tx.outputs[0].value == 1); } require(tx.outputs.length > 0);', 3],

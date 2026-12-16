@@ -96,9 +96,13 @@ export function children(v: SymValue): SymValue[] {
   }
 }
 
-export function walk(v: SymValue, visit: (x: SymValue) => boolean | void): void {
+// Visits every distinct value object once: values share sub-values (a local used twice), so a tree walk could take
+// exponential time on `x = x + x` repeated
+export function walk(v: SymValue, visit: (x: SymValue) => boolean | void, seen = new Set<SymValue>()): void {
+  if (seen.has(v)) return;
+  seen.add(v);
   if (visit(v) === false) return;
-  children(v).forEach((child) => walk(child, visit));
+  for (const child of children(v)) walk(child, visit, seen);
 }
 
 export function some(v: SymValue, predicate: (x: SymValue) => boolean): boolean {
@@ -143,7 +147,16 @@ type Literal = Extract<SymValue, { t: 'int' | 'bytes' | 'bool' | 'str' }>;
 
 // The literal an expression folds to, if it folds. Folding is only done where the VM would compute the same
 // value; anything that would make the VM fail (split out of range, division by zero) does not fold.
+const concreteValues = new WeakMap<SymValue, Literal | null>();
 function concreteValue(v: SymValue): Literal | undefined {
+  const cached = concreteValues.get(v);
+  if (cached !== undefined) return cached ?? undefined;
+  const result = foldValue(v);
+  concreteValues.set(v, result ?? null);
+  return result;
+}
+
+function foldValue(v: SymValue): Literal | undefined {
   switch (v.t) {
     case 'int':
     case 'bytes':
@@ -307,14 +320,29 @@ export function withAlias(v: SymValue, name: string): SymValue {
 
 // ------------------------------------------------------------------ canonical keys
 
-// The full structure of a value, aliases ignored: two values with the same key are the same expression
+// The full structure of a value, aliases ignored: two values with the same key are the same expression. Keys are
+// interned: a value's key is a short id for its structure, built from the ids of its children, so a key stays
+// small however much the value shares (and however long its literals are)
 const keys = new WeakMap<SymValue, string>();
+let structures = new Map<string, string>();
+let generation = 0;
 export function key(v: SymValue): string {
   const cached = keys.get(v);
   if (cached !== undefined) return cached;
-  const k = canonical(v);
+  const structure = canonical(v);
+  let k = structures.get(structure);
+  if (k === undefined) {
+    k = `#${generation}.${structures.size}`;
+    structures.set(structure, k);
+  }
   keys.set(v, k);
   return k;
+}
+
+// Forget the structures of earlier summaries (their values are never compared with new ones)
+export function startKeyGeneration(): void {
+  structures = new Map();
+  generation++;
 }
 
 function canonical(v: SymValue): string {

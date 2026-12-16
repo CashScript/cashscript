@@ -123,6 +123,11 @@ const INTROSPECTION: Record<string, [IoKind, string]> = {
 };
 
 const MAX_CALL_DEPTH = 10;
+
+// The analysis budget, in work units: a statement executed costs 1, a check reached FACT_COST. Large unrolled loops
+// and helper fan-outs stop here instead of taking unbounded time and output.
+export const DEFAULT_ANALYSIS_BUDGET = 20_000;
+const FACT_COST = 10;
 const INJECTED_GUARD_TEXT = 'require(tx.time >= tx.locktime) (injected by the compiler)';
 
 export class Interpreter {
@@ -138,10 +143,13 @@ export class Interpreter {
   private source: { code: string; file: string };
   private pathsFromCalls = 1n;
   private returnState?: { values?: SymValue[]; insideBranch: boolean; guardBase: number };
+  // work done so far: statements executed (helper bodies and unrolled loops included) and checks reached
+  private work = 0;
 
   constructor(
     readonly unit: SourceUnit,
     root: FunctionDefinitionNode,
+    private readonly budget = DEFAULT_ANALYSIS_BUDGET,
   ) {
     this.source = { code: unit.code, file: unit.fileName };
     this.definitions = [root];
@@ -216,6 +224,11 @@ export class Interpreter {
   }
 
   execute(statement: StatementNode): bigint {
+    // past the budget, the rest of the function is not evaluated: its checks are listed as not analysed
+    if (++this.work > this.budget) {
+      this.skip(statement, 'notAnalysed', 'analysis budget exceeded');
+      return 1n;
+    }
     const outerPaths = this.pathsFromCalls;
     this.pathsFromCalls = 1n;
     const paths = this.executeStatement(statement) * this.pathsFromCalls;
@@ -251,6 +264,7 @@ export class Interpreter {
   }
 
   private addFact(statement: RequireNode | TimeOpNode, kind: Fact['kind'], e: SymValue, timeOp?: string): void {
+    this.work += FACT_COST;
     this.facts.push({
       kind,
       timeOp,

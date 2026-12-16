@@ -4,16 +4,20 @@
 import { hexToBin } from '@bitauth/libauth';
 import type { FunctionSummary } from '../src/index.js';
 import { fixture } from './helpers.js';
-import { alice, bob, CAT, CAT2, ft, InputSpec, mallory, nft, OutputSpec, TxSpec } from './vm.js';
+import { alice, bob, CAT, CAT2, dataSignature, ft, InputSpec, mallory, nft, OutputSpec, TxSpec } from './vm.js';
 
 export interface Spec extends TxSpec {
   name: string;
   // why the contract is in the corpus, for those that made the summary claim too much before the fixes
   seeded?: string;
   // other honest transactions, for the other branches or loop trip counts
-  variants?: Array<Pick<TxSpec, 'args' | 'inputs' | 'outputs'>>;
+  variants?: Array<Pick<TxSpec, 'args' | 'inputs' | 'outputs' | 'locktime'>>;
   // a claim-absence spec: asserts what the summary must not claim (its other claims are still checked)
   absent?: (f: FunctionSummary) => void;
+  // claims (by a part of their id) that the coverage requirement does not apply to, with the reason
+  exempt?: Array<[pattern: string, reason: string]>;
+  // count bounds are tight: padding the honest transaction to each bound must be accepted
+  boundaries?: boolean;
 }
 
 // A minting NFT of CAT held by mallory: lets transactions create any token of CAT, so token claims can be broken
@@ -67,37 +71,45 @@ export const specs: Spec[] = [
     src: contract(
       `function f(bool x) { if (x) { require(tx.outputs[0].value == 1000);
         require(tx.outputs[0].lockingBytecode == new LockingBytecodeP2PKH(pkh)); } else {
-        require(tx.outputs[0].value == 1000); } }`,
+        require(tx.outputs[0].value == 2000); } }`,
       'bytes20 pkh',
     ),
     fn: 'f',
     ctor: [alice.pkh],
     args: [false],
     inputs: [S],
-    outputs: [o(1000n)],
+    outputs: [o(2000n)],
     variants: [{ args: [true], inputs: [S], outputs: [o(1000n, alice)] }],
   },
   {
     name: 'nestedIf',
     src: contract(
-      `function f(int a) { if (a > 1) { if (a > 2) { require(tx.outputs[0].value == 1000); } else {
-        require(tx.outputs[0].value == 1000); } } else { require(tx.outputs[0].value == 1000); } }`,
+      `function f(int a) { if (a > 1) { if (a > 2) { require(tx.outputs[0].value == 3000); } else {
+        require(tx.outputs[0].value == 2000); } } else { require(tx.outputs[0].value == 1000); } }`,
     ),
     fn: 'f',
     args: [2n],
     inputs: [S],
-    outputs: [o(1000n)],
+    outputs: [o(2000n)],
+    variants: [
+      { args: [3n], inputs: [S], outputs: [o(3000n)] },
+      { args: [1n], inputs: [S], outputs: [o(1000n)] },
+    ],
   },
   {
     name: 'elseIfChain',
     src: contract(
       `function f(int a) { if (a == 1) { require(tx.outputs[0].value == 1000); } else if (a == 2) {
-        require(tx.outputs[0].value == 1000); } else { require(tx.outputs[0].value == 1000); } }`,
+        require(tx.outputs[0].value == 2000); } else { require(tx.outputs[0].value == 3000); } }`,
     ),
     fn: 'f',
     args: [7n],
     inputs: [S],
-    outputs: [o(1000n)],
+    outputs: [o(3000n)],
+    variants: [
+      { args: [1n], inputs: [S], outputs: [o(1000n)] },
+      { args: [2n], inputs: [S], outputs: [o(2000n)] },
+    ],
   },
   {
     name: 'ifNoElse',
@@ -437,7 +449,10 @@ export const specs: Spec[] = [
     args: [2n],
     inputs: [S],
     outputs: [o(1005n), o(1005n)],
-    variants: [{ args: [5n], inputs: [S], outputs: [o(1012n), o(1012n)] }],
+    variants: [
+      { args: [0n], inputs: [S], outputs: [o(1000n), o(1000n)] },
+      { args: [5n], inputs: [S], outputs: [o(1012n), o(1012n)] },
+    ],
   },
   {
     name: 'shortCircuitConst',
@@ -524,6 +539,7 @@ export const specs: Spec[] = [
     args: [true],
     inputs: [selfToken()],
     outputs: [o(1000n, bob, nft(L2, 'mutable'))],
+    variants: [{ args: [false], inputs: [selfToken()], outputs: [o(1000n, bob, nft(L1, 'mutable'))] }],
   },
   {
     name: 'loopOtherIndex',
@@ -654,6 +670,7 @@ export const specs: Spec[] = [
     args: [false],
     inputs: [S],
     outputs: [o(50000n, 'self'), o(1000n, alice)],
+    variants: [{ args: [true], inputs: [S], outputs: [o(1000n, alice)] }],
   },
   {
     name: 'fixture cursor',
@@ -701,6 +718,7 @@ export const specs: Spec[] = [
     ctor: [alice.pkh, bob.pkh, hexToBin(CAT)],
     inputs: [S],
     outputs: [o(2000n, alice), o(1000n), o(1000n), o(1000n)],
+    variants: [{ inputs: [S, tokenSource], outputs: [o(2000n, bob), o(1000n, bob, nft('')), o(3000n), o(1000n)] }],
   },
   {
     name: 'fixture conservation',
@@ -919,5 +937,252 @@ export const specs: Spec[] = [
     fn: 'f',
     inputs: [S, tokenSource],
     outputs: [o(1000n), o(2000n, bob, nft('aa'))],
+  },
+  // ---- third review: shapes the mutation run showed untested
+  {
+    name: 'conditionalTimeAndSignature',
+    seeded: 'M22: conditions of time and signature checks',
+    src: contract(
+      `function f(sig s, bool b) { if (b) { require(tx.time >= 100); require(checkSig(s, owner)); }
+        require(tx.outputs[0].value == 1000); }`,
+      'pubkey owner',
+    ),
+    fn: 'f',
+    ctor: [alice.pub],
+    args: [alice.template, true],
+    inputs: [S],
+    outputs: [o(1000n)],
+    locktime: 200,
+    variants: [{ args: [bob.template, false], inputs: [S], outputs: [o(1000n)], locktime: 0 }],
+  },
+  {
+    name: 'signatures',
+    src: contract(
+      `function f(sig s1, sig s2, sig s3, pubkey pk, datasig ds, bytes msg) {
+        require(hash160(pk) == pkh); require(checkSig(s1, pk));
+        require(checkMultiSig([s2, s3], [owner, ownerB, pk]));
+        require(checkDataSig(ds, msg, owner)); }`,
+      'pubkey owner, pubkey ownerB, bytes20 pkh',
+    ),
+    fn: 'f',
+    ctor: [alice.pub, bob.pub, mallory.pkh],
+    args: [mallory.template, alice.ecdsa, mallory.ecdsa, mallory.pub, dataSignature(alice, '0102'), hexToBin('0102')],
+    inputs: [S],
+    outputs: [o(1000n)],
+  },
+  {
+    name: 'oneOfEveryAlternative',
+    seeded: 'M24: one-of with an alternative dropped',
+    src: contract(
+      `function f() { require(tx.outputs[0].lockingBytecode == new LockingBytecodeP2PKH(a) ||
+        tx.outputs[0].lockingBytecode == new LockingBytecodeP2PKH(b) ||
+        tx.outputs[0].lockingBytecode == new LockingBytecodeP2PKH(c)); }`,
+      'bytes20 a, bytes20 b, bytes20 c',
+    ),
+    fn: 'f',
+    ctor: [alice.pkh, bob.pkh, mallory.pkh],
+    inputs: [S],
+    outputs: [o(1000n, alice)],
+    variants: [
+      { inputs: [S], outputs: [o(1000n, bob)] },
+      { inputs: [S], outputs: [o(1000n, mallory)] },
+    ],
+  },
+  {
+    name: 'countBoundaries',
+    seeded: 'M25: a strict count bound read as non-strict',
+    src: contract(
+      `function f() { require(tx.outputs.length < 3); require(tx.inputs.length < 3);
+        require(tx.outputs[0].value == 1000); }`,
+    ),
+    fn: 'f',
+    inputs: [S],
+    outputs: [o(1000n)],
+    boundaries: true,
+  },
+  {
+    name: 'conditionalRelation',
+    seeded: 'M27: a relation under a condition',
+    src: contract(
+      `function f(bool b) { if (b) { require(tx.outputs[0].value + tx.outputs[1].value == tx.inputs[0].value - 1000); }
+        require(tx.outputs.length == 2); }`,
+    ),
+    fn: 'f',
+    args: [true],
+    inputs: [S],
+    outputs: [o(50000n), o(49000n)],
+    variants: [{ args: [false], inputs: [S], outputs: [o(1000n), o(1000n)] }],
+  },
+  {
+    name: 'negatedInequality',
+    seeded: 'M30: the negation of < at its boundary',
+    src: contract('function f() { require(!(tx.outputs[0].value < 5000)); require(!(tx.outputs[1].value <= 2000)); }'),
+    fn: 'f',
+    inputs: [S],
+    outputs: [o(5000n), o(2001n)],
+    variants: [{ inputs: [S], outputs: [o(6000n), o(3000n)] }],
+  },
+  {
+    name: 'activeLowerBound',
+    seeded: 'M36: a lower bound on the active input index read as a pin',
+    src: contract('function f() { require(this.activeInputIndex >= 0); require(tx.outputs[0].value == 1000); }'),
+    fn: 'f',
+    inputs: [S, { from: mallory }],
+    outputs: [o(1000n)],
+    variants: [{ inputs: [{ from: mallory }, S], outputs: [o(1000n)] }],
+  },
+  {
+    name: 'inputExclusions',
+    seeded: 'M43: exclusions on input fields beyond value and tokens',
+    src: contract(
+      `function f() { require(tx.inputs[1].lockingBytecode != tx.inputs[0].lockingBytecode);
+        require(tx.inputs[1].outpointIndex != 1000); require(tx.inputs[1].sequenceNumber != 5);
+        require(tx.inputs[1].outpointTransactionHash != tx.inputs[0].outpointTransactionHash);
+        require(tx.inputs[0].sequenceNumber == 7); }`,
+    ),
+    fn: 'f',
+    inputs: [{ self: true, sequence: 7 }, { from: mallory }],
+    outputs: [o(1000n)],
+  },
+  {
+    name: 'conditionalKinds',
+    src: contract(
+      `function f(bool b, bytes4 tag) {
+        if (b) {
+          require(tx.outputs[0].value >= 1000);
+          require(tx.outputs[1].tokenCategory != 0x);
+          require(tx.outputs[0].lockingBytecode == new LockingBytecodeP2PKH(a) ||
+            tx.outputs[0].lockingBytecode == new LockingBytecodeP2PKH(c));
+          require(tx.outputs[1].value == tx.inputs[0].value - 90000);
+        }
+        require(tx.outputs[2].nftCommitment.split(4)[0] == tag); }`,
+      'bytes20 a, bytes20 c',
+    ),
+    fn: 'f',
+    ctor: [alice.pkh, bob.pkh],
+    args: [true, hexToBin('01020304')],
+    inputs: [S, tokenSource],
+    outputs: [o(1000n, alice), o(10000n, bob, nft('aa')), o(1000n, bob, nft('0102030405'))],
+    variants: [
+      {
+        args: [false, hexToBin('01020304')],
+        inputs: [S, tokenSource],
+        outputs: [o(1000n), o(1000n), o(1000n, bob, nft('01020304'))],
+      },
+      {
+        args: [true, hexToBin('0a0b0c0d')],
+        inputs: [S, tokenSource],
+        outputs: [o(2000n, bob), o(10000n, bob, nft('bb', 'mutable')), o(1000n, bob, nft('0a0b0c0d'))],
+      },
+    ],
+  },
+  {
+    name: 'loopCopies',
+    src: contract(
+      `function f() { for (int i = 0; i < tx.outputs.length; i++) {
+        require(tx.outputs[i].lockingBytecode == tx.inputs[i].lockingBytecode);
+        require(tx.outputs[i].value == tx.inputs[i].value - 1000 * (i + 1)); } }`,
+    ),
+    fn: 'f',
+    inputs: [S, { from: bob, sats: 50000n }],
+    outputs: [o(99000n, 'self'), o(48000n, bob)],
+  },
+  {
+    name: 'loopFixedExpression',
+    src: contract(
+      `function f(int n) { for (int i = 0; i < n; i++) { require(tx.outputs[0].value == tx.inputs[0].value - 1000);
+        require(tx.outputs[1].tokenCategory == tx.inputs[0].tokenCategory); } require(n >= 0); }`,
+    ),
+    fn: 'f',
+    args: [2n],
+    inputs: [S, { from: alice }],
+    outputs: [o(99000n), o(1000n)],
+    variants: [{ args: [0n], inputs: [S, { from: alice }], outputs: [o(5000n), o(1000n)] }],
+  },
+  {
+    name: 'loopScopes',
+    seeded: 'R2-1, M14, M19, M20: loop scopes',
+    src: contract(
+      `function f(int n) {
+        for (int i = 0; i < tx.outputs.length; i++) { for (int j = 0; j < i; j++) {
+          require(tx.outputs[0].tokenCategory == 0x); } }
+        for (int k = 0; k < n; k++) { require(tx.outputs[1].value != k); }
+        int total = 0; for (int m = 0; m < 2; m = m + 1) { total = total + m; }
+        int w = 0; while (w < tx.inputs.length) { require(tx.outputs[w].value >= 546); w = w + 1; }
+        int acc = 0; for (int q = 0; q < n; q++) { acc = acc + q; require(tx.outputs[0].value > acc); }
+        require(total == 1); }`,
+    ),
+    fn: 'f',
+    args: [2n],
+    inputs: [S, tokenSource],
+    outputs: [o(1000n), o(5000n), o(1000n)],
+    variants: [{ args: [0n], inputs: [S], outputs: [o(1000n)] }],
+    absent: (f) => expect(f.notAnalysed.length).toBeGreaterThan(0),
+  },
+  // ---- third review: this.age (OP_CHECKSEQUENCEVERIFY)
+  {
+    name: 'ageBlocks',
+    src: contract('function f() { require(this.age >= 10); require(tx.outputs[0].value == 1000); }'),
+    fn: 'f',
+    inputs: [{ self: true, sequence: 10 }],
+    outputs: [o(1000n)],
+    variants: [{ inputs: [{ self: true, sequence: 400 }], outputs: [o(1000n)] }],
+  },
+  {
+    name: 'ageTime',
+    src: contract('function f() { require(this.age >= 4194314); require(tx.outputs[0].value == 1000); }'),
+    fn: 'f',
+    inputs: [{ self: true, sequence: 4194314 }],
+    outputs: [o(1000n)],
+  },
+  {
+    name: 'ageMasked',
+    seeded: 'R3-1: only the low 16 bits of the operand are compared',
+    src: contract('function f() { require(this.age >= 65541); require(tx.outputs[0].value == 1000); }'),
+    fn: 'f',
+    inputs: [{ self: true, sequence: 5 }],
+    outputs: [o(1000n)],
+    absent: (f) =>
+      expect(f.timeChecks[0].sequenceLock).toEqual({ kind: 'relative', type: 'blocks', minimum: 5, operandValid: false }),
+  },
+  {
+    name: 'ageDisabled',
+    seeded: 'R3-1: bit 31 of the operand disables the check',
+    src: contract('function f() { require(this.age >= 2147483648); require(tx.outputs[0].value == 1000); }'),
+    fn: 'f',
+    inputs: [S],
+    outputs: [o(1000n)],
+    absent: (f) => expect(f.timeChecks[0].sequenceLock).toEqual({ kind: 'disabled' }),
+  },
+  {
+    name: 'ageArgument',
+    seeded: 'R3-1: an operand the spender chooses',
+    src: contract('function f(int m) { require(this.age >= m); require(m >= 1000); require(tx.outputs[0].value == 1000); }'),
+    fn: 'f',
+    args: [2147484648n],
+    inputs: [{ self: true, sequence: 0 }],
+    outputs: [o(1000n)],
+    absent: (f) => expect(f.timeChecks[0].sequenceLock?.kind).toEqual('notCovered'),
+  },
+  {
+    name: 'intOfBool',
+    src: contract('function f(bool x) { require(tx.outputs[0].tokenAmount == int(x) + 1); }'),
+    fn: 'f',
+    args: [true],
+    inputs: [{ self: true, token: ft(2n) }],
+    outputs: [o(1000n, bob, ft(2n))],
+    variants: [{ args: [false], inputs: [{ self: true, token: ft(1n) }], outputs: [o(1000n, bob, ft(1n))] }],
+  },
+  {
+    name: 'crossFieldCopies',
+    seeded: 'M28: copiedFromInput for another field of an input',
+    src: contract(
+      `function f() { require(tx.outputs[0].value == tx.inputs[1].value);
+        require(tx.outputs[1].nftCommitment == tx.inputs[1].lockingBytecode);
+        require(tx.outputs[0].lockingBytecode == tx.inputs[0].lockingBytecode); }`,
+    ),
+    fn: 'f',
+    inputs: [S, { from: alice, sats: 50000n }, tokenSource],
+    outputs: [o(50000n, 'self'), o(1000n, bob, nft(`76a914${Buffer.from(alice.pkh).toString('hex')}88ac`))],
   },
 ];

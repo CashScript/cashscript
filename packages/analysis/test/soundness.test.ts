@@ -1,6 +1,13 @@
 // Regression tests for the soundness review: one block per finding. Each states what the summary must not claim,
 // and what it says instead. The VM-differential test (vm-differential.test.ts) runs the same shapes on the VM.
-import { ConstrainedEntry, FunctionSummary, renderSummaryText, summarizeString, SummaryOptions } from '../src/index.js';
+import {
+  Check,
+  ConstrainedEntry,
+  FunctionSummary,
+  renderSummaryText,
+  summarizeString,
+  SummaryOptions,
+} from '../src/index.js';
 import { constrained, entries, input, output, statusOf } from './helpers.js';
 
 const summarise = (body: string, options: SummaryOptions = {}, params = ''): FunctionSummary =>
@@ -182,9 +189,9 @@ describe('D1-D3: helpers deep, in loop conditions and in for-updates', () => {
           int i = 0; do { i = i + 1; } while (chk(i, ${bound})); require(i > 0);
         } }`,
       ).functions[0];
-    expect(loop('tx.outputs.length').notAnalysed.map((n) => n.source.text)).toContain(
-      'require(tx.outputs[0].value == 1000);',
-    );
+    const symbolic = loop('tx.outputs.length');
+    expect(symbolic.notAnalysed.map((n) => n.source.text)).toContain('require(tx.outputs[0].value == 1000);');
+    expect(symbolic.accounting.complete).toBe(true);
     expect(constrained(output(loop('3'), '0'), 'value')[0]).toMatchObject({ value: '1000', strength: 'constant' });
   });
 
@@ -194,6 +201,19 @@ describe('D1-D3: helpers deep, in loop conditions and in for-updates', () => {
       .functions[0];
     expect(f.loops[0].handling).toEqual('unrolled');
     expect(constrained(output(f, '0'), 'value')[0]).toMatchObject({ value: '1000', strength: 'constant' });
+    const g = summarizeString(`function bump(int i) returns (int) { require(tx.outputs[0].value == 1000); return i + 1; }
+      contract T() { function f() { int s = 0;
+        for (int i = 0; i < tx.outputs.length; i = bump(i)) { s = s + i; } require(s >= 0); } }`).functions[0];
+    expect(g.loops[0].handling).toEqual('dataDependent');
+    expect(g.accounting).toMatchObject({ notAnalysed: 2, complete: true });
+  });
+
+  it('reads within(x, low, high) as low <= x < high', () => {
+    const f = summarise('function f() { require(within(tx.outputs[0].value, 1000, 5000)); }');
+    expect(constrained(output(f, '0'), 'value').map((e) => [e.operator, 'value' in e ? e.value : ''])).toEqual([
+      ['>=', '1000'],
+      ['<', '5000'],
+    ]);
   });
 
   it('registers a recursive call once, as not analysed', () => {
@@ -496,5 +516,42 @@ describe('observations on reasonable code', () => {
   it('does not raise category-exclusion-only for an exclusion through the category id', () => {
     const f = summarise(`function f() { require(tx.outputs[1].tokenCategory.split(32)[0] != c); }`, {}, 'bytes32 c');
     expect(ids(f)).toEqual([]);
+  });
+});
+
+describe('several checks on one field', () => {
+  it('reports every check on a field together on its row', () => {
+    const f = summarise(`function f(bool b) {
+      if (b) { require(tx.outputs[0].value == 1000); }
+      require(tx.outputs[0].value >= 546);
+    }`);
+    expect(constrained(output(f, '0'), 'value').map((e) => [e.operator, 'value' in e ? e.value : '', e.condition])).toEqual([
+      ['==', '1000', ['b']],
+      ['>=', '546', undefined],
+    ]);
+  });
+});
+
+describe('R3-1: this.age', () => {
+  const lock = (operand: string): Check =>
+    summarise(`function f(int m) { require(this.age >= ${operand}); require(m >= 0); }`).timeChecks[0];
+
+  it('reports what OP_CHECKSEQUENCEVERIFY enforces for a literal operand', () => {
+    expect(lock('10').sequenceLock).toEqual({ kind: 'relative', type: 'blocks', minimum: 10, operandValid: true });
+    expect(lock('4194314').sequenceLock).toEqual({
+      kind: 'relative',
+      type: 'time',
+      minimum: 10,
+      seconds: 5120,
+      operandValid: true,
+    });
+    expect(lock('65541').sequenceLock).toEqual({ kind: 'relative', type: 'blocks', minimum: 5, operandValid: false });
+    expect(lock('2147483648').sequenceLock).toEqual({ kind: 'disabled' });
+  });
+
+  it('does not cover an operand that is not a literal or constant, and flags invalid operands', () => {
+    expect(lock('m').sequenceLock?.kind).toEqual('notCovered');
+    const f = summarise('function f() { require(this.age >= 65541); require(this.age >= 2147483648); }');
+    expect(f.observations.map((o) => o.id)).toEqual(['sequence-lock-operand', 'sequence-lock-operand']);
   });
 });

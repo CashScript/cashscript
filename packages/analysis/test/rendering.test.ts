@@ -4,7 +4,7 @@ import { fixture } from './helpers.js';
 
 // versions change with every release: keep them out of the snapshots
 const withoutVersions = (text: string): string =>
-  text.replace(/\(cashlint [^,]+, cashc [^)]+\)/g, '(cashlint VERSION, cashc VERSION)');
+  text.replace(/\(@cashscript\/analysis [^,]+, cashc [^)]+\)/g, '(@cashscript/analysis VERSION, cashc VERSION)');
 
 describe('rendering', () => {
   it.each(['observations/escrow-shared.cash', 'shapes/cursor.cash', 'shapes/data-loop.cash', 'shapes/branch-index.cash'])(

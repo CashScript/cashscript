@@ -25,6 +25,7 @@ export {
   type PositionIndex,
   type PositionSummary,
   type ProjectionStep,
+  type SequenceLock,
   type Provenance,
   type SignatureCheck,
   type SourceReference,

@@ -70,8 +70,9 @@ export function analyseFunction(
   unit: SourceUnit,
   contract: ContractNode,
   definition: FunctionDefinitionNode,
+  budget?: number,
 ): FunctionAnalysis {
-  const interpreter = new Interpreter(unit, definition);
+  const interpreter = new Interpreter(unit, definition, budget);
   contract.parameters.forEach((p) =>
     interpreter.declare(p.name, { t: 'param', name: p.name, kind: 'constructor', type: String(p.type) }),
   );
@@ -200,7 +201,7 @@ function readValues(c: Constraint): SymValue[] {
   if (c.category === 'field') values.push(...valuesOf(c), ...(c.when ? [c.when] : []));
   if (c.category === 'count' || c.category === 'activeIndex' || c.category === 'timeCheck') values.push(c.rhs);
   if (c.category === 'other') values.push(c.expression);
-  if (c.category === 'signature') values.push(c.key, ...(c.message ? [c.message] : []));
+  if (c.category === 'signature') values.push(c.key, c.signature, ...(c.message ? [c.message] : []));
   return values;
 }
 

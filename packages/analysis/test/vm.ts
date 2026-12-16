@@ -17,6 +17,8 @@ import {
   Contract,
   MockNetworkProvider,
   randomUtxo,
+  SighashType,
+  SignatureAlgorithm,
   SignatureTemplate,
   type TokenDetails,
   TransactionBuilder,
@@ -28,11 +30,13 @@ export interface Actor {
   address: string;
   tokenAddress: string;
   template: SignatureTemplate;
+  // an ECDSA signer, for OP_CHECKMULTISIG (which takes ECDSA signatures)
+  ecdsa: SignatureTemplate;
 }
 
 // deterministic throwaway keys
 function actor(label: string): Actor {
-  const priv = sha256.hash(new TextEncoder().encode(`cashlint vm-differential test key: ${label}`));
+  const priv = sha256.hash(new TextEncoder().encode(`vm-differential test key: ${label}`));
   const pub = secp256k1.derivePublicKeyCompressed(priv) as Uint8Array;
   const pkh = hash160(pub);
   const encode = (type: 'p2pkh' | 'p2pkhWithTokens'): string =>
@@ -43,8 +47,13 @@ function actor(label: string): Actor {
     address: encode('p2pkh'),
     tokenAddress: encode('p2pkhWithTokens'),
     template: new SignatureTemplate(priv),
+    ecdsa: new SignatureTemplate(priv, SighashType.SIGHASH_ALL | SighashType.SIGHASH_UTXOS, SignatureAlgorithm.ECDSA),
   };
 }
+
+// A data signature by `signer` over `message` (hex), as OP_CHECKDATASIG verifies it: over the SHA-256 of the message
+export const dataSignature = (signer: Actor, message: string): Uint8Array =>
+  signer.template.signMessageHash(sha256.hash(hexToBin(message)));
 
 export const alice = actor('alice');
 export const bob = actor('bob');
@@ -72,6 +81,7 @@ export interface InputSpec {
   from?: Actor;
   sats?: bigint;
   token?: TokenDetails;
+  sequence?: number;
 }
 
 export interface OutputSpec {
@@ -167,6 +177,7 @@ function environment(spec: TxSpec, hex: string, sources: Fields[]): TxEnv {
   if (typeof tx === 'string') throw new Error(tx);
   const artifact = artifactOf(spec);
   const params: TxEnv['params'] = {};
+  const signers: TxEnv['signers'] = {};
   const value = (v: unknown): bigint | string | boolean =>
     v instanceof Uint8Array ? binToHex(v) : typeof v === 'bigint' || typeof v === 'boolean' ? v : String(v);
   artifact.constructorInputs.forEach((p, i) => (params[p.name] = value(spec.ctor?.[i])));
@@ -174,13 +185,23 @@ function environment(spec: TxSpec, hex: string, sources: Fields[]): TxEnv {
     .find((f) => f.name === spec.fn)!
     .inputs.forEach((p, i) => {
       const arg = spec.args?.[i];
-      if (!(arg instanceof SignatureTemplate)) params[p.name] = value(arg);
+      if (arg instanceof SignatureTemplate) signers[p.name] = binToHex(arg.publicKey);
+      else params[p.name] = value(arg);
     });
   const outputs = tx.outputs.map((o) =>
     fields(binToHex(o.lockingBytecode), o.valueSatoshis, o.token && { ...o.token, category: binToHex(o.token.category) }),
   );
+  const inputs = sources.map((source, i) => ({
+    ...source,
+    // OP_OUTPOINTTXHASH pushes the hash in the reverse of libauth's (display) order
+    outpointTransactionHash: binToHex(tx.inputs[i].outpointTransactionHash.slice().reverse()),
+    outpointIndex: BigInt(tx.inputs[i].outpointIndex),
+    sequenceNumber: BigInt(tx.inputs[i].sequenceNumber),
+    unlockingBytecode: binToHex(tx.inputs[i].unlockingBytecode),
+  }));
   return {
-    inputs: sources,
+    signers,
+    inputs,
     outputs,
     active: spec.inputs.findIndex((i) => i.self),
     locktime: BigInt(tx.locktime),
@@ -228,8 +249,9 @@ function addInput(
     provider.addUtxo(address, randomUtxo({ satoshis: sats, token: input.token }));
   const owner = input.self ? contract : (input.from ?? mallory);
   const address = input.token ? owner.tokenAddress : owner.address;
-  if (input.self) builder.addInput(utxo(address), contract.unlock[spec.fn](...((spec.args ?? []) as never[])));
-  else builder.addInput(utxo(address), (owner as Actor).template.unlockP2PKH());
+  const options = input.sequence === undefined ? undefined : { sequence: input.sequence };
+  if (input.self) builder.addInput(utxo(address), contract.unlock[spec.fn](...((spec.args ?? []) as never[])), options);
+  else builder.addInput(utxo(address), (owner as Actor).template.unlockP2PKH(), options);
   const locking = cashAddressToLockingBytecode(address);
   if (typeof locking === 'string') throw new Error(locking);
   return fields(binToHex(locking.bytecode), sats, input.token);

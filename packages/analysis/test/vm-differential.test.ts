@@ -10,25 +10,29 @@
 //    honest transaction is changed so the claim is false; the VM must reject it, and the failing require must be the
 //    one the claim comes from (attribution, through the SDK's debugger). A permissive twin of the contract confirms
 //    the change is otherwise valid.
-// 3. Coverage. Every kind of claim a summary contains must be exercised: held on at least one accepted transaction
-//    with its conditions true, or confirmed by an attributed probe. A spec whose summary makes no claim at all must
-//    be a claim-absence spec (`absent`).
+// 3. Coverage, per claim. Every claim of every summary must have held on an accepted transaction with its
+//    conditions true (or been confirmed by an attributed probe), and every conditional claim must also have been met
+//    on an accepted transaction with its conditions false. A spec whose summary makes no claim at all must be a
+//    claim-absence spec (`absent`); a claim that cannot be covered is listed in the spec's `exempt`, with the reason.
 //
-// SEMANTIC_TRIES (environment variable CASHLINT_VM_TRIES) sets the number of random transactions per honest one.
+// SEMANTIC_TRIES (environment variable VM_DIFFERENTIAL_TRIES) sets the number of random transactions per honest one.
 import { hexToBin } from '@bitauth/libauth';
 import { FunctionSummary, PositionSummary, summarizeFile, summarizeString } from '../src/index.js';
-import { checkClaims, ClaimResult, entryKind } from './evaluate.js';
+import { checkClaims, ClaimResult, listClaims } from './evaluate.js';
 import { alice, bob, CAT, evaluate, ft, InputSpec, mallory, nft, OutputSpec, permissiveTwin, TxSpec } from './vm.js';
 import { Spec, specs, tokenSource } from './vm-specs.js';
 
-const SEMANTIC_TRIES = Number(process.env.CASHLINT_VM_TRIES ?? 120);
+const SEMANTIC_TRIES = Number(process.env.VM_DIFFERENTIAL_TRIES ?? 120);
 
 interface Result {
   accepted: number;
   claims: number;
   violations: string[];
-  // claim kinds held on an accepted transaction (conditions true) or confirmed by an attributed probe
-  exercised: Set<string>;
+  // claims (by id) held on an accepted transaction with their conditions true, or confirmed by an attributed probe
+  held: Set<string>;
+  // conditional claims seen on an accepted transaction with their conditions false
+  vacuous: Set<string>;
+  kinds: Set<string>;
   probes: number;
   attributed: number;
   unattributed: number;
@@ -46,7 +50,9 @@ describe('VM differential: no claim of the summary is false on a transaction the
       accepted: 0,
       claims: 0,
       violations: [],
-      exercised: new Set(),
+      held: new Set(),
+      vacuous: new Set(),
+      kinds: new Set(),
       probes: 0,
       attributed: 0,
       unattributed: 0,
@@ -55,13 +61,18 @@ describe('VM differential: no claim of the summary is false on a transaction the
     await semanticSearch(spec, f, result);
     await mutationProbes(spec, f, result);
     expect(result.violations).toEqual([]);
-    const kinds = claimKinds(f);
+    const claims = listClaims(f);
     if (spec.absent) spec.absent(f);
-    else expect(kinds.size, `${spec.name} makes no claim: mark it as a claim-absence spec`).toBeGreaterThan(0);
+    else expect(claims.length, `${spec.name} makes no claim: mark it as a claim-absence spec`).toBeGreaterThan(0);
+    // coverage per claim: every claim held on an accepted transaction with its conditions true, and every conditional
+    // claim also met with its conditions false
+    const exempt = (id: string): boolean => (spec.exempt ?? []).some(([pattern]) => id.includes(pattern));
     expect(
-      [...kinds].filter((k) => !result.exercised.has(k)),
-      `claim kinds of ${spec.name} never exercised`,
+      claims.filter((c) => !result.held.has(c.id) && !exempt(c.id)).map((c) => c.id),
+      'claims never held',
     ).toEqual([]);
+    const never = claims.filter((c) => c.conditional && !result.vacuous.has(c.id) && !exempt(c.id)).map((c) => c.id);
+    expect(never, 'conditional claims never seen with their conditions false').toEqual([]);
     accumulate(result);
   });
 
@@ -89,22 +100,6 @@ function accumulate(result: Result): void {
   totals.invalid += result.invalid;
 }
 
-// The kinds of claim a summary makes, as named by entryKind and checkClaims
-function claimKinds(f: FunctionSummary): Set<string> {
-  const kinds = new Set<string>();
-  for (const p of [...f.outputs, ...f.inputs]) {
-    for (const field of p.fields) for (const e of field.entries) if (e.status === 'constrained') kinds.add(entryKind(p, e));
-  }
-  const counts = [f.outputCount, f.inputCount];
-  if (counts.some((c) => c.exact !== null || c.min !== null || c.max !== null)) kinds.add('count');
-  if (f.activeInputIndex.kind !== 'free') kinds.add('active input');
-  if (counts.some((c) => c.otherBounds.length)) kinds.add('other count check');
-  if (f.relations.length) kinds.add('relation');
-  if (f.otherChecks.some((c) => c.note !== 'always fails')) kinds.add('other check');
-  if (f.timeChecks.some((c) => !c.expression.includes('this.age'))) kinds.add('time check');
-  return kinds;
-}
-
 // ------------------------------------------------------------------ semantic search
 
 async function semanticSearch(spec: Spec, f: FunctionSummary, result: Result): Promise<void> {
@@ -129,9 +124,11 @@ async function semanticSearch(spec: Spec, f: FunctionSummary, result: Result): P
 function record(claim: ClaimResult, result: Result, tx: TxSpec): void {
   if (claim.verdict === 'violated')
     result.violations.push(`${claim.claim} (${describeTx(tx)}${claim.why ? `; ${claim.why}` : ''})`);
+  if (claim.verdict === 'vacuous') result.vacuous.add(claim.id);
   if (claim.verdict !== 'holds') return;
   result.claims++;
-  result.exercised.add(claim.kind);
+  result.held.add(claim.id);
+  result.kinds.add(claim.kind);
 }
 
 const describeTx = (tx: TxSpec): string =>
@@ -205,6 +202,8 @@ function mutate(spec: Spec, tx: TxSpec, random: () => number): TxSpec {
       ),
     () => removeOtherInput(),
     () => (pick(tx.inputs).sats = pick([100_000n, 5000n, 2000n])),
+    () => (pick(tx.inputs).sequence = pick([0, 5, 10, 400, 65535, 4194314, 0xfffffffe, 2 ** 31 + 10])),
+    () => (tx.locktime = pick([0, 50, 100, 200, 600_000_000])),
     () => changeArgument(),
   ];
   function withOutput(change: (o: OutputSpec) => unknown): void {
@@ -259,12 +258,7 @@ const PROBED_STRENGTHS = ['constant', 'copiedFromInput', 'expression', 'function
 
 async function mutationProbes(spec: Spec, f: FunctionSummary, result: Result): Promise<void> {
   const twin = permissiveTwin(spec);
-  const probe = async (
-    claim: string,
-    kind: string,
-    line: number | undefined,
-    change: (tx: TxSpec) => void,
-  ): Promise<void> => {
+  const probe = async (claim: string, id: string, line: number | undefined, change: (tx: TxSpec) => void): Promise<void> => {
     const mutated = cloneTx(spec);
     change(mutated);
     result.probes++;
@@ -283,7 +277,7 @@ async function mutationProbes(spec: Spec, f: FunctionSummary, result: Result): P
     // a rejection counts as confirming the claim only when the failing require is the claim's own
     if (line === undefined || outcome.failure?.line === line) {
       result.attributed++;
-      result.exercised.add(kind);
+      result.held.add(id);
     } else result.unattributed++;
   };
   for (const [io, positions] of [
@@ -303,15 +297,29 @@ async function mutationProbes(spec: Spec, f: FunctionSummary, result: Result): P
             for (const [label, apply] of mutations) {
               const value = 'value' in e ? e.value : '';
               const claim = `${io}[${p.label}].${field.field} == ${value}, changed ${io}[${n}]: ${label}`;
-              await probe(claim, entryKind(p, e), e.source.line, (tx) => apply(tx, n));
+              const id = `${io}[${p.label}].${field.field}  ${e.operator} ${value} []`;
+              await probe(claim, id, e.source.line, (tx) => apply(tx, n));
             }
           }
         }
       }
     }
   }
-  for (const [claim, apply] of countMutations(spec, f))
-    await probe(claim, claim.startsWith('active') ? 'active input' : 'count', undefined, apply);
+  for (const [claim, id, apply] of countMutations(spec, f)) await probe(claim, id, undefined, apply);
+  if (spec.boundaries) await boundaryProbes(spec, f, result);
+}
+
+// Count bounds are tight: the honest transaction padded to each bound is accepted (a bound that claimed one more,
+// or one fewer, than the script allows would show here or in the probes above)
+async function boundaryProbes(spec: Spec, f: FunctionSummary, result: Result): Promise<void> {
+  const padded = cloneTx(spec);
+  while (f.outputCount.max !== null && padded.outputs.length < f.outputCount.max)
+    padded.outputs.push({ to: mallory, amount: 1000n });
+  while (f.inputCount.max !== null && padded.inputs.length < f.inputCount.max) padded.inputs.push({ from: mallory });
+  const outcome = await evaluate(padded);
+  if (!outcome.accepted)
+    result.violations.push(`count bounds are not tight: the transaction at the bounds is rejected (${outcome.reason})`);
+  else for (const claim of checkClaims(f, outcome.env)) record(claim, result, padded);
 }
 
 function indicesOf(spec: Spec, p: PositionSummary): number[] {
@@ -437,31 +445,34 @@ function inputMutations(field: string, input: InputSpec): IndexedMutation[] {
   }
 }
 
-// Count bounds and a fixed active input index, each broken by one change
-function countMutations(spec: Spec, f: FunctionSummary): Array<[string, (tx: TxSpec) => void]> {
-  const mutations: Array<[string, (tx: TxSpec) => void]> = [];
+// Count bounds and a fixed active input index, each broken by one change: [description, claim id, change]
+function countMutations(spec: Spec, f: FunctionSummary): Array<[string, string, (tx: TxSpec) => void]> {
+  const mutations: Array<[string, string, (tx: TxSpec) => void]> = [];
   const { outputCount: oc, inputCount: ic } = f;
-  if (oc.max !== null && spec.outputs.length === oc.max)
-    mutations.push([`output count <= ${oc.max}, one more`, (tx) => void tx.outputs.push({ to: mallory, amount: 1000n })]);
-  if (oc.min !== null && oc.min > 1 && spec.outputs.length === oc.min)
-    mutations.push([`output count >= ${oc.min}, one fewer`, (tx) => void tx.outputs.pop()]);
-  if (ic.max !== null && spec.inputs.length === ic.max)
-    mutations.push([`input count <= ${ic.max}, one more`, (tx) => void tx.inputs.push({ from: mallory })]);
-  if (ic.min !== null && ic.min > 1 && spec.inputs.length === ic.min) {
+  if (oc.max !== null && spec.outputs.length === oc.max) {
     mutations.push([
-      `input count >= ${ic.min}, one fewer`,
-      (tx) =>
-        void tx.inputs.splice(
-          tx.inputs.findIndex((i) => !i.self),
-          1,
-        ),
+      'one more output',
+      `outputs count <= ${oc.max}`,
+      (tx) => void tx.outputs.push({ to: mallory, amount: 1000n }),
     ]);
   }
+  if (oc.min !== null && oc.min > 1 && spec.outputs.length === oc.min) {
+    mutations.push(['one fewer output', `outputs count >= ${oc.min}`, (tx) => void tx.outputs.pop()]);
+  }
+  if (ic.max !== null && spec.inputs.length === ic.max) {
+    mutations.push(['one more input', `inputs count <= ${ic.max}`, (tx) => void tx.inputs.push({ from: mallory })]);
+  }
+  if (ic.min !== null && ic.min > 1 && spec.inputs.length === ic.min) {
+    const drop = (tx: TxSpec): void =>
+      void tx.inputs.splice(
+        tx.inputs.findIndex((i) => !i.self),
+        1,
+      );
+    mutations.push(['one fewer input', `inputs count >= ${ic.min}`, drop]);
+  }
   if (f.activeInputIndex.kind === 'fixed') {
-    mutations.push([
-      `active input index == ${f.activeInputIndex.index}, shifted`,
-      (tx) => void tx.inputs.unshift({ from: mallory }),
-    ]);
+    const id = `active input == ${f.activeInputIndex.index}`;
+    mutations.push(['contract input shifted', id, (tx) => void tx.inputs.unshift({ from: mallory })]);
   }
   return mutations;
 }

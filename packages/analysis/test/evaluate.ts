@@ -3,6 +3,7 @@
 // whose conditions do not hold is vacuous; a term that cannot be evaluated here (a signature, a hash this harness
 // does not model, a value the analysis did not follow) is counted as not evaluated, never as true.
 import {
+  secp256k1,
   bigIntToVmNumber,
   binToHex,
   encodeDataPush,
@@ -16,6 +17,9 @@ import {
   vmNumberToBigInt,
 } from '@bitauth/libauth';
 import type {
+  Check,
+  SequenceLock,
+  SignatureCheck,
   CastOperation,
   ConstrainedEntry,
   FunctionSummary,
@@ -34,6 +38,11 @@ export interface Fields {
   tokenCategory: string;
   tokenAmount: bigint;
   nftCommitment: string;
+  // inputs only, as the VM's introspection opcodes push them
+  outpointTransactionHash?: string;
+  outpointIndex?: bigint;
+  sequenceNumber?: bigint;
+  unlockingBytecode?: string;
 }
 
 export interface TxEnv {
@@ -43,11 +52,15 @@ export interface TxEnv {
   locktime: bigint;
   version: bigint;
   params: Record<string, Value>;
+  // the public key of the signer of each signature argument
+  signers: Record<string, string>;
 }
 
 interface Scope extends TxEnv {
   definitions: Record<string, Term>;
   counters: Map<number, bigint>;
+  // list the claims without evaluating them
+  dry?: boolean;
 }
 
 // ------------------------------------------------------------------ values
@@ -125,17 +138,24 @@ export function evaluateTerm(term: Term, scope: Scope): Value {
     case 'if':
       return asBool(ev(term.condition)) ? ev(term.then) : ev(term.else);
     case 'loopCounter': {
+      // a claim may only mention the counter of the loop row it belongs to
       const value = scope.counters.get(term.loopId);
-      if (value === undefined) throw new CannotEvaluate(`counter ${term.name} unbound`);
+      if (value === undefined) throw new Malformed(`the loop counter ${term.name} is out of scope`);
       return value;
     }
     case 'ref':
       if (!scope.definitions[term.name]) throw new CannotEvaluate(`definition ${term.name}`);
       return ev(scope.definitions[term.name]);
+    case 'unknown':
+      // an analysed claim never contains a value the analysis did not follow
+      throw new Malformed(`a claim contains a value the analysis did not follow: ${term.text}`);
     default:
       throw new CannotEvaluate(`term ${term.t}`);
   }
 }
+
+// A claim the summary should not make at all: it mentions a variable out of scope or an unknown value
+export class Malformed extends CannotEvaluate {}
 
 function globalValue(name: string, scope: Scope): Value {
   if (name === 'tx.inputs.length') return BigInt(scope.inputs.length);
@@ -148,8 +168,9 @@ function globalValue(name: string, scope: Scope): Value {
 function fieldValue(io: 'in' | 'out', index: number, field: string, scope: TxEnv): Value {
   const entry = (io === 'in' ? scope.inputs : scope.outputs)[index];
   if (!entry) throw new MissingIndex(`${io}[${index}] does not exist`);
-  if (!(field in entry)) throw new CannotEvaluate(`field ${field}`);
-  return entry[field as keyof Fields];
+  const value = entry[field as keyof Fields];
+  if (value === undefined) throw new CannotEvaluate(`field ${field}`);
+  return value;
 }
 
 // The subject of a claim does not exist in the transaction: if the check ran, the VM would have failed
@@ -165,8 +186,9 @@ function unary(op: string, v: Value): Value {
 
 function binary(op: string, l: Value, r: Value): Value {
   switch (op) {
+    // concatenation when either side is bytes; otherwise numbers (a bool read as an int is 0 or 1)
     case '+':
-      return typeof l === 'bigint' && typeof r === 'bigint' ? l + r : asBytes(l) + asBytes(r);
+      return typeof l === 'string' || typeof r === 'string' ? asBytes(l) + asBytes(r) : asInt(l) + asInt(r);
     case '-':
       return asInt(l) - asInt(r);
     case '*':
@@ -205,7 +227,9 @@ export function applyCast(cast: CastOperation, v: Value): Value {
   if (cast.opcode === 'OP_0NOTEQUAL') return asInt(v) !== 0n;
   if (cast.opcode === 'OP_NUM2BIN') return numberToBytes(asInt(v), Number(/\d+$/.exec(cast.type)![0]));
   // no opcode: the same stack bytes, read as the new type by whatever operation comes next
-  return v;
+  if (cast.type === 'int') return asInt(v);
+  if (cast.type === 'bool') return v;
+  return asBytes(v);
 }
 
 // OP_NUM2BIN: the minimal encoding, zero-padded to `size` bytes, with the sign bit moved to the last byte
@@ -267,14 +291,23 @@ export type Verdict = 'holds' | 'vacuous' | 'violated' | 'notEvaluated';
 
 export interface ClaimResult {
   claim: string;
+  // the claim as stated in the summary: the same for every instance of a loop row
+  id: string;
   kind: string;
+  conditional: boolean;
   verdict: Verdict;
   why?: string;
 }
 
+// Every claim of the summary (its id, kind and whether it is conditional), without a transaction
+export function listClaims(f: FunctionSummary): ClaimResult[] {
+  const env: TxEnv = { inputs: [], outputs: [], active: 0, locktime: 0n, version: 2n, params: {}, signers: {} };
+  return checkClaims(f, env, true);
+}
+
 // Every claim of the summary, evaluated on a transaction the VM accepted
-export function checkClaims(f: FunctionSummary, env: TxEnv): ClaimResult[] {
-  const base: Scope = { ...env, definitions: f.definitionTerms, counters: new Map() };
+export function checkClaims(f: FunctionSummary, env: TxEnv, dry = false): ClaimResult[] {
+  const base: Scope = { ...env, definitions: f.definitionTerms, counters: new Map(), dry };
   const results: ClaimResult[] = [];
   for (const [io, positions] of [
     ['out', f.outputs],
@@ -293,14 +326,62 @@ export function checkClaims(f: FunctionSummary, env: TxEnv): ClaimResult[] {
       );
     }
   }
-  for (const c of f.timeChecks) {
-    results.push(
-      judge(`time check ${c.expression}`, 'time check', c.conditionTerms, base, () =>
-        asBool(evaluateTerm(c.expressionTerm, base)),
-      ),
-    );
+  for (const c of f.timeChecks) results.push(...timeCheckClaims(c, base));
+  for (const s of f.signatures) {
+    results.push(judge(`${s.kind} with ${s.key}`, 'signature', s.conditionTerms, base, () => signatureHolds(s, base)));
   }
   return results;
+}
+
+// `tx.time >= n` (OP_CHECKLOCKTIMEVERIFY) holds of the locktime; `this.age >= n` is checked as the VM enforces it
+function timeCheckClaims(c: Check, base: Scope): ClaimResult[] {
+  const claim = `time check ${c.expression}`;
+  const lock = c.sequenceLock;
+  if (!lock) return [judge(claim, 'time check', c.conditionTerms, base, () => asBool(evaluateTerm(c.expressionTerm, base)))];
+  if (lock.kind === 'disabled' || lock.kind === 'notCovered') return [];
+  return [judge(claim, 'sequence lock', c.conditionTerms, base, () => sequenceLockHolds(lock, base))];
+}
+
+function sequenceLockHolds(lock: SequenceLock, scope: Scope): boolean {
+  if (lock.kind !== 'relative') return false;
+  const sequence = scope.inputs[scope.active].sequenceNumber;
+  if (sequence === undefined) throw new CannotEvaluate('sequence number');
+  const disabled = (sequence & (1n << 31n)) !== 0n;
+  const time = (sequence & (1n << 22n)) !== 0n;
+  return scope.version >= 2n && !disabled && time === (lock.type === 'time') && (sequence & 0xffffn) >= BigInt(lock.minimum);
+}
+
+// A signature check holds when the key is the signer's: for checkSig and checkMultiSig, the keys of the templates
+// that produced the signatures (in order, for checkMultiSig); for checkDataSig, the signature verifies over the
+// message with the key
+function signatureHolds(s: SignatureCheck, scope: Scope): boolean {
+  if (s.kind === 'checkDataSig') {
+    const signature = hexToBin(asBytes(evaluateTerm(s.signatureTerm, scope)));
+    const message = sha256.hash(hexToBin(asBytes(evaluateTerm(s.messageTerm!, scope))));
+    const key = hexToBin(asBytes(evaluateTerm(s.keyTerm, scope)));
+    return signature.length === 64
+      ? secp256k1.verifySignatureSchnorr(signature, key, message)
+      : secp256k1.verifySignatureDERLowS(signature, key, message);
+  }
+  const signers = signerKeys(s.signatureTerm, scope);
+  const keys =
+    s.keyTerm.t === 'array'
+      ? s.keyTerm.elements.map((k) => asBytes(evaluateTerm(k, scope)))
+      : [asBytes(evaluateTerm(s.keyTerm, scope))];
+  if (s.kind === 'checkSig') return signers[0] === keys[0];
+  let k = 0;
+  return signers.every((signer) => {
+    while (k < keys.length && keys[k] !== signer) k++;
+    return k++ < keys.length;
+  });
+}
+
+function signerKeys(term: Term, scope: Scope): string[] {
+  const terms = term.t === 'array' ? term.elements : [term];
+  return terms.map((t) => {
+    if (t.t !== 'parameter' || !(t.name in scope.signers)) throw new CannotEvaluate('signature not from a signer');
+    return scope.signers[t.name];
+  });
 }
 
 function positionClaims(io: 'in' | 'out', p: PositionSummary, base: Scope): ClaimResult[] {
@@ -310,7 +391,8 @@ function positionClaims(io: 'in' | 'out', p: PositionSummary, base: Scope): Clai
     instances = instancesOf(p, base);
   } catch (error) {
     if (!(error instanceof CannotEvaluate)) throw error;
-    return [{ claim: `${io}[${p.label}] index`, kind: 'index', verdict: 'notEvaluated', why: error.message }];
+    const claim = `${io}[${p.label}] index`;
+    return [{ claim, id: claim, kind: 'index', conditional: false, verdict: 'notEvaluated', why: error.message }];
   }
   for (const [n, scope] of instances) {
     for (const field of p.fields) {
@@ -337,6 +419,7 @@ const MAX_LOOP_INSTANCES = 64;
 
 function instancesOf(p: PositionSummary, base: Scope): Array<[number, Scope]> {
   const index = p.index;
+  if (base.dry) return [[0, base]];
   if (index.kind === 'fixed') return [[index.index, base]];
   if (index.kind === 'activeRelative') return [[base.active + index.offset, base]];
   if (index.kind === 'expression') return [[Number(asInt(evaluateTerm(index.term, base))), base]];
@@ -355,7 +438,20 @@ function entryHolds(io: 'in' | 'out', n: number, field: string, e: ConstrainedEn
   if (e.operator === 'relation') return asBool(evaluateTerm((e as { valueTerm: Term }).valueTerm, scope));
   const subject = applyProjection(fieldValue(io, n, field, scope), e.projectionSteps ?? []);
   if ('valueTerms' in e) return e.valueTerms.some((t) => equal(subject, evaluateTerm(t, scope)));
+  if (e.strength === 'copiedFromInput') checkCopied(field, e, scope);
   return compare(e.operator, subject, evaluateTerm(e.valueTerm, scope));
+}
+
+// `copiedFromInput` states that the value is the same field of input `copiedFrom`, bare on both sides
+function checkCopied(field: string, e: ConstrainedEntry & { valueTerm: Term }, scope: Scope): void {
+  const t = e.valueTerm;
+  if (e.projection || t.t !== 'field' || t.io !== 'in' || t.field !== field) {
+    throw new Malformed(`copiedFromInput, but the value is not the bare field ${field} of an input`);
+  }
+  const index = Number(asInt(evaluateTerm(t.index, scope)));
+  if (e.copiedFrom !== undefined && /^\d+$/.test(e.copiedFrom) && Number(e.copiedFrom) !== index) {
+    throw new Malformed(`copiedFrom ${e.copiedFrom}, but the value is input ${index}`);
+  }
 }
 
 export function applyProjection(v: Value, steps: ProjectionStep[]): Value {
@@ -376,8 +472,10 @@ function countClaims(f: FunctionSummary, base: Scope): ClaimResult[] {
   const results: ClaimResult[] = [];
   const plain = (claim: string, kind: string, holds: boolean): ClaimResult => ({
     claim,
+    id: claim,
     kind,
-    verdict: holds ? 'holds' : 'violated',
+    conditional: false,
+    verdict: base.dry ? 'notEvaluated' : holds ? 'holds' : 'violated',
   });
   for (const [which, c, n] of [
     ['outputs', f.outputCount, base.outputs.length],
@@ -406,18 +504,27 @@ function judge(
   scope: Scope,
   holds: () => boolean,
 ): ClaimResult {
+  const result = (verdict: Verdict, why?: string): ClaimResult => ({
+    claim,
+    id: `${claim.replace(/=-?\d+\]/, ']')} ${JSON.stringify(conditions ?? [])}`,
+    kind,
+    conditional: Boolean(conditions?.length),
+    verdict,
+    why,
+  });
+  if (scope.dry) return result('notEvaluated');
   try {
-    if (!(conditions ?? []).every((c) => asBool(evaluateTerm(c, scope)))) return { claim, kind, verdict: 'vacuous' };
+    if (!(conditions ?? []).every((c) => asBool(evaluateTerm(c, scope)))) return result('vacuous');
   } catch (error) {
     if (!(error instanceof CannotEvaluate)) throw error;
-    return { claim, kind, verdict: 'notEvaluated', why: `condition: ${error.message}` };
+    return result(error instanceof Malformed ? 'violated' : 'notEvaluated', `condition: ${error.message}`);
   }
   try {
-    return { claim, kind, verdict: holds() ? 'holds' : 'violated' };
+    return result(holds() ? 'holds' : 'violated');
   } catch (error) {
     if (!(error instanceof CannotEvaluate)) throw error;
     // the check's conditions hold, so it ran: a missing subject or an out-of-range projection would have failed it
-    const failedInVm = error instanceof MissingIndex || error instanceof OutOfRange;
-    return { claim, kind, verdict: failedInVm ? 'violated' : 'notEvaluated', why: error.message };
+    const failedInVm = error instanceof MissingIndex || error instanceof OutOfRange || error instanceof Malformed;
+    return result(failedInVm ? 'violated' : 'notEvaluated', error.message);
   }
 }

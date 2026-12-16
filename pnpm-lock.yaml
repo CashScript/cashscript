@@ -259,6 +259,34 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@24.19.4)(@vitest/coverage-v8@5.1.2)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
 
+  packages/analysis:
+    dependencies:
+      cashc:
+        specifier: workspace:*
+        version: link:../cashc
+      commander:
+        specifier: ^15.1.0
+        version: 15.1.0
+    devDependencies:
+      '@bitauth/libauth':
+        specifier: ^3.1.0-next.8
+        version: 3.1.0-next.8
+      '@types/node':
+        specifier: ^24.19.4
+        version: 24.19.4
+      '@vitest/coverage-v8':
+        specifier: ^5.1.2
+        version: 5.1.2(vitest@5.1.2)
+      cashscript:
+        specifier: workspace:*
+        version: link:../cashscript
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@24.19.4)(@vitest/coverage-v8@5.1.2)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
+
   packages/cashc:
     dependencies:
       '@bitauth/libauth':
@@ -286,34 +314,6 @@ importers:
       '@vitest/coverage-v8':
         specifier: ^5.1.2
         version: 5.1.2(vitest@5.1.2)
-      typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
-      vitest:
-        specifier: ^5.1.2
-        version: 5.1.2(@types/node@24.19.4)(@vitest/coverage-v8@5.1.2)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
-
-  packages/cashlint:
-    dependencies:
-      cashc:
-        specifier: workspace:*
-        version: link:../cashc
-      commander:
-        specifier: ^15.1.0
-        version: 15.1.0
-    devDependencies:
-      '@bitauth/libauth':
-        specifier: ^3.1.0-next.8
-        version: 3.1.0-next.8
-      '@types/node':
-        specifier: ^24.19.4
-        version: 24.19.4
-      '@vitest/coverage-v8':
-        specifier: ^5.1.2
-        version: 5.1.2(vitest@5.1.2)
-      cashscript:
-        specifier: workspace:*
-        version: link:../cashscript
       typescript:
         specifier: ^7.0.2
         version: 7.0.2

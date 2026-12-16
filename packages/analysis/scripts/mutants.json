@@ -1,0 +1,530 @@
+[
+  {
+    "id": "M01",
+    "name": "drop \"loop runs\" (from < to) conditions",
+    "edits": [
+      {
+        "file": "summary-output.ts",
+        "find": "    .filter((condition) => concreteBool(condition) !== true);",
+        "replace": "    .filter(() => false);"
+      }
+    ]
+  },
+  {
+    "id": "M02",
+    "name": "casts transparent in projections",
+    "edits": [
+      {
+        "file": "classify.ts",
+        "find": "if (x.t === 'cast') steps.push({ kind: 'cast', cast: castOperation(x) });",
+        "replace": "if (x.t === 'cast') continue;"
+      }
+    ]
+  },
+  {
+    "id": "M03",
+    "name": "loop range widened by one",
+    "edits": [
+      {
+        "file": "loops.ts",
+        "find": "to: counted.inclusive ? binary('+', bound, int(1)) : bound,",
+        "replace": "to: binary('+', bound, int(1)),"
+      }
+    ]
+  },
+  {
+    "id": "M04",
+    "name": "rows keyed by raw index",
+    "edits": [
+      {
+        "file": "analysis.ts",
+        "find": "const base = lin.kind === 'constant' ? 'constant' : lin.kind === 'active' ? 'active' : key(lin.base);",
+        "replace": "const base = key(idx);"
+      }
+    ]
+  },
+  {
+    "id": "M05",
+    "name": "inner loop bounds may depend on outer counter (R2-1)",
+    "edits": [
+      {
+        "file": "classify.ts",
+        "find": "  if (unscoped) return notAnalysed(",
+        "replace": "  if (false) return notAnalysed("
+      }
+    ]
+  },
+  {
+    "id": "M06",
+    "name": ">= reported as ==",
+    "edits": [
+      {
+        "file": "classify.ts",
+        "find": "return { ...base, category: 'field', subject: fl, op: o, rhs: r, strength: strengthOf(o, r, fl) };",
+        "replace": "return { ...base, category: 'field', subject: fl, op: o === '>=' ? '==' : o, rhs: r, strength: strengthOf(o === '>=' ? '==' : o, r, fl) };"
+      }
+    ]
+  },
+  {
+    "id": "M07",
+    "name": "counter may be assigned in the loop body (B1)",
+    "edits": [
+      {
+        "file": "loops.ts",
+        "find": "if (rest.some((s) => assignedNames(s).has(counter))) return undefined;",
+        "replace": ""
+      }
+    ]
+  },
+  {
+    "id": "M08",
+    "name": "merge any two differing guards as complementary",
+    "edits": [
+      {
+        "file": "analysis.ts",
+        "find": "if (key(negate(a.guards[i])) !== key(b.guards[i])) return undefined;",
+        "replace": ""
+      }
+    ]
+  },
+  {
+    "id": "M09",
+    "name": "conditional pin taken as unconditional",
+    "edits": [
+      {
+        "file": "analysis.ts",
+        "find": "if (c.category !== 'activeIndex' || c.op !== '==' || !isUnconditional(c)) continue;",
+        "replace": "if (c.category !== 'activeIndex' || c.op !== '==') continue;"
+      }
+    ]
+  },
+  {
+    "id": "M10",
+    "name": "implication premise dropped",
+    "edits": [
+      {
+        "file": "classify.ts",
+        "find": "return { ...consequent, ...base, when: binary(NEGATED[antecedent.op], antecedent.l, antecedent.r) };",
+        "replace": "return { ...consequent, ...base };"
+      }
+    ]
+  },
+  {
+    "id": "M11",
+    "name": "OP_BIN2NUM cast reported as no opcode, injective",
+    "edits": [
+      {
+        "file": "classify.ts",
+        "find": "if (fromBytes && v.type === 'int') return { ...base, opcode: 'OP_BIN2NUM', injective: false };",
+        "replace": ""
+      }
+    ]
+  },
+  {
+    "id": "M12",
+    "name": "conditional count bound taken as unconditional",
+    "edits": [
+      {
+        "file": "analysis.ts",
+        "find": "if (!isUnconditional(c) || value === undefined || !applyBound(result, c.op, value)) result.other.push(c);",
+        "replace": "if (value === undefined || !applyBound(result, c.op, value)) result.other.push(c);"
+      }
+    ]
+  },
+  {
+    "id": "M13",
+    "name": "branch-value split without its guard",
+    "edits": [
+      {
+        "file": "facts.ts",
+        "find": "    guards: [...fact.guards, guard],",
+        "replace": "    guards: [...fact.guards],"
+      }
+    ]
+  },
+  {
+    "id": "M14",
+    "name": "values may mention other loop counters",
+    "edits": [
+      {
+        "file": "classify.ts",
+        "find": "  if ([...constraintValues(c), ...c.guards].some(outOfScope)) {",
+        "replace": "  if (false) {"
+      }
+    ]
+  },
+  {
+    "id": "M15",
+    "name": "loop row offset off by one",
+    "edits": [
+      {
+        "file": "analysis.ts",
+        "find": "quantified: quantifiedLoop ? { loop: quantifiedLoop, offset: Number(lin.offset) } : null,",
+        "replace": "quantified: quantifiedLoop ? { loop: quantifiedLoop, offset: Number(lin.offset) + 1 } : null,"
+      }
+    ]
+  },
+  {
+    "id": "M16",
+    "name": "values after a loop treated as known",
+    "edits": [
+      {
+        "file": "classify.ts",
+        "find": "    if (x.t === 'loopResult') reason = ",
+        "replace": "    if (false) reason = "
+      }
+    ]
+  },
+  {
+    "id": "M17",
+    "name": ".length ignored in projections (B4)",
+    "edits": [
+      {
+        "file": "classify.ts",
+        "find": "else if (x.t === 'un') steps.push({ kind: 'length' });",
+        "replace": "else if (x.t === 'un') continue;"
+      }
+    ]
+  },
+  {
+    "id": "M18",
+    "name": "exclusion (!=) reported as equality",
+    "edits": [
+      {
+        "file": "classify.ts",
+        "find": "return { ...base, category: 'field', subject: fl, op: o, rhs: r, strength: strengthOf(o, r, fl) };",
+        "replace": "return { ...base, category: 'field', subject: fl, op: o === '!=' ? '==' : o, rhs: r, strength: strengthOf(o, r, fl) };"
+      }
+    ]
+  },
+  {
+    "id": "M19",
+    "name": "checks in data-dependent loops analysed",
+    "edits": [
+      {
+        "file": "classify.ts",
+        "find": "if (fact.loops.some((loop) => loop.kind === 'dataDependent')) {",
+        "replace": "if (false) {"
+      }
+    ]
+  },
+  {
+    "id": "M20",
+    "name": "non-counter loop variables treated as known",
+    "edits": [
+      {
+        "file": "classify.ts",
+        "find": "    if (x.t === 'loopVariable' && !x.isCounter)",
+        "replace": "    if (false)"
+      }
+    ]
+  },
+  {
+    "id": "M21",
+    "name": "guards dropped on the else branch",
+    "edits": [
+      {
+        "file": "interpreter.ts",
+        "find": "const elsePaths = this.underGuard(negate(condition), () => this.executeBlock(s.elseBlock));",
+        "replace": "const elsePaths = this.executeBlock(s.elseBlock);"
+      }
+    ]
+  },
+  {
+    "id": "M22",
+    "name": "time and signature checks lose their conditions",
+    "edits": [
+      {
+        "file": "summary-output.ts",
+        "find": "  return [...c.guards, ...when, ...runs];",
+        "replace": "  return c.category === 'timeCheck' || c.category === 'signature' ? [] : [...c.guards, ...when, ...runs];"
+      }
+    ]
+  },
+  {
+    "id": "M23",
+    "name": "time check bound off by one",
+    "edits": [
+      {
+        "file": "classify.ts",
+        "find": "return [scopeToLoops({ ...base, category: 'timeCheck', timeOp: fact.timeOp ?? '?', rhs: fact.e })];",
+        "replace": "return [scopeToLoops({ ...base, category: 'timeCheck', timeOp: fact.timeOp ?? '?', rhs: binary('+', fact.e, { t: 'int', v: 1n }) })];"
+      }
+    ]
+  },
+  {
+    "id": "M24",
+    "name": "one-of drops its last value",
+    "edits": [
+      {
+        "file": "classify.ts",
+        "find": "    values: fields.map((p) => p.rhs),",
+        "replace": "    values: fields.map((p) => p.rhs).slice(0, -1),"
+      }
+    ]
+  },
+  {
+    "id": "M25",
+    "name": "count < n taken as <= n",
+    "edits": [
+      {
+        "file": "analysis.ts",
+        "find": "  else if (op === '<') upper(value - 1n);",
+        "replace": "  else if (op === '<') upper(value);"
+      }
+    ]
+  },
+  {
+    "id": "M26",
+    "name": "one-of active index shifted",
+    "edits": [
+      {
+        "file": "analysis.ts",
+        "find": "  return value === undefined ? null : [Number(value)];",
+        "replace": "  return value === undefined ? null : [Number(value) + 1];"
+      }
+    ]
+  },
+  {
+    "id": "M27",
+    "name": "relations lose their conditions",
+    "edits": [
+      {
+        "file": "summary-output.ts",
+        "find": "  return [...c.guards, ...when, ...runs];",
+        "replace": "  return c.category === 'relation' ? [] : [...c.guards, ...when, ...runs];"
+      }
+    ]
+  },
+  {
+    "id": "M28",
+    "name": "copiedFromInput for any input field (R2-3)",
+    "edits": [
+      {
+        "file": "classify.ts",
+        "find": "rhs.t === 'intro' && rhs.io === 'in' && rhs.field === subject.field && isWhole(subject.projection)",
+        "replace": "rhs.t === 'intro' && rhs.io === 'in'"
+      }
+    ]
+  },
+  {
+    "id": "M30",
+    "name": "negation of < is >",
+    "edits": [
+      {
+        "file": "values.ts",
+        "find": "'<': '>=', '<=': '>',",
+        "replace": "'<': '>', '<=': '>',"
+      }
+    ]
+  },
+  {
+    "id": "M31",
+    "name": "within upper bound inclusive",
+    "edits": [
+      {
+        "file": "facts.ts",
+        "find": "binary('<', x, high)",
+        "replace": "binary('<=', x, high)"
+      }
+    ]
+  },
+  {
+    "id": "M36",
+    "name": "pin taken from >=",
+    "edits": [
+      {
+        "file": "analysis.ts",
+        "find": "if (c.category !== 'activeIndex' || c.op !== '==' || !isUnconditional(c)) continue;",
+        "replace": "if (c.category !== 'activeIndex' || (c.op !== '==' && c.op !== '>=') || !isUnconditional(c)) continue;"
+      }
+    ]
+  },
+  {
+    "id": "M37",
+    "name": "branch values swapped when splitting",
+    "edits": [
+      {
+        "file": "facts.ts",
+        "find": "...splitOnBranchValues(withBranch(branchValue.a, branchValue.c), depth + 1),",
+        "replace": "...splitOnBranchValues(withBranch(branchValue.b, branchValue.c), depth + 1),"
+      }
+    ]
+  },
+  {
+    "id": "M40",
+    "name": "range of the row loop may depend on an outer loop",
+    "edits": [
+      {
+        "file": "classify.ts",
+        "find": "  if (quantifier && (some(quantifier.from!, isLoopVariable) || some(quantifier.to!, isLoopVariable))) {",
+        "replace": "  if (false) {"
+      }
+    ]
+  },
+  {
+    "id": "M41",
+    "name": "variable assigned in one branch keeps that value",
+    "edits": [
+      {
+        "file": "interpreter.ts",
+        "find": "merged.set(name, a === b ? a : withAlias(ifThenElse(condition, a, b), name));",
+        "replace": "merged.set(name, a);"
+      }
+    ]
+  },
+  {
+    "id": "M42",
+    "name": "other checks lose their conditions",
+    "edits": [
+      {
+        "file": "summary-output.ts",
+        "find": "  return [...c.guards, ...when, ...runs];",
+        "replace": "  return c.category === 'other' || c.category === 'count' || c.category === 'activeIndex' ? [] : [...c.guards, ...when, ...runs];"
+      }
+    ]
+  },
+  {
+    "id": "M43",
+    "name": "!= reported as == on other input fields",
+    "edits": [
+      {
+        "file": "classify.ts",
+        "find": "return { ...base, category: 'field', subject: fl, op: o, rhs: r, strength: strengthOf(o, r, fl) };",
+        "replace": "return { ...base, category: 'field', subject: fl, op: o === '!=' && fl.io === 'in' && !['value', 'tokenCategory', 'tokenAmount', 'nftCommitment'].includes(fl.field) ? '==' : o, rhs: r, strength: strengthOf(o, r, fl) };"
+      }
+    ]
+  },
+  {
+    "id": "B3",
+    "name": "keys compare shortened literals",
+    "edits": [
+      {
+        "file": "values.ts",
+        "find": "      return `bytes:${v.v}`;",
+        "replace": "      return `bytes:${v.v.slice(0, 16)}`;"
+      }
+    ]
+  },
+  {
+    "id": "B5",
+    "name": "the active input index read as an argument named A",
+    "edits": [
+      {
+        "file": "interpreter.ts",
+        "find": "return node.operator === NullaryOperator.INPUT_INDEX ? { t: 'activeIndex' } : { t: 'nullary', op: node.operator };",
+        "replace": "return node.operator === NullaryOperator.INPUT_INDEX ? { t: 'param', name: 'A', kind: 'argument', type: 'int' } : { t: 'nullary', op: node.operator };"
+      }
+    ]
+  },
+  {
+    "id": "B6",
+    "name": "a loop row covers every output whatever its bound",
+    "edits": [
+      {
+        "file": "summary-output.ts",
+        "find": "const toEnd = q.loop.to?.t === 'nullary' && q.loop.to.op === 'tx.outputs.length';",
+        "replace": "const toEnd = true;"
+      }
+    ]
+  },
+  {
+    "id": "D1",
+    "name": "helpers past the depth limit dropped silently",
+    "edits": [
+      {
+        "file": "interpreter.ts",
+        "find": "      this.skip(definition.body, 'notAnalysed', `helper calls nested deeper than ${MAX_CALL_DEPTH}`, chain, definitions);",
+        "replace": ""
+      }
+    ]
+  },
+  {
+    "id": "D2",
+    "name": "a helper in a do-while condition not evaluated",
+    "edits": [
+      {
+        "file": "loops.ts",
+        "find": "    if (node instanceof DoWhileNode) interpreter.evaluate(node.condition);",
+        "replace": ""
+      }
+    ]
+  },
+  {
+    "id": "D3",
+    "name": "a helper in a for-update not executed",
+    "edits": [
+      {
+        "file": "loops.ts",
+        "find": "    if (node instanceof ForNode) interpreter.execute(node.update);\n    if (node instanceof DoWhileNode)",
+        "replace": "    if (node instanceof DoWhileNode)"
+      }
+    ]
+  },
+  {
+    "id": "D4",
+    "name": "a count check the bounds cannot express dropped",
+    "edits": [
+      {
+        "file": "analysis.ts",
+        "find": "  else return false;",
+        "replace": "  else return true;"
+      }
+    ]
+  },
+  {
+    "id": "R2-3",
+    "name": "copiedFromInput through a cast",
+    "edits": [
+      {
+        "file": "classify.ts",
+        "find": "const sameField = rhs.t === 'intro' && rhs.io === 'in' && rhs.field === subject.field && isWhole(subject.projection);",
+        "replace": "const sameField = fieldRef(rhs)?.io === 'in' && fieldRef(rhs)?.field === subject.field;"
+      }
+    ]
+  },
+  {
+    "id": "R3-1a",
+    "name": "this.age operand used unmasked",
+    "edits": [
+      {
+        "file": "summary-output.ts",
+        "find": "  const minimum = Number(n & 0xffffn);",
+        "replace": "  const minimum = Number(n);"
+      }
+    ]
+  },
+  {
+    "id": "R3-1b",
+    "name": "this.age disable flag ignored",
+    "edits": [
+      {
+        "file": "summary-output.ts",
+        "find": "  if (n & DISABLE_FLAG) return { kind: 'disabled' };",
+        "replace": ""
+      }
+    ]
+  },
+  {
+    "id": "R3-1c",
+    "name": "this.age with an argument operand reported as covered",
+    "edits": [
+      {
+        "file": "summary-output.ts",
+        "find": "    return { kind: 'notCovered', reason };",
+        "replace": "    return { kind: 'relative', type: 'blocks', minimum: 0, operandValid: true, reason };"
+      }
+    ]
+  },
+  {
+    "id": "R3-2",
+    "name": "no analysis budget",
+    "edits": [
+      {
+        "file": "interpreter.ts",
+        "find": "    if (++this.work > this.budget) {",
+        "replace": "    if (false) {"
+      }
+    ]
+  }
+]

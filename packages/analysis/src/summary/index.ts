@@ -15,7 +15,7 @@ export { FunctionNotFoundError } from './summary-output.js';
 export function summarizeFile(file: string, options: SummaryOptions = {}): ContractSummary {
   const compilerOptions = compilerOptionsOf(options);
   const checked = parseAndCheckFile(file, { ...compilerOptions, warningListener: ignoreWarnings });
-  return summarizeUnit(toUnit(checked, path.basename(file)), compilerOptions, options.function);
+  return summarizeUnit(toUnit(checked, path.basename(file)), compilerOptions, options.function, options.analysisBudget);
 }
 
 /**
@@ -26,7 +26,12 @@ export function summarizeFile(file: string, options: SummaryOptions = {}): Contr
 export function summarizeString(code: string, options: SummaryOptions & { fileName?: string } = {}): ContractSummary {
   const compilerOptions = compilerOptionsOf(options);
   const checked = parseAndCheckString(code, { ...compilerOptions, files: options.files, warningListener: ignoreWarnings });
-  return summarizeUnit(toUnit(checked, options.fileName ?? 'contract.cash'), compilerOptions, options.function);
+  return summarizeUnit(
+    toUnit(checked, options.fileName ?? 'contract.cash'),
+    compilerOptions,
+    options.function,
+    options.analysisBudget,
+  );
 }
 
 function compilerOptionsOf(options: SummaryOptions): CompilerOptionsUsed {

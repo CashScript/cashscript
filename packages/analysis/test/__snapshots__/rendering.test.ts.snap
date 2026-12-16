@@ -104,6 +104,7 @@ exports[`rendering > renders JSON with a schema version and provenance 1`] = `
     },
   ],
   "provenance": {
+    "analysisBudget": 20000,
     "cashcVersion": Any<String>,
     "compilerOptions": {
       "enforceFunctionParameterTypes": true,
@@ -115,7 +116,7 @@ exports[`rendering > renders JSON with a schema version and provenance 1`] = `
         "sha256": StringMatching /\\^\\[0-9a-f\\]\\{64\\}\\$/,
       },
     ],
-    "tool": "cashlint",
+    "tool": "@cashscript/analysis",
     "toolVersion": Any<String>,
   },
   "schemaVersion": 2,
@@ -123,7 +124,7 @@ exports[`rendering > renders JSON with a schema version and provenance 1`] = `
 `;
 
 exports[`rendering > renders observations/escrow-shared.cash as text 1`] = `
-"EscrowShared    escrow-shared.cash    (cashlint VERSION, cashc VERSION)
+"EscrowShared    escrow-shared.cash    (@cashscript/analysis VERSION, cashc VERSION)
   compiler options: function parameter types enforced on, locktime guard on
 
 EscrowShared.spend(pubkey pk, sig s)    escrow-shared.cash:3
@@ -148,7 +149,7 @@ EscrowShared.spend(pubkey pk, sig s)    escrow-shared.cash:3
 `;
 
 exports[`rendering > renders shapes/branch-index.cash as text 1`] = `
-"BranchIndex    branch-index.cash    (cashlint VERSION, cashc VERSION)
+"BranchIndex    branch-index.cash    (@cashscript/analysis VERSION, cashc VERSION)
   compiler options: function parameter types enforced on, locktime guard on
 
 BranchIndex.spend(bool closing)    branch-index.cash:3
@@ -177,7 +178,7 @@ BranchIndex.spend(bool closing)    branch-index.cash:3
 `;
 
 exports[`rendering > renders shapes/cursor.cash as text 1`] = `
-"Cursor    cursor.cash    (cashlint VERSION, cashc VERSION)
+"Cursor    cursor.cash    (@cashscript/analysis VERSION, cashc VERSION)
   compiler options: function parameter types enforced on, locktime guard on
 
 Cursor.spend(int withdrawn)    cursor.cash:3
@@ -215,7 +216,7 @@ Cursor.spend(int withdrawn)    cursor.cash:3
 `;
 
 exports[`rendering > renders shapes/data-loop.cash as text 1`] = `
-"DataLoop    data-loop.cash    (cashlint VERSION, cashc VERSION)
+"DataLoop    data-loop.cash    (@cashscript/analysis VERSION, cashc VERSION)
   compiler options: function parameter types enforced on, locktime guard on
 
 DataLoop.spend()    data-loop.cash:3

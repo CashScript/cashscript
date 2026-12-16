@@ -19,16 +19,17 @@ interface SummaryCliOptions {
   json?: boolean;
   skipEnforceFunctionParameterTypes?: boolean;
   skipEnforceLocktimeGuard?: boolean;
+  budget?: number;
 }
 
 /**
- * Run the cashlint command line on `argv` (without the node and script entries). Returns the exit code: 0 when
+ * Run the cashcheck command line on `argv` (without the node and script entries). Returns the exit code: 0 when
  * the analysis ran (whatever it observed), 1 for usage errors, unreadable input, contracts that do not compile and
  * internal errors (reported with an `Internal error:` prefix).
  */
 export function runCli(argv: string[], output: CliOutput = processOutput): number {
   const program = new Command()
-    .name('cashlint')
+    .name('cashcheck')
     .description('Analyses of CashScript contracts over the compiler front end')
     .exitOverride()
     .configureOutput({ writeOut: output.out, writeErr: output.err })
@@ -46,6 +47,7 @@ export function runCli(argv: string[], output: CliOutput = processOutput): numbe
       'as the cashc option: function argument types are not checked by the script',
     )
     .option('-L, --skip-enforce-locktime-guard', 'as the cashc option: no locktime guard is injected')
+    .option('--budget <units>', 'analysis work budget per function (default 20000)', (v) => Number(v))
     .action((file: string, opts: SummaryCliOptions) => {
       try {
         output.out(runSummary(file, opts));
@@ -70,6 +72,7 @@ function runSummary(file: string, opts: SummaryCliOptions): string {
     function: opts.function,
     enforceFunctionParameterTypes: !opts.skipEnforceFunctionParameterTypes,
     enforceLocktimeGuard: !opts.skipEnforceLocktimeGuard,
+    analysisBudget: opts.budget,
   });
   return opts.json ? `${JSON.stringify(summary, null, 2)}\n` : renderSummaryText(summary);
 }
@@ -78,7 +81,7 @@ class UsageError extends Error {}
 
 const USER_ERRORS = [UsageError, FunctionNotFoundError, CashScriptError, ParseError, MissingContractError, VersionError];
 
-// Errors about the input are shown as they are; anything else is a bug in cashlint
+// Errors about the input are shown as they are; anything else is a bug in cashcheck
 function errorMessage(error: unknown): string {
   if (USER_ERRORS.some((type) => error instanceof type)) return (error as Error).message;
   return `Internal error: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`;

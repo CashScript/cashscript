@@ -8,11 +8,11 @@ function run(args: string[]): { code: number; out: string; err: string } {
   return { code, out, err };
 }
 
-describe('cashlint command line', () => {
+describe('cashcheck command line', () => {
   it('prints a text summary and exits 0, observations included', () => {
     const result = run(['summary', fixture('observations/escrow-shared.cash')]);
     expect(result.code).toEqual(0);
-    expect(result.out).toMatch(/^EscrowShared {4}escrow-shared\.cash {4}\(cashlint [\d.]+, cashc [\d.]+\)/);
+    expect(result.out).toMatch(/^EscrowShared {4}escrow-shared\.cash {4}\(@cashscript\/analysis [\d.]+, cashc [\d.]+\)/);
     expect(result.out).toMatch(/^EscrowShared\.spend\(pubkey pk, sig s\)/m);
     expect(result.out).toMatch(/\[output-shared-by-inputs\]/);
   });
@@ -31,7 +31,7 @@ describe('cashlint command line', () => {
     ]);
     expect(json.schemaVersion).toEqual(2);
     expect(json.provenance).toMatchObject({
-      tool: 'cashlint',
+      tool: '@cashscript/analysis',
       compilerOptions: { enforceFunctionParameterTypes: true, enforceLocktimeGuard: true },
       sources: [{ file: 'multi.cash', sha256: expect.stringMatching(/^[0-9a-f]{64}$/) }],
     });

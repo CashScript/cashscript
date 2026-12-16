@@ -1,12 +1,12 @@
-# cashlint
+# @cashscript/analysis
 
-Per-function spend summaries of CashScript contracts. A contract function is written from the point of view of one
+Analyses of CashScript contracts, with the command line tool `cashcheck`. Today: per-function spend summaries. A contract function is written from the point of view of one
 input, but what it allows depends on the whole transaction. The summary answers, per function: which signatures it
 checks, and for every input and output it mentions, which fields its checks constrain and how. It is built by
-symbolic evaluation of the AST that `cashc` type-checks, and generates no code. Lints may follow (see
-CashScript#496).
+symbolic evaluation of the AST that `cashc` type-checks, and generates no code. Lints (CashScript#496) would become a
+`lint` command of the same tool; there is deliberately no `verify` command, because nothing here is proven.
 
-`cashlint` is not published yet (`private: true`). Its API and its JSON format are not stable: they may change in
+`@cashscript/analysis` is not published yet (`private: true`). Its API and its JSON format are not stable: they may change in
 any release, the JSON with its `schemaVersion`.
 
 ## Usage
@@ -14,10 +14,10 @@ any release, the JSON with its `schemaVersion`.
 In this repository, after `pnpm install` (which builds the packages):
 
 ```bash
-cd packages/cashlint
-node dist/cashlint-cli.js summary ../../examples/hodl_vault.cash               # text
-node dist/cashlint-cli.js summary ../../examples/hodl_vault.cash --json        # JSON, schemaVersion 1
-node dist/cashlint-cli.js summary ../../examples/hodl_vault.cash --function spend
+cd packages/analysis
+node dist/cashcheck-cli.js summary ../../examples/hodl_vault.cash               # text
+node dist/cashcheck-cli.js summary ../../examples/hodl_vault.cash --json        # JSON, schemaVersion 2
+node dist/cashcheck-cli.js summary ../../examples/hodl_vault.cash --function spend
 ```
 
 The options `-S, --skip-enforce-function-parameter-types` and `-L, --skip-enforce-locktime-guard` are the cashc
@@ -25,7 +25,7 @@ options of the same name: pass the ones the contract is compiled with, since bot
 The options used are printed in the text header and recorded in the JSON.
 
 ```ts
-import { renderSummaryText, summarizeFile, summarizeString } from 'cashlint';
+import { renderSummaryText, summarizeFile, summarizeString } from '@cashscript/analysis';
 
 const summary = summarizeFile('Escrow.cash', { enforceLocktimeGuard: true });
 console.log(renderSummaryText(summary));
@@ -42,7 +42,7 @@ For `test/fixtures/observations/escrow-shared.cash` (the test suite checks that 
 
 <!-- sample-output: observations/escrow-shared.cash -->
 ```text
-EscrowShared    escrow-shared.cash    (cashlint VERSION, cashc VERSION)
+EscrowShared    escrow-shared.cash    (@cashscript/analysis VERSION, cashc VERSION)
   compiler options: function parameter types enforced on, locktime guard on
 
 EscrowShared.spend(pubkey pk, sig s)    escrow-shared.cash:3
@@ -67,7 +67,7 @@ EscrowShared.spend(pubkey pk, sig s)    escrow-shared.cash:3
 
 ## What a summary contains
 
-The JSON (`schemaVersion` 2) starts with its provenance: the cashlint and cashc versions, the compiler options, and
+The JSON (`schemaVersion` 2) starts with its provenance: the `@cashscript/analysis` and cashc versions, the compiler options, and
 the SHA-256 of the contract source and of every imported source. Every value and condition is given twice: as
 CashScript-like text, and as a structured term (`valueTerm`, `conditionTerms`, `expressionTerm`, index terms, with
 locals under `definitionTerms`) that a tool can evaluate on a transaction. Literals are always given in full in the
@@ -107,6 +107,15 @@ Every field entry is exactly one of:
 - `unconstrained`: no check the analysis recognised reads this field at this index. Checks at a position that may
   be the same input or output are listed in `checkedAt`. This does not mean the script accepts any value: see below.
 
+A field is reported with every check on it combined: a field one statement leaves free may still be constrained by
+another, and all the checks on a field (say an equality under a condition and an unconditional inequality) appear
+together on that field's row.
+
+Planned, and not reported today: two further states, once the source can express them. "Explicitly unchecked": the
+author deliberately left a field free (this needs a language construct, see CashScript#527). "Delegated": the check
+is intended to be enforced by another contract; this stays an assumption until a check across contracts
+establishes it.
+
 A position whose index is `i + k` for the counter `i` of a counted loop holds for every index the loop visits, from
 the counter's start up to, not including, its bound; its conditions may mention `i` and nothing else from inside a
 loop. A check whose range or conditions would depend on another loop's counter (an inner loop starting at an outer
@@ -138,14 +147,19 @@ constant bound are unrolled, and strictly counted loops (`i < E` or `i <= E`, `i
 its checks are not analysed.
 
 **The guarantee: if the function accepts a transaction, every `constrained` entry, count bound, fixed or one-of
-active input index, relation, other check and time check in its summary holds for that transaction, under the
-entry's conditions** (and, for a loop position, for every index the loop visits). This is at the level of the
-source as modelled, with cashc and the compiler options trusted; nothing is checked against the bytecode. The
-trusted base:
+active input index, relation, other check, signature check (the signature is by the listed key; for `checkDataSig`,
+over the listed message) and `tx.time` / `tx.locktime` check in its summary holds for that transaction, under the
+entry's conditions** (and, for a loop position, for every index the loop visits). A `this.age` check holds as its
+`sequenceLock` states it, not as written: for a literal or constant operand, OP_CHECKSEQUENCEVERIFY compares only the
+low 16 bits of the operand, in blocks or (with bit 22 set) in units of 512 seconds, with the sequence number of the
+input being spent, which must have bit 31 clear and the same type, and the transaction version must be at least 2;
+an operand with bit 31 set disables the check (`disabled`, no claim). A `this.age` check whose operand is not a
+literal or constant is listed as written and is **not covered** (`notCovered`). This is at the level of the source
+as modelled, with cashc and the compiler options trusted; nothing is checked against the bytecode. The trusted base:
 
 - cashc's parser, type checker and code generation (the summary reads the AST cashc compiles, not the bytecode);
-- the compiler options given to cashlint being the ones the contract is compiled with;
-- cashlint's own evaluation, which the tests compare with the VM (below).
+- the compiler options given to the analysis being the ones the contract is compiled with;
+- the analysis's own evaluation, which the tests compare with the VM (below).
 
 Modelling limits, and what the summary does not say:
 
@@ -161,6 +175,8 @@ Modelling limits, and what the summary does not say:
   `copiedFromInput`.
 - A `checkSig` is reported with its key only. There is no model of the signature hash: nothing in the summary
   implies that a signature commits to the outputs or to any other part of the transaction.
+- An operand of `this.age` that has bits other than 0-15 and 22 set (which the VM ignores) or bit 31 set (which
+  disables the check) raises the observation `sequence-lock-operand`.
 - It reports what is checked, not whether the check is right: `>=` where `>` was meant looks the same. Amounts and
   relations are printed, not solved.
 - Each contract is summarised on its own: a sibling contract may enforce the rest.
@@ -168,35 +184,50 @@ Modelling limits, and what the summary does not say:
 Where the evaluation stops, it says so: a check inside a loop whose iterations depend on the transaction, a check
 reading a variable that a loop changes, a check whose loop scope cannot be stated (above), helpers nested deeper
 than 10 calls, a recursive call, and anything not modelled are listed under not analysed, with the fields they read
-marked `notAnalysed`. A check whose conditions contradict each other, or that a constant condition rules out, is
+marked `notAnalysed`. The analysis has a work budget per function (`analysisBudget`, `--budget`; default 20,000
+units: one per statement executed, helper bodies and unrolled loop iterations included, and 10 per check reached):
+past it, the remaining checks are listed as not analysed with the reason "analysis budget exceeded", so neither the
+time taken nor the size of the summary grows with the literals in the source. A check whose conditions contradict each other, or that a constant condition rules out, is
 listed as unreachable. Every check is accounted for: the tests count the checks of every fixture, every repository
-contract and 20 hand-counted constructs with an independent walk over the AST, and compare.
+contract and 22 hand-counted constructs with an independent walk over the AST, and compare.
 
 ### What is tested against the VM
 
-`test/vm-differential.test.ts` runs about 80 contracts (`test/vm-specs.ts`: the shapes of two earlier reviews,
+`test/vm-differential.test.ts` runs about 100 contracts (`test/vm-specs.ts`: the shapes of three earlier reviews,
 including every shape that made the summary claim too much, one shape per finding fixed since, nested loops, every
-kind of cast, and the fixture contracts), each with an honest transaction and, where a branch or a loop needs it,
-variants. On the VM of the SDK's `MockNetworkProvider`:
+kind of cast, `this.age` operands, signatures, and the fixture contracts), each with an honest transaction and,
+where a branch or a loop needs it, variants. On the VM of the SDK's `MockNetworkProvider`:
 
 - **Semantic search.** Random changes near each honest transaction (amounts, recipients, tokens, commitments,
-  arguments, extra or fewer inputs and outputs, a minting token source so tokens can appear); on every transaction
-  the VM accepts, every claim of the summary is evaluated from its terms (`test/evaluate.ts`), and a false claim
-  fails the test. This covers constrained entries of every strength (`constant`, `copiedFromInput`, `expression`,
-  `functionArgument`, `oneOf`, `inequality`, `exclusion`, `relation`), unconditional, with branch conditions and
-  `!A || B` premises, inside loops, and in loop positions with offsets; projections (ranges, `.length`, casts);
-  count bounds and other count checks; the fixed and one-of active input index; relations, other checks, and time
-  checks on `tx.time`.
+  arguments, sequence numbers, locktimes, extra or fewer inputs and outputs, a minting token source so tokens can
+  appear); on every transaction the VM accepts, every claim of the summary is evaluated from its terms
+  (`test/evaluate.ts`), and a false claim fails the test. A claim that mentions a loop counter out of scope, or a
+  value the analysis did not follow, also fails it. This covers constrained entries of every strength
+  (`constant`, `copiedFromInput`, `expression`, `functionArgument`, `oneOf`, `inequality`, `exclusion`,
+  `relation`), unconditional, with branch conditions and `!A || B` premises, inside loops, and in loop positions
+  with offsets; projections (ranges, `.length`, casts); every input field (including locking bytecode, outpoint and
+  sequence number); count bounds and other count checks; the fixed and one-of active input index; relations, other
+  checks, signature checks, `tx.time` checks and `this.age` sequence locks.
 - **Mutation probes.** Each unconditional whole-field equality, count bound and fixed active input index is broken
   by a targeted change; the VM must reject it, and the failing require must be the one the claim comes from (the
-  SDK's debugger names it). A permissive twin of the contract confirms each change is otherwise valid.
-- **Coverage.** Each kind of claim a contract's summary contains must have held on an accepted transaction with its
-  conditions true, or been confirmed by an attributed probe; a contract whose summary has no claim must be a
+  SDK's debugger names it). A permissive twin of the contract confirms each change is otherwise valid. Contracts
+  marked so are also checked at their count bounds.
+- **Coverage, per claim.** Every claim of every summary must have held on an accepted transaction with its
+  conditions true (or been confirmed by an attributed probe), and every conditional claim must also have been met
+  on an accepted transaction with its conditions false. A contract whose summary has no claim must be a
   claim-absence test that asserts what the summary does not claim.
 
-Not tested against the VM: signature checks, `this.age` time checks, input fields other than the five token and
-value fields (outpoint, sequence number, unlocking bytecode), and observations. The number of random transactions
-per honest one is a constant (`CASHLINT_VM_TRIES`, default 120).
+Not tested against the VM: observations, and `this.age` checks whose operand is not covered (they make no claim).
+The number of random transactions per honest one is a constant (`VM_DIFFERENTIAL_TRIES`, default 120).
+
+**Mutation run.** `pnpm --filter @cashscript/analysis run mutants` plants each bug of `scripts/mutants.json` in a copy of the
+sources and runs the test suite on it: the 36 mutants of the third review and one per bug class found in all three
+reviews, 48 in all. All 48 are killed; 37 of them by the VM test alone. The 11 others change no claim the VM test
+can falsify, and are killed by the other tests: a cast's `injective` flag (M11), checks in data-dependent loops or
+reading loop-carried variables (M19, M20: the loop-scope rule makes them not analysed anyway), the bound of a range
+of outputs covered by a loop (B6), helpers past the depth limit, in a do-while condition or in a for-update whose
+checks go unaccounted (D1, D2, D3: the accounting test), a count check dropped instead of listed (D4), a cast
+hidden by `copiedFromInput` (R2-3), an inclusive `within` bound (M31) and the analysis budget (R3-2).
 
 ### Future work
 

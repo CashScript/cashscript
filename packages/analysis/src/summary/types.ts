@@ -18,10 +18,12 @@ export interface ContractSummary {
 
 // What the summary was made from: the summary describes the source as compiled with these options
 export interface Provenance {
-  tool: 'cashlint';
+  tool: '@cashscript/analysis';
   toolVersion: string;
   cashcVersion: string;
   compilerOptions: CompilerOptionsUsed;
+  // the work budget of the analysis (see SummaryOptions.analysisBudget)
+  analysisBudget: number;
   // the contract source and every imported source, with the SHA-256 of their text
   sources: Array<{ file: string; sha256: string }>;
 }
@@ -155,6 +157,8 @@ export interface PositionSummary {
   // labels of other positions whose index may be the same input or output (it cannot be told apart statically):
   // checks listed there may apply here too
   mayBeSameAs?: string[];
+  // how many more such positions there are, when more than ten
+  mayBeSameAsMore?: number;
   fields: FieldSummary[];
   // fields read by a check (a right-hand side, a condition) without being constrained by it
   read: string[];
@@ -172,7 +176,7 @@ export interface FieldSummary {
 // the same input or output and have a check on this field.
 export type FieldEntry =
   | ConstrainedEntry
-  | { status: 'unconstrained'; checkedAt?: string[] }
+  | { status: 'unconstrained'; checkedAt?: string[]; checkedAtMore?: number }
   | { status: 'notAnalysed'; reason: string };
 
 export type Strength =
@@ -209,13 +213,21 @@ export interface UnmentionedOutputs {
   from: number;
   to: number;
   mayBeSameAs?: string[];
+  mayBeSameAsMore?: number;
   notAnalysedFields?: string[];
 }
 
 export type FurtherOutputs =
   | { kind: 'none'; reason: 'output count bound' }
   // with `loopFrom`, a counted loop (at line `line`) checks the outputs from `loopFrom` on
-  | { kind: 'unconstrained'; fromIndex: number; loopFrom?: number; line?: number; mayBeSameAs?: string[] }
+  | {
+      kind: 'unconstrained';
+      fromIndex: number;
+      loopFrom?: number;
+      line?: number;
+      mayBeSameAs?: string[];
+      mayBeSameAsMore?: number;
+    }
   // a check that was not analysed reads these fields of outputs at indices it could not determine
   | { kind: 'notAnalysed'; fromIndex: number; fields: string[] }
   // a counted loop checks every output from `fromIndex` to the last one
@@ -231,6 +243,11 @@ export interface SignatureCheck {
   condition?: string[];
   loops?: number[];
   source: SourceReference;
+  // the key (an array for checkMultiSig), the signature (an array for checkMultiSig) and the message, as terms
+  keyTerm: Term;
+  signatureTerm: Term;
+  messageTerm?: Term;
+  conditionTerms?: Term[];
 }
 
 export interface Check {
@@ -242,18 +259,38 @@ export interface Check {
   conditionTerms?: Term[];
   loops?: number[];
   source: SourceReference;
+  // for a `this.age` check: what OP_CHECKSEQUENCEVERIFY enforces, which is not what the expression says
+  sequenceLock?: SequenceLock;
 }
+
+// What `require(this.age >= n)` (OP_CHECKSEQUENCEVERIFY) enforces, from the bits of n (BIP68/BIP112 as the BCH VM
+// implements them). Only the low 16 bits of n are compared, in blocks or (with bit 22 set) in units of 512 seconds,
+// and bit 31 set disables the check. For `relative`, the VM enforces: the transaction version is at least 2, and the
+// sequence number of the input being spent has bit 31 clear, bit 22 equal to that of n, and its low 16 bits at
+// least `minimum`. `operandValid` is false when n has other bits set, which the VM ignores.
+export type SequenceLock =
+  | { kind: 'relative'; type: 'blocks' | 'time'; minimum: number; seconds?: number; operandValid: boolean }
+  // bit 31 of n is set: the check passes whatever the sequence number
+  | { kind: 'disabled' }
+  // n is negative or longer than 5 bytes: the check always fails
+  | { kind: 'fails' }
+  // n is not a literal or constant: what is enforced depends on its bits, and is not covered by the guarantee
+  | { kind: 'notCovered'; reason: string };
 
 export interface AccountedCheck {
   reason: string;
   source: SourceReference;
+  // the number of checks (call sites of a helper, paths through helpers) this entry stands for, when more than one;
+  // `source.via` is that of the first
+  occurrences?: number;
 }
 
 export type ObservationId =
   | 'output-shared-by-inputs'
   | 'recreated-output-fields-unconstrained'
   | 'category-exclusion-only'
-  | 'category-only-input';
+  | 'category-only-input'
+  | 'sequence-lock-operand';
 
 export interface Observation {
   id: ObservationId;
@@ -288,4 +325,8 @@ export interface SummaryOptions {
   enforceLocktimeGuard?: boolean;
   // imported files when summarising a string, by logical path
   files?: Record<string, string>;
+  // the work the analysis may do per function, in units of one statement executed (helper bodies and unrolled
+  // loop iterations included; a check reached costs 10). Past it, the remaining checks are listed as not analysed
+  // with the reason "analysis budget exceeded". Default 20,000.
+  analysisBudget?: number;
 }
