@@ -22,8 +22,10 @@ export interface Provenance {
   toolVersion: string;
   cashcVersion: string;
   compilerOptions: CompilerOptionsUsed;
-  // the work budget of the analysis (see SummaryOptions.analysisBudget)
+  // the work budget of the analysis and its limits (see SummaryOptions)
   analysisBudget: number;
+  maxCallDepth: number;
+  maxUnroll: number;
   // the contract source and every imported source, with the SHA-256 of their text
   sources: Array<{ file: string; sha256: string }>;
 }
@@ -75,6 +77,10 @@ export interface FunctionSummary {
   // names used in rendered expressions, with what they stand for
   definitions: Record<string, string>;
   definitionTerms: Record<string, Term>;
+  // true when the analysis budget ran out: the summary then covers only what was evaluated before it did
+  budgetExceeded: boolean;
+  // the work the analysis did, in budget units
+  analysisWork: number;
   // outputs below the output count bound that no check mentions at a fixed index, as ranges (both ends included)
   unmentionedOutputs: UnmentionedOutputs[];
 }
@@ -326,7 +332,14 @@ export interface SummaryOptions {
   // imported files when summarising a string, by logical path
   files?: Record<string, string>;
   // the work the analysis may do per function, in units of one statement executed (helper bodies and unrolled
-  // loop iterations included; a check reached costs 10). Past it, the remaining checks are listed as not analysed
-  // with the reason "analysis budget exceeded". Default 20,000.
+  // loop iterations included; a check reached costs 10). Once it runs out, nothing more is evaluated: the remaining
+  // checks, and the check being evaluated when it ran out, are listed as not analysed with the reason "analysis
+  // budget exceeded", and the function's `budgetExceeded` is true. An integer from 1 to 1,000,000; default 20,000.
   analysisBudget?: number;
+  // how deep helper calls are followed (0 to 100, default 10) and how many iterations a loop with a constant bound
+  // is unrolled (0 to 1024, default 64); mainly for tests
+  maxCallDepth?: number;
+  maxUnroll?: number;
+  // a wall-clock guard in milliseconds (default 60,000): past it, the analysis stops as if the budget ran out
+  timeLimitMs?: number;
 }

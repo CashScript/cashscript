@@ -555,3 +555,68 @@ describe('R3-1: this.age', () => {
     expect(f.observations.map((o) => o.id)).toEqual(['sequence-lock-operand', 'sequence-lock-operand']);
   });
 });
+
+const checksOnSymbolicIndices = (n: number): string =>
+  Array.from({ length: n }, (_, i) => `require(tx.outputs[n * ${i + 2}].value == ${i});`).join(' ');
+
+describe('fourth review: output that could mislead', () => {
+  it('N05: a negative or over-long this.age operand always fails', () => {
+    const lock = (operand: string): Check => summarise(`function f() { require(this.age >= ${operand}); }`).timeChecks[0];
+    expect(lock('-1').sequenceLock).toEqual({ kind: 'fails' });
+    expect(lock('549755813888').sequenceLock).toEqual({ kind: 'fails' });
+  });
+
+  it('N12: a capped list of positions says how many more there are', () => {
+    const f = summarise(`function f(int n) { ${checksOnSymbolicIndices(15)} }`);
+    expect(f.outputs[0].mayBeSameAs).toHaveLength(10);
+    expect(f.outputs[0].mayBeSameAsMore).toEqual(4);
+  });
+
+  it('N13: a not-analysed check reached through several call paths counts them', () => {
+    const f = summarizeString(
+      `function deep(int v) { require(tx.outputs[0].value == v); }
+      function mid(int v) { deep(v); deep(v + 1); require(v > 0); }
+      contract T() { function f() { mid(1); require(tx.outputs.length == 1); } }`,
+      { maxCallDepth: 1 },
+    ).functions[0];
+    expect(f.notAnalysed).toHaveLength(1);
+    expect(f.notAnalysed[0].occurrences).toEqual(2);
+  });
+
+  it('N17: a loop does not cover the remaining outputs when its checks have conditions', () => {
+    const f = summarise(
+      `function f(bool b) { for (int i = 0; i < tx.outputs.length; i++) {
+        if (b) { require(tx.outputs[i].value == 1000); } } }`,
+    );
+    expect(f.furtherOutputs.kind).toEqual('unconstrained');
+  });
+
+  it('R4-1: a check whose helper runs out of budget is not analysed, and the summary says so', () => {
+    const helpers = Array.from({ length: 4 }, (_, i) =>
+      i === 3
+        ? 'function h4(int x) returns (int) { return x + 1; }'
+        : `function h${i + 1}(int x) returns (int) { int r = 0;
+          if (x > 5) { r = h${i + 2}(x - 1); } else { r = h${i + 2}(x + 1); } return r + 1; }`,
+    ).join('\n');
+    const code = `${helpers}\ncontract T() { function f(int a) { if (h1(a) > 3) { require(tx.outputs[0].value == h1(a)); }
+      else { require(tx.outputs[0].value == 1000); } } }`;
+    const full = summarizeString(code).functions[0];
+    expect(full.budgetExceeded).toBe(false);
+    for (const budget of [1, 5, 10, 20, 40]) {
+      const f = summarizeString(code, { analysisBudget: budget }).functions[0];
+      expect(f.budgetExceeded).toBe(true);
+      expect(f.unreachable).toEqual([]);
+      expect(f.notAnalysed.map((n) => n.reason)).toContain('analysis budget exceeded');
+      expect(JSON.stringify(f.outputs)).not.toMatch(/true/);
+    }
+    expect(renderSummaryText(summarizeString(code, { analysisBudget: 5 }))).toMatch(/ANALYSIS BUDGET EXCEEDED/);
+  });
+
+  it('rejects a budget that is not a positive integer', () => {
+    for (const analysisBudget of [0, -1, 1.5, Number.NaN, 2_000_000]) {
+      expect(() => summarise('function f() { require(tx.outputs[0].value == 1); }', { analysisBudget })).toThrow(
+        /analysisBudget must be/,
+      );
+    }
+  });
+});

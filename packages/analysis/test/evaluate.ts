@@ -293,6 +293,9 @@ export interface ClaimResult {
   claim: string;
   // the claim as stated in the summary: the same for every instance of a loop row
   id: string;
+  // the claim without its conditions, and its conditions (as JSON terms)
+  statement: string;
+  conditions: string[];
   kind: string;
   conditional: boolean;
   verdict: Verdict;
@@ -392,7 +395,18 @@ function positionClaims(io: 'in' | 'out', p: PositionSummary, base: Scope): Clai
   } catch (error) {
     if (!(error instanceof CannotEvaluate)) throw error;
     const claim = `${io}[${p.label}] index`;
-    return [{ claim, id: claim, kind: 'index', conditional: false, verdict: 'notEvaluated', why: error.message }];
+    return [
+      {
+        claim,
+        id: claim,
+        statement: claim,
+        conditions: [],
+        kind: 'index',
+        conditional: false,
+        verdict: 'notEvaluated',
+        why: error.message,
+      },
+    ];
   }
   for (const [n, scope] of instances) {
     for (const field of p.fields) {
@@ -473,6 +487,8 @@ function countClaims(f: FunctionSummary, base: Scope): ClaimResult[] {
   const plain = (claim: string, kind: string, holds: boolean): ClaimResult => ({
     claim,
     id: claim,
+    statement: claim,
+    conditions: [],
     kind,
     conditional: false,
     verdict: base.dry ? 'notEvaluated' : holds ? 'holds' : 'violated',
@@ -507,6 +523,8 @@ function judge(
   const result = (verdict: Verdict, why?: string): ClaimResult => ({
     claim,
     id: `${claim.replace(/=-?\d+\]/, ']')} ${JSON.stringify(conditions ?? [])}`,
+    statement: claim.replace(/=-?\d+\]/, ']'),
+    conditions: (conditions ?? []).map((c) => JSON.stringify(c)),
     kind,
     conditional: Boolean(conditions?.length),
     verdict,

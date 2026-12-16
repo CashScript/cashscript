@@ -1,7 +1,7 @@
 import { CashScriptError, MissingContractError, ParseError, VersionError } from 'cashc';
-import { Command, CommanderError } from 'commander';
+import { Command, CommanderError, InvalidArgumentError } from 'commander';
 import fs from 'fs';
-import { FunctionNotFoundError, summarizeFile } from './summary/index.js';
+import { FunctionNotFoundError, InvalidOptionError, MAX_ANALYSIS_BUDGET, summarizeFile } from './summary/index.js';
 import { renderSummaryText } from './summary/render-text.js';
 
 export interface CliOutput {
@@ -47,7 +47,7 @@ export function runCli(argv: string[], output: CliOutput = processOutput): numbe
       'as the cashc option: function argument types are not checked by the script',
     )
     .option('-L, --skip-enforce-locktime-guard', 'as the cashc option: no locktime guard is injected')
-    .option('--budget <units>', 'analysis work budget per function (default 20000)', (v) => Number(v))
+    .option('--budget <units>', 'analysis work budget per function: an integer from 1 to 1000000 (default 20000)', budget)
     .action((file: string, opts: SummaryCliOptions) => {
       try {
         output.out(runSummary(file, opts));
@@ -79,7 +79,23 @@ function runSummary(file: string, opts: SummaryCliOptions): string {
 
 class UsageError extends Error {}
 
-const USER_ERRORS = [UsageError, FunctionNotFoundError, CashScriptError, ParseError, MissingContractError, VersionError];
+function budget(value: string): number {
+  const n = Number(value);
+  if (!/^\d+$/.test(value) || !Number.isInteger(n) || n < 1 || n > MAX_ANALYSIS_BUDGET) {
+    throw new InvalidArgumentError('an integer from 1 to 1000000');
+  }
+  return n;
+}
+
+const USER_ERRORS = [
+  UsageError,
+  InvalidOptionError,
+  FunctionNotFoundError,
+  CashScriptError,
+  ParseError,
+  MissingContractError,
+  VersionError,
+];
 
 // Errors about the input are shown as they are; anything else is a bug in cashcheck
 function errorMessage(error: unknown): string {

@@ -12,7 +12,7 @@ import {
   Row,
 } from './analysis.js';
 import { categoryPart, Constraint, FieldConstraint, hasValue, isWhole, Projection, valuesOf } from './classify.js';
-import { DEFAULT_ANALYSIS_BUDGET, SourceUnit } from './interpreter.js';
+import { AnalysisLimits, DEFAULT_LIMITS, SourceUnit } from './interpreter.js';
 import { observationsOf } from './observations.js';
 import { toTerm } from './terms.js';
 import {
@@ -68,7 +68,7 @@ export function summarizeUnit(
   unit: SourceUnit,
   compilerOptions: CompilerOptionsUsed,
   functionName?: string,
-  analysisBudget = DEFAULT_ANALYSIS_BUDGET,
+  limits: AnalysisLimits = DEFAULT_LIMITS,
 ): ContractSummary {
   startKeyGeneration();
   const contract = unit.ast.contract!;
@@ -77,17 +77,17 @@ export function summarizeUnit(
     throw new FunctionNotFoundError(`Function '${functionName}' not found in contract ${contract.name}`);
   return {
     schemaVersion: SUMMARY_SCHEMA_VERSION,
-    provenance: provenanceOf(unit, compilerOptions, analysisBudget),
+    provenance: provenanceOf(unit, compilerOptions, limits),
     contract: contract.name,
     file: unit.fileName,
     constructorParameters: contract.parameters.map((p) => ({ name: p.name, type: String(p.type) })),
     functions: definitions.map((definition) =>
-      toFunctionSummary(analyseFunction(unit, contract, definition, analysisBudget), compilerOptions),
+      toFunctionSummary(analyseFunction(unit, contract, definition, limits), compilerOptions),
     ),
   };
 }
 
-function provenanceOf(unit: SourceUnit, compilerOptions: CompilerOptionsUsed, analysisBudget: number): Provenance {
+function provenanceOf(unit: SourceUnit, compilerOptions: CompilerOptionsUsed, limits: AnalysisLimits): Provenance {
   const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
   const imported = Object.entries(unit.sources).map(([file, text]) => ({ file, sha256: sha256(text) }));
   return {
@@ -95,7 +95,9 @@ function provenanceOf(unit: SourceUnit, compilerOptions: CompilerOptionsUsed, an
     toolVersion,
     cashcVersion,
     compilerOptions,
-    analysisBudget,
+    analysisBudget: limits.budget,
+    maxCallDepth: limits.callDepth,
+    maxUnroll: limits.unroll,
     sources: [{ file: unit.fileName, sha256: sha256(unit.code) }, ...imported],
   };
 }
@@ -139,6 +141,8 @@ function toFunctionSummary(analysis: FunctionAnalysis, compilerOptions: Compiler
     },
     definitions: {},
     definitionTerms: {},
+    budgetExceeded: analysis.budgetExceeded,
+    analysisWork: analysis.work,
   };
   Object.assign(summary, definitionsOf(rc));
   return summary;

@@ -17,8 +17,8 @@
 //
 // SEMANTIC_TRIES (environment variable VM_DIFFERENTIAL_TRIES) sets the number of random transactions per honest one.
 import { hexToBin } from '@bitauth/libauth';
-import { FunctionSummary, PositionSummary, summarizeFile, summarizeString } from '../src/index.js';
-import { checkClaims, ClaimResult, listClaims } from './evaluate.js';
+import { FunctionSummary, PositionSummary, summarizeFile, summarizeString, SummaryOptions } from '../src/index.js';
+import { checkClaims, ClaimResult, listClaims, TxEnv } from './evaluate.js';
 import { alice, bob, CAT, evaluate, ft, InputSpec, mallory, nft, OutputSpec, permissiveTwin, TxSpec } from './vm.js';
 import { Spec, specs, tokenSource } from './vm-specs.js';
 
@@ -37,6 +37,8 @@ interface Result {
   attributed: number;
   unattributed: number;
   invalid: number;
+  // a sample of the accepted transactions, for the budget scan
+  envs: TxEnv[];
 }
 
 const totals = { specs: 0, transactions: 0, accepted: 0, claims: 0, probes: 0, attributed: 0, unattributed: 0, invalid: 0 };
@@ -57,9 +59,11 @@ describe('VM differential: no claim of the summary is false on a transaction the
       attributed: 0,
       unattributed: 0,
       invalid: 0,
+      envs: [],
     };
     await semanticSearch(spec, f, result);
     await mutationProbes(spec, f, result);
+    if (spec.scan) limitScan(spec, f, result);
     expect(result.violations).toEqual([]);
     const claims = listClaims(f);
     if (spec.absent) spec.absent(f);
@@ -83,8 +87,8 @@ describe('VM differential: no claim of the summary is false on a transaction the
   });
 });
 
-function summaryOf(spec: Spec): FunctionSummary {
-  const summary = spec.file ? summarizeFile(spec.file) : summarizeString(spec.src!);
+function summaryOf(spec: Spec, options: SummaryOptions = {}): FunctionSummary {
+  const summary = spec.file ? summarizeFile(spec.file, options) : summarizeString(spec.src!, options);
   return summary.functions.find((f) => f.name === spec.fn)!;
 }
 
@@ -105,7 +109,7 @@ function accumulate(result: Result): void {
 async function semanticSearch(spec: Spec, f: FunctionSummary, result: Result): Promise<void> {
   const random = rng(seedOf(spec.name));
   const starts = bases(spec);
-  for (let n = 0; n < starts.length * (SEMANTIC_TRIES + 1); n++) {
+  for (let n = 0; n < starts.length * (SEMANTIC_TRIES + 1) && result.violations.length < MAX_VIOLATIONS; n++) {
     const start = starts[n % starts.length];
     const tx = n < starts.length ? cloneTx(start) : mutate(spec, cloneTx(start), random);
     let outcome;
@@ -117,12 +121,72 @@ async function semanticSearch(spec: Spec, f: FunctionSummary, result: Result): P
     totals.transactions++;
     if (!outcome.accepted) continue;
     result.accepted++;
+    if (result.envs.length < SCAN_TRANSACTIONS && result.accepted % 3 === 1) result.envs.push(outcome.env);
     for (const claim of checkClaims(f, outcome.env)) record(claim, result, tx);
   }
 }
 
+// ------------------------------------------------------------------ budget and limit scan
+
+// The analysis stopped early at every budget from 1 to SCAN_SMALL and at SCAN_SAMPLES budgets spread up to the
+// function's full cost, and at every call depth and unroll limit from 0 to SCAN_LIMITS: every claim of every such
+// summary is evaluated on the sampled accepted transactions and must hold, the accounting must be complete, and
+// `budgetExceeded` must be set exactly when the budget was smaller than the full cost
+const SCAN_SMALL = Number(process.env.BUDGET_SCAN_SMALL ?? 40);
+const SCAN_SAMPLES = Number(process.env.BUDGET_SCAN_SAMPLES ?? 12);
+const SCAN_LIMITS = Number(process.env.LIMIT_SCAN ?? 4);
+const SCAN_TRANSACTIONS = 12;
+
+function limitScan(spec: Spec, f: FunctionSummary, result: Result): void {
+  const full = f.analysisWork;
+  const budgets = new Set<number>();
+  for (let b = 1; b <= Math.min(SCAN_SMALL, full); b++) budgets.add(b);
+  for (let k = 1; k <= SCAN_SAMPLES; k++) budgets.add(Math.max(1, Math.round((full * k) / SCAN_SAMPLES)));
+  budgets.add(full + 1);
+  const options: Array<[string, SummaryOptions]> = [...budgets].map((b) => [`budget ${b}`, { analysisBudget: b }]);
+  for (let k = 0; k <= SCAN_LIMITS; k++)
+    options.push([`call depth ${k}`, { maxCallDepth: k }], [`unroll ${k}`, { maxUnroll: k }]);
+  // the claims at the full budget, by statement: a lower budget may drop claims or keep them under more conditions,
+  // never state anything else ("running out of resources reduces precision, it never manufactures a guarantee")
+  const fullClaims = new Map<string, string[][]>();
+  for (const c of listClaims(f)) fullClaims.set(c.statement, [...(fullClaims.get(c.statement) ?? []), c.conditions]);
+  const unreachable = new Set(f.unreachable.map((u) => `${u.source.line}:${u.source.text}`));
+  for (const [label, option] of options) {
+    if (result.violations.length >= MAX_VIOLATIONS) return;
+    const g = summaryOf(spec, option);
+    if (option.analysisBudget !== undefined) {
+      for (const c of listClaims(g)) {
+        const weaker = (fullClaims.get(c.statement) ?? []).some((conditions) =>
+          conditions.every((k) => c.conditions.includes(k)),
+        );
+        if (!weaker) result.violations.push(`${label}: ${c.id} is not a claim of the full analysis`);
+      }
+      for (const u of g.unreachable) {
+        if (!unreachable.has(`${u.source.line}:${u.source.text}`))
+          result.violations.push(`${label}: ${u.source.text} unreachable`);
+      }
+    }
+    const a = g.accounting;
+    if (!a.complete || a.analysed + a.notAnalysed + a.unreachable !== a.checks)
+      result.violations.push(`${label}: accounting ${JSON.stringify(a)}`);
+    if (option.analysisBudget !== undefined && g.budgetExceeded !== option.analysisBudget < full) {
+      result.violations.push(`${label}: budgetExceeded is ${g.budgetExceeded}, the full cost is ${full}`);
+    }
+    for (const env of result.envs) {
+      for (const claim of checkClaims(g, env)) {
+        if (claim.verdict === 'violated')
+          result.violations.push(`${label}: ${claim.claim}${claim.why ? ` (${claim.why})` : ''}`);
+      }
+    }
+  }
+}
+
+// Enough false claims to show the failure: past it, a spec stops looking (a broken analysis would otherwise make the
+// run slow)
+const MAX_VIOLATIONS = 20;
+
 function record(claim: ClaimResult, result: Result, tx: TxSpec): void {
-  if (claim.verdict === 'violated')
+  if (claim.verdict === 'violated' && result.violations.length < MAX_VIOLATIONS)
     result.violations.push(`${claim.claim} (${describeTx(tx)}${claim.why ? `; ${claim.why}` : ''})`);
   if (claim.verdict === 'vacuous') result.vacuous.add(claim.id);
   if (claim.verdict !== 'holds') return;

@@ -29,8 +29,6 @@ export type LoopNode = WhileNode | DoWhileNode | ForNode;
 
 export type LoopInfo = LoopSummary & { carried?: string[] };
 
-const MAX_UNROLL = 64;
-
 export function executeLoop(interpreter: Interpreter, node: LoopNode): bigint {
   const saved = {
     scopes: interpreter.snapshot(),
@@ -66,11 +64,11 @@ function tryUnroll(interpreter: Interpreter, node: LoopNode): { paths: bigint; i
     const condition = concreteBool(interpreter.evaluate(node.condition));
     if (condition === undefined) return undefined;
     if (!condition) break;
-    if (++iterations > MAX_UNROLL) return undefined;
+    if (++iterations > interpreter.limits.unroll || interpreter.exhausted) return undefined;
     paths *= interpreter.executeBlock(node.block);
     if (isFor) interpreter.execute(node.update);
   }
-  if (iterations === 0) {
+  if (iterations === 0 && !interpreter.exhausted) {
     interpreter.skip(node.block, 'unreachable', 'the loop runs zero times');
     if (isFor) interpreter.skip(node.update, 'unreachable', 'the loop runs zero times');
   }

@@ -16,6 +16,7 @@ const packageDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '.
 const work = path.resolve(packageDir, '../.analysis-mutants');
 const mutants = JSON.parse(fs.readFileSync(path.join(packageDir, 'scripts/mutants.json'), 'utf8'));
 const only = process.argv.slice(2);
+const TIME_LIMIT_MS = 10 * 60 * 1000;
 
 prepareCopy();
 const results = [];
@@ -45,10 +46,12 @@ function run(mutant) {
   }
   const vitest = path.join(work, 'node_modules/vitest/vitest.mjs');
   const env = { ...process.env, CI: '1', NO_COLOR: '1' };
-  const result = spawnSync(process.execPath, [vitest, 'run'], { cwd: work, encoding: 'utf8', env });
+  // a mutant that makes the suite hang is killed by the time limit
+  const result = spawnSync(process.execPath, [vitest, 'run'], { cwd: work, encoding: 'utf8', env, timeout: TIME_LIMIT_MS });
   const output = `${result.stdout}${result.stderr}`;
   const failing = [...new Set([...output.matchAll(/FAIL\s+test\/([\w.-]+)\.test\.ts/g)].map((m) => m[1]))];
-  const status = result.status === 0 ? 'survived' : 'killed';
+  if (result.error) failing.push('timed out');
+  const status = result.status === 0 && !result.error ? 'survived' : 'killed';
   const failingText = failing.length ? `  [${failing.join(', ')}]` : '';
   console.log(`${status === 'killed' ? 'killed  ' : 'SURVIVED'} ${mutant.id.padEnd(6)} ${mutant.name}${failingText}`);
   return { mutant, status, detail: failing.join(', ') };
@@ -59,11 +62,18 @@ function restoreSources() {
   fs.cpSync(path.join(packageDir, 'src'), path.join(work, 'src'), { recursive: true });
 }
 
+// A mutant marked `equivalent` removes one of several layers that each prevent the same false claim: on its own it
+// changes no output, and it is expected to survive (the mutant removing every layer is in the list too)
 function report(all) {
   const killed = all.filter((r) => r.status === 'killed').length;
   const broken = all.filter((r) => r.status === 'pattern not found');
+  const survived = all.filter((r) => r.status === 'survived');
+  const unexpected = survived.filter((r) => !r.mutant.equivalent);
   console.log(`\n${killed} of ${all.length - broken.length} mutants killed`);
-  for (const r of all.filter((x) => x.status === 'survived')) console.log(`  survived: ${r.mutant.id} ${r.mutant.name}`);
+  for (const r of survived) {
+    const note = r.mutant.equivalent ? ` (equivalent: ${r.mutant.equivalent})` : '';
+    console.log(`  survived: ${r.mutant.id} ${r.mutant.name}${note}`);
+  }
   for (const r of broken) console.log(`  pattern not found (update mutants.json): ${r.mutant.id} in ${r.detail}`);
-  if (broken.length || killed < all.length - broken.length) process.exitCode = 1;
+  if (broken.length || unexpected.length) process.exitCode = 1;
 }

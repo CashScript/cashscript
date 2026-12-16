@@ -4,7 +4,7 @@
 import { ContractNode, FunctionDefinitionNode } from 'cashc/dist/frontend.js';
 import { classifyFact, Constraint, countedIndexLoop, FieldConstraint, unknownPart, valuesOf } from './classify.js';
 import { atomsOf, prepareFacts } from './facts.js';
-import { Fact, Interpreter, Skipped, SourceLocation, SourceUnit } from './interpreter.js';
+import { AnalysisLimits, Fact, Interpreter, Skipped, SourceLocation, SourceUnit } from './interpreter.js';
 import { LoopInfo } from './loops.js';
 import { occurrencesIn } from './occurrences.js';
 import { concreteInt, IoKind, key, linearIndex, LoopContext, negate, SymValue, walk } from './values.js';
@@ -64,15 +64,17 @@ export interface FunctionAnalysis {
   accounting: Accounting;
   loops: LoopInfo[];
   controlPaths: bigint;
+  budgetExceeded: boolean;
+  work: number;
 }
 
 export function analyseFunction(
   unit: SourceUnit,
   contract: ContractNode,
   definition: FunctionDefinitionNode,
-  budget?: number,
+  limits?: AnalysisLimits,
 ): FunctionAnalysis {
-  const interpreter = new Interpreter(unit, definition, budget);
+  const interpreter = new Interpreter(unit, definition, limits);
   contract.parameters.forEach((p) =>
     interpreter.declare(p.name, { t: 'param', name: p.name, kind: 'constructor', type: String(p.type) }),
   );
@@ -100,6 +102,8 @@ export function analyseFunction(
     accounting: account(definition, interpreter, feasible, infeasible, constraints),
     loops: interpreter.loops,
     controlPaths,
+    budgetExceeded: interpreter.exhausted,
+    work: interpreter.work,
   };
 }
 

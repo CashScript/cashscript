@@ -1,6 +1,12 @@
 // The programmatic API. It is not stable yet: functions, options and the summary format (see `schemaVersion`) may
 // change in any release.
-export { summarizeFile, summarizeString, FunctionNotFoundError } from './summary/index.js';
+export {
+  summarizeFile,
+  summarizeString,
+  FunctionNotFoundError,
+  InvalidOptionError,
+  MAX_ANALYSIS_BUDGET,
+} from './summary/index.js';
 export { renderSummaryText } from './summary/render-text.js';
 export {
   SUMMARY_SCHEMA_VERSION,

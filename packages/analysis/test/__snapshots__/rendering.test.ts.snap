@@ -22,6 +22,8 @@ exports[`rendering > renders JSON with a schema version and provenance 1`] = `
       "activeInputIndex": {
         "kind": "free",
       },
+      "analysisWork": 11,
+      "budgetExceeded": false,
       "controlPaths": "1",
       "definitionTerms": {},
       "definitions": {},
@@ -110,6 +112,8 @@ exports[`rendering > renders JSON with a schema version and provenance 1`] = `
       "enforceFunctionParameterTypes": true,
       "enforceLocktimeGuard": true,
     },
+    "maxCallDepth": 10,
+    "maxUnroll": 64,
     "sources": [
       {
         "file": "role-bare.cash",

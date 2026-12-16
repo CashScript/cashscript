@@ -498,6 +498,7 @@ export class AliasTable {
   readonly order: string[] = [];
   private byName = new Map<string, SymValue>();
   private byKey = new Map<string, string>();
+  private suffixes = new Map<string, number>();
 
   constructor(private reserved: Set<string> = new Set()) {}
 
@@ -507,7 +508,11 @@ export class AliasTable {
     if (known) return known;
     const base = v.alias ?? 'value';
     let name = base;
-    for (let n = 2; this.byName.has(name) || this.reserved.has(name); n++) name = `${base}#${n}`;
+    // the next suffix to try per base name, so that naming stays linear however many values share a name
+    for (let n = this.suffixes.get(base) ?? 2; this.byName.has(name) || this.reserved.has(name); n++) {
+      name = `${base}#${n}`;
+      this.suffixes.set(base, n + 1);
+    }
     this.byName.set(name, v);
     this.byKey.set(k, name);
     this.order.push(name);

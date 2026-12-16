@@ -10,6 +10,8 @@ export interface Spec extends TxSpec {
   name: string;
   // why the contract is in the corpus, for those that made the summary claim too much before the fixes
   seeded?: string;
+  // run the budget scan (and the call-depth and unroll sweeps) on this contract
+  scan?: boolean;
   // other honest transactions, for the other branches or loop trip counts
   variants?: Array<Pick<TxSpec, 'args' | 'inputs' | 'outputs' | 'locktime'>>;
   // a claim-absence spec: asserts what the summary must not claim (its other claims are still checked)
@@ -39,6 +41,37 @@ const chain = (n: number): string =>
   ).join('\n');
 const contract = (body: string, params = ''): string => `contract T(${params}) { ${body} }`;
 const withHelpers = (helpers: string, body: string): string => `${helpers}\n${contract(body)}`;
+
+// A tree of helpers, each branching three ways into the next (as in the fourth review's R4-1)
+const helperTree = (depth: number): string =>
+  Array.from({ length: depth }, (_, i) => {
+    const k = i + 1;
+    const next = (arg: string, last: string): string => (k === depth ? last : `h${k + 1}(${arg})`);
+    const body = `int r = 0;
+    if (x > 100) { r = ${next('x - 1', 'x + 1')}; } else if (x > 50) { r = ${next('x + 2', 'x + 2')}; }
+    else { r = ${next('x + 3', 'x + 3')}; }`;
+    return `function h${k}(int x) returns (int) { ${body} return r + 1; }`;
+  }).join('\n');
+
+// The operands of the sequence-lock matrix, with a sequence number the lock accepts
+const AGE_OPERANDS: Array<[operand: string, value: bigint]> = [
+  ['0', 0n],
+  ['1', 1n],
+  ['65535', 65535n],
+  ['65536', 65536n],
+  ['65541', 65541n],
+  ['4194304', 4194304n],
+  ['4194309', 4194309n],
+  ['4259845', 4259845n],
+  ['12582917', 12582917n],
+  ['2147483647', 2147483647n],
+  ['2147483648', 2147483648n],
+  ['6442450949', 6442450949n],
+  ['30 days', 2592000n],
+  ['2 weeks', 1209600n],
+  ['512 seconds', 512n],
+];
+const acceptedSequence = (n: bigint): number => (n & (1n << 31n) ? 0 : Number((n & (1n << 22n)) | (n & 0xffffn)));
 
 export const specs: Spec[] = [
   // ---- shapes of the earlier review
@@ -135,6 +168,7 @@ export const specs: Spec[] = [
   },
   {
     name: 'helper',
+    scan: true,
     src: withHelpers(
       'function chk(int i, int v) { require(tx.outputs[i].value == v); }',
       'function f() { chk(0, 1000); chk(1, 2000); require(tx.outputs.length == 2); }',
@@ -145,6 +179,7 @@ export const specs: Spec[] = [
   },
   {
     name: 'depth9',
+    scan: true,
     src: `${chain(9)} ${contract('function f() { h1(1000); require(tx.outputs.length == 1); }')}`,
     fn: 'f',
     inputs: [S],
@@ -152,6 +187,7 @@ export const specs: Spec[] = [
   },
   {
     name: 'helperBool',
+    scan: true,
     src: withHelpers(
       'function ok(int i) returns (bool) { return tx.outputs[i].value == 1000; }',
       'function f() { require(ok(0)); bool b = ok(1); require(b); }',
@@ -162,6 +198,7 @@ export const specs: Spec[] = [
   },
   {
     name: 'helperRet',
+    scan: true,
     src: withHelpers(
       `function amt() returns (int) { require(tx.outputs.length == 2);
         return tx.inputs[this.activeInputIndex].value - 1000; }`,
@@ -173,6 +210,7 @@ export const specs: Spec[] = [
   },
   {
     name: 'unrolled',
+    scan: true,
     src: contract('function f() { for (int i = 0; i <= 2; i++) { require(tx.outputs[i].value == 1000 * (i + 1)); } }'),
     fn: 'f',
     inputs: [S],
@@ -190,6 +228,7 @@ export const specs: Spec[] = [
   },
   {
     name: 'countedAll',
+    scan: true,
     src: contract(
       'function f() { for (int i = 0; i < tx.outputs.length; i++) { require(tx.outputs[i].tokenCategory == 0x); } }',
     ),
@@ -222,6 +261,7 @@ export const specs: Spec[] = [
   },
   {
     name: 'nestedLoops',
+    scan: true,
     src: contract(
       `function f() { for (int a = 0; a < 2; a++) { for (int b = 0; b < tx.outputs.length; b++) {
         require(tx.outputs[b].value == 1000 + a - a); } } }`,
@@ -578,6 +618,7 @@ export const specs: Spec[] = [
   },
   {
     name: 'depth12',
+    scan: true,
     seeded: 'D1: helpers nested deeper than 10',
     src: `${chain(12)} ${contract('function f() { h1(1000); require(tx.outputs.length == 1); }')}`,
     fn: 'f',
@@ -594,6 +635,7 @@ export const specs: Spec[] = [
   },
   {
     name: 'doWhileHelper',
+    scan: true,
     seeded: 'D2: a helper in a do-while condition',
     src: withHelpers(
       'function chk(int i) returns (bool) { require(tx.outputs[0].value == 1000); return i < 3; }',
@@ -605,6 +647,7 @@ export const specs: Spec[] = [
   },
   {
     name: 'forUpdateHelper',
+    scan: true,
     seeded: 'D3: a helper in a for-update',
     src: withHelpers(
       'function bump(int i) returns (int) { require(tx.outputs[0].value == 1000); return i + 1; }',
@@ -674,6 +717,7 @@ export const specs: Spec[] = [
   },
   {
     name: 'fixture cursor',
+    scan: true,
     file: fixture('shapes/cursor.cash'),
     fn: 'spend',
     ctor: [hexToBin(CAT2)],
@@ -698,6 +742,7 @@ export const specs: Spec[] = [
   },
   {
     name: 'fixture helpers',
+    scan: true,
     file: fixture('shapes/helpers.cash'),
     fn: 'spend',
     inputs: [S, { from: alice }],
@@ -705,6 +750,7 @@ export const specs: Spec[] = [
   },
   {
     name: 'fixture imports',
+    scan: true,
     file: fixture('shapes/imports.cash'),
     fn: 'spend',
     ctor: [hexToBin(CAT)],
@@ -735,6 +781,10 @@ export const specs: Spec[] = [
     args: [alice.template],
     inputs: [S],
     outputs: [o(99500n, 'self')],
+    variants: [
+      { args: [alice.template], inputs: [{ self: true, sats: 60000n }], outputs: [o(59500n, 'self')] },
+      { args: [alice.template], inputs: [{ self: true, sats: 70000n }], outputs: [o(69500n, 'self')] },
+    ],
   },
   {
     name: 'fixture split-slice',
@@ -761,6 +811,10 @@ export const specs: Spec[] = [
     args: [alice.pub, alice.template],
     inputs: [S],
     outputs: [o(99000n)],
+    variants: [
+      { args: [alice.pub, alice.template], inputs: [{ self: true, sats: 60000n }], outputs: [o(59000n)] },
+      { args: [alice.pub, alice.template], inputs: [{ self: true, sats: 70000n }], outputs: [o(69000n)] },
+    ],
   },
   {
     name: 'fixture role-commitment',
@@ -1046,6 +1100,7 @@ export const specs: Spec[] = [
   },
   {
     name: 'conditionalKinds',
+    scan: true,
     src: contract(
       `function f(bool b, bytes4 tag) {
         if (b) {
@@ -1078,6 +1133,7 @@ export const specs: Spec[] = [
   },
   {
     name: 'loopCopies',
+    scan: true,
     src: contract(
       `function f() { for (int i = 0; i < tx.outputs.length; i++) {
         require(tx.outputs[i].lockingBytecode == tx.inputs[i].lockingBytecode);
@@ -1101,6 +1157,7 @@ export const specs: Spec[] = [
   },
   {
     name: 'loopScopes',
+    scan: true,
     seeded: 'R2-1, M14, M19, M20: loop scopes',
     src: contract(
       `function f(int n) {
@@ -1184,5 +1241,104 @@ export const specs: Spec[] = [
     fn: 'f',
     inputs: [S, { from: alice, sats: 50000n }, tokenSource],
     outputs: [o(50000n, 'self'), o(1000n, bob, nft(`76a914${Buffer.from(alice.pkh).toString('hex')}88ac`))],
+  },
+  // ---- fourth review: the budget running out inside a helper (R4-1)
+  {
+    name: 'helperTreeValue',
+    seeded: 'R4-1: a helper tree whose value is checked',
+    scan: true,
+    src: `${helperTree(3)}\ncontract T() { function f(int a) { require(tx.outputs[0].value == h1(a)); } }`,
+    fn: 'f',
+    args: [1000n],
+    inputs: [S],
+    outputs: [o(1002n)],
+    variants: [{ args: [2000n], inputs: [S], outputs: [o(2002n)] }],
+    absent: (f) => expect(f.budgetExceeded).toBe(false),
+  },
+  {
+    name: 'helperTreeCondition',
+    seeded: 'R4-1: a helper tree in a branch condition',
+    scan: true,
+    src: `${helperTree(3).replace(/h(\d+)/g, 'v$1')}\ncontract T() { function f(int a) {
+      if (v1(a) > 1000) { require(tx.outputs[0].tokenCategory == 0x); } else { require(tx.outputs[0].value == 1000); } } }`,
+    fn: 'f',
+    args: [1000n],
+    inputs: [S, tokenSource],
+    outputs: [o(1000n)],
+    variants: [{ args: [2000n], inputs: [S, tokenSource], outputs: [o(5000n)] }],
+  },
+  // ---- fourth review: mutants that survived
+  {
+    name: 'twoFieldsOnePosition',
+    seeded: 'N10: two fields of one position told apart in conditions',
+    src: contract(
+      `function f() { if (tx.outputs[0].value > 5000) { require(tx.outputs[1].value == 1000); }
+        if (tx.outputs[0].tokenAmount <= 5000) { require(tx.outputs[1].value == 1000); }
+        require(tx.outputs[0].value != tx.outputs[0].tokenAmount); }`,
+    ),
+    fn: 'f',
+    inputs: [{ self: true, token: ft(6000n) }],
+    outputs: [o(7000n, bob, ft(6000n)), o(1000n)],
+    variants: [
+      { inputs: [{ self: true, token: ft(6000n) }], outputs: [o(1000n, bob, ft(6000n)), o(3000n)] },
+      { inputs: [{ self: true, token: ft(10n) }], outputs: [o(1000n, bob, ft(10n)), o(1000n)] },
+    ],
+  },
+  {
+    name: 'conditionalActiveSet',
+    seeded: 'N19: a one-of active input index under a condition',
+    src: contract(
+      `function f(bool b) { if (b) { require(this.activeInputIndex == 0 || this.activeInputIndex == 1); }
+        require(tx.outputs[0].value == 1000); }`,
+    ),
+    fn: 'f',
+    args: [true],
+    inputs: [S, { from: mallory }, { from: bob }],
+    outputs: [o(1000n)],
+    variants: [{ args: [false], inputs: [{ from: mallory }, { from: bob }, S], outputs: [o(1000n)] }],
+  },
+  // ---- the sequence-lock matrix (a subset of the fourth review's)
+  ...AGE_OPERANDS.map(([operand, value]): Spec => ({
+    name: `age ${operand}`,
+    src: contract(`function f() { require(this.age >= ${operand}); require(tx.outputs[0].value == 1000); }`),
+    fn: 'f',
+    inputs: [{ self: true, sequence: acceptedSequence(value) }],
+    outputs: [o(1000n)],
+    // bit 16 of a sequence number is not compared: a second accepted sequence number
+    variants: [{ inputs: [{ self: true, sequence: acceptedSequence(value) + 0x10000 }], outputs: [o(1000n)] }],
+  })),
+  {
+    name: 'ageConditional',
+    src: contract(
+      `function f(bool x) { if (x) { require(this.age >= 5); } else { require(this.age >= 4194309); }
+        require(tx.outputs[0].value == 1000); }`,
+    ),
+    fn: 'f',
+    args: [true],
+    inputs: [{ self: true, sequence: 5 }],
+    outputs: [o(1000n)],
+    variants: [{ args: [false], inputs: [{ self: true, sequence: 4194309 }], outputs: [o(1000n)] }],
+  },
+  {
+    name: 'ageTwoTypes',
+    src: contract(
+      'function f() { require(this.age >= 5); require(this.age >= 65543); require(tx.outputs[0].value == 1000); }',
+    ),
+    fn: 'f',
+    inputs: [{ self: true, sequence: 7 }],
+    outputs: [o(1000n)],
+  },
+  {
+    name: 'timeLocks',
+    src: contract(
+      `function f(bool x) { if (x) { require(tx.time >= 600000000); } else { require(tx.time >= 500); }
+        require(tx.outputs[0].value == 1000); }`,
+    ),
+    fn: 'f',
+    args: [false],
+    inputs: [S],
+    outputs: [o(1000n)],
+    locktime: 1000,
+    variants: [{ args: [true], inputs: [S], outputs: [o(1000n)], locktime: 600000500 }],
   },
 ];

@@ -122,12 +122,27 @@ const INTROSPECTION: Record<string, [IoKind, string]> = {
   'tx.outputs[i].tokenAmount': ['out', 'tokenAmount'],
 };
 
-const MAX_CALL_DEPTH = 10;
-
 // The analysis budget, in work units: a statement executed costs 1, a check reached FACT_COST. Large unrolled loops
 // and helper fan-outs stop here instead of taking unbounded time and output.
 export const DEFAULT_ANALYSIS_BUDGET = 20_000;
 const FACT_COST = 10;
+
+// How deep helper calls are followed, and how many iterations a loop with a constant bound is unrolled
+export interface AnalysisLimits {
+  budget: number;
+  callDepth: number;
+  unroll: number;
+  // a wall-clock guard: past this many milliseconds the budget counts as exhausted
+  timeLimitMs: number;
+}
+
+export const DEFAULT_LIMITS: AnalysisLimits = {
+  budget: DEFAULT_ANALYSIS_BUDGET,
+  callDepth: 10,
+  unroll: 64,
+  timeLimitMs: 60_000,
+};
+const BUDGET_EXCEEDED = 'analysis budget exceeded';
 const INJECTED_GUARD_TEXT = 'require(tx.time >= tx.locktime) (injected by the compiler)';
 
 export class Interpreter {
@@ -144,13 +159,18 @@ export class Interpreter {
   private pathsFromCalls = 1n;
   private returnState?: { values?: SymValue[]; insideBranch: boolean; guardBase: number };
   // work done so far: statements executed (helper bodies and unrolled loops included) and checks reached
-  private work = 0;
+  work = 0;
+  // set for good once the budget runs out: from then on nothing computed can be trusted, so no statement is
+  // executed, no check is recorded, no helper returns a value and no branch is folded
+  exhausted = false;
+  private readonly deadline: number;
 
   constructor(
     readonly unit: SourceUnit,
     root: FunctionDefinitionNode,
-    private readonly budget = DEFAULT_ANALYSIS_BUDGET,
+    readonly limits: AnalysisLimits = DEFAULT_LIMITS,
   ) {
+    this.deadline = Date.now() + limits.timeLimitMs;
     this.source = { code: unit.code, file: unit.fileName };
     this.definitions = [root];
   }
@@ -225,8 +245,9 @@ export class Interpreter {
 
   execute(statement: StatementNode): bigint {
     // past the budget, the rest of the function is not evaluated: its checks are listed as not analysed
-    if (++this.work > this.budget) {
-      this.skip(statement, 'notAnalysed', 'analysis budget exceeded');
+    if (this.exhausted || ++this.work > this.limits.budget || Date.now() > this.deadline) {
+      this.exhausted = true;
+      this.skip(statement, 'notAnalysed', BUDGET_EXCEEDED);
       return 1n;
     }
     const outerPaths = this.pathsFromCalls;
@@ -264,7 +285,13 @@ export class Interpreter {
   }
 
   private addFact(statement: RequireNode | TimeOpNode, kind: Fact['kind'], e: SymValue, timeOp?: string): void {
+    // a check whose expression ran out of budget (in a helper it calls, say) holds values that cannot be trusted
     this.work += FACT_COST;
+    if (this.exhausted || this.work > this.limits.budget) {
+      this.exhausted = true;
+      this.skip(statement, 'notAnalysed', BUDGET_EXCEEDED);
+      return;
+    }
     this.facts.push({
       kind,
       timeOp,
@@ -288,6 +315,12 @@ export class Interpreter {
   // constant condition rules out is registered as unreachable.
   private executeBranch(s: BranchNode): bigint {
     const condition = this.evaluate(s.condition);
+    // a condition computed while running out of budget is neither folded nor used as a guard
+    if (this.exhausted) {
+      this.skip(s.ifBlock, 'notAnalysed', BUDGET_EXCEEDED);
+      if (s.elseBlock) this.skip(s.elseBlock, 'notAnalysed', BUDGET_EXCEEDED);
+      return 1n;
+    }
     const known = concreteBool(condition);
     if (known !== undefined) {
       const skippedBlock = known ? s.elseBlock : s.ifBlock;
@@ -379,7 +412,7 @@ export class Interpreter {
 
   // A helper function runs in a fresh scope with its parameters bound to the argument values. Its requires become
   // facts of the calling function, under the caller's guards; its return value is the call's value. A recursive
-  // call, or a call nested deeper than MAX_CALL_DEPTH, is not followed: its checks are registered as not analysed.
+  // call, or a call nested deeper than the call-depth limit, is not followed: its checks are registered as not analysed.
   private inline(definition: FunctionDefinitionNode, args: SymValue[], call: FunctionCallNode): SymValue {
     if (this.definitions.includes(definition)) {
       this.skipped.push(this.skippedCall(call, 'recursive call, not followed'));
@@ -387,8 +420,9 @@ export class Interpreter {
     }
     const chain = [...this.callChain, call];
     const definitions = [...this.definitions, definition];
-    if (this.callChain.length >= MAX_CALL_DEPTH) {
-      this.skip(definition.body, 'notAnalysed', `helper calls nested deeper than ${MAX_CALL_DEPTH}`, chain, definitions);
+    if (this.callChain.length >= this.limits.callDepth) {
+      const reason = `helper calls nested deeper than ${this.limits.callDepth}`;
+      this.skip(definition.body, 'notAnalysed', reason, chain, definitions);
       return opaque(this.text(call), 'call depth limit');
     }
     const saved = {
@@ -407,7 +441,10 @@ export class Interpreter {
     this.returnState = { insideBranch: false, guardBase: this.guards.length };
 
     const paths = this.executeBlock(definition.body);
-    const result = returnValue(this.returnState, definition.name);
+    // a helper that did not run to its end returns a value that is not known
+    const result = this.exhausted
+      ? opaque(`${definition.name}(...)`, BUDGET_EXCEEDED)
+      : returnValue(this.returnState, definition);
 
     this.scopes = saved.scopes;
     this.source = saved.source;
@@ -452,8 +489,10 @@ class FieldReadCollector extends AstTraversal {
   }
 }
 
-function returnValue(state: { values?: SymValue[]; insideBranch: boolean }, name: string): SymValue {
-  if (!state.values) return bool(true);
+function returnValue(state: { values?: SymValue[]; insideBranch: boolean }, definition: FunctionDefinitionNode): SymValue {
+  const name = definition.name;
+  // a helper without a return statement: void (used as a statement), or one whose return was not reached
+  if (!state.values) return definition.returnTypes?.length ? opaque(`${name}(...)`, 'no return reached') : bool(true);
   if (state.insideBranch) return opaque(`${name}(...) return value`, 'return inside a branch');
   return state.values.length === 1 ? state.values[0] : { t: 'valueTuple', vals: state.values };
 }

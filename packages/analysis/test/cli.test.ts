@@ -61,4 +61,12 @@ describe('cashcheck command line', () => {
     expect(result.err).toMatch(/^Type 'bytes1' can not be assigned to variable of type 'int' at Line 4/);
     expect(result.err).not.toMatch(/Internal error/);
   });
+  it('rejects a budget that is not a positive integer, and says when the budget ran out', () => {
+    for (const budget of ['abc', '0', '-5', '1.5', '2000000']) {
+      expect(run(['summary', fixture('shapes/multi.cash'), '--budget', budget]).code).toEqual(1);
+    }
+    const low = run(['summary', fixture('shapes/helpers.cash'), '--budget', '2']);
+    expect(low.code).toEqual(0);
+    expect(low.out).toMatch(/ANALYSIS BUDGET EXCEEDED/);
+  });
 });

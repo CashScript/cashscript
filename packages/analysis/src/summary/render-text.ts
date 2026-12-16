@@ -69,7 +69,10 @@ function accountingText(f: FunctionSummary): string {
   const a = f.accounting;
   const parts = [`${a.analysed} analysed`, `${a.notAnalysed} not analysed`, `${a.unreachable} unreachable`];
   const incomplete = a.complete ? '' : ' (INCOMPLETE: the analysis lost track of a check, listed as not analysed)';
-  return `${a.checks} (${parts.join(', ')})${incomplete}; control paths ${f.controlPaths}`;
+  const budget = f.budgetExceeded
+    ? '\n  ANALYSIS BUDGET EXCEEDED: the summary covers only what was evaluated before the budget ran out'
+    : '';
+  return `${a.checks} (${parts.join(', ')})${incomplete}; control paths ${f.controlPaths}${budget}`;
 }
 
 function signatureText(s: SignatureCheck): string {

@@ -434,7 +434,7 @@
     "edits": [
       {
         "file": "interpreter.ts",
-        "find": "      this.skip(definition.body, 'notAnalysed', `helper calls nested deeper than ${MAX_CALL_DEPTH}`, chain, definitions);",
+        "find": "      this.skip(definition.body, 'notAnalysed', reason, chain, definitions);\n",
         "replace": ""
       }
     ]
@@ -518,11 +518,392 @@
   },
   {
     "id": "R3-2",
-    "name": "no analysis budget",
+    "name": "no analysis budget at all",
     "edits": [
       {
         "file": "interpreter.ts",
-        "find": "    if (++this.work > this.budget) {",
+        "find": "    if (this.exhausted || ++this.work > this.limits.budget || Date.now() > this.deadline) {",
+        "replace": "    if (false) {"
+      },
+      {
+        "file": "interpreter.ts",
+        "find": "    if (this.exhausted || this.work > this.limits.budget) {",
+        "replace": "    if (false) {"
+      }
+    ]
+  },
+  {
+    "id": "N01",
+    "name": "sequence lock: type flag read from bit 21",
+    "edits": [
+      {
+        "file": "summary-output.ts",
+        "find": "const TYPE_FLAG = 1n << 22n;",
+        "replace": "const TYPE_FLAG = 1n << 21n;"
+      }
+    ]
+  },
+  {
+    "id": "N02",
+    "name": "sequence lock: disable flag read from bit 30",
+    "edits": [
+      {
+        "file": "summary-output.ts",
+        "find": "const DISABLE_FLAG = 1n << 31n;",
+        "replace": "const DISABLE_FLAG = 1n << 30n;"
+      }
+    ]
+  },
+  {
+    "id": "N03",
+    "name": "sequence lock: 17-bit minimum",
+    "edits": [
+      {
+        "file": "summary-output.ts",
+        "find": "const minimum = Number(n & 0xffffn);",
+        "replace": "const minimum = Number(n & 0x1ffffn);"
+      }
+    ]
+  },
+  {
+    "id": "N04",
+    "name": "sequence lock: operand always called valid",
+    "edits": [
+      {
+        "file": "summary-output.ts",
+        "find": "const operandValid = (n & ~(TYPE_FLAG | 0xffffn)) === 0n;",
+        "replace": "const operandValid = n >= 0n;"
+      }
+    ]
+  },
+  {
+    "id": "N05",
+    "name": "sequence lock: negative or over-long operand not failing",
+    "edits": [
+      {
+        "file": "summary-output.ts",
+        "find": "  if (n < 0n || n >= 2n ** 39n) return { kind: 'fails' };",
+        "replace": ""
+      }
+    ]
+  },
+  {
+    "id": "N06",
+    "name": "budget: skipped statements not registered",
+    "edits": [
+      {
+        "file": "interpreter.ts",
+        "find": "    if (this.exhausted || ++this.work > this.limits.budget || Date.now() > this.deadline) {\n      this.exhausted = true;\n      this.skip(statement, 'notAnalysed', BUDGET_EXCEEDED);",
+        "replace": "    if (this.exhausted || ++this.work > this.limits.budget || (this.work % 256 === 0 && Date.now() > this.deadline)) {\n      this.exhausted = true;"
+      }
+    ]
+  },
+  {
+    "id": "N07",
+    "name": "budget: skipped checks registered as unreachable",
+    "edits": [
+      {
+        "file": "interpreter.ts",
+        "find": "      this.exhausted = true;\n      this.skip(statement, 'notAnalysed', BUDGET_EXCEEDED);\n      return 1n;",
+        "replace": "      this.exhausted = true;\n      this.skip(statement, 'unreachable', BUDGET_EXCEEDED);\n      return 1n;"
+      }
+    ]
+  },
+  {
+    "id": "N08",
+    "name": "key: split part missing from the key",
+    "edits": [
+      {
+        "file": "values.ts",
+        "find": "return `split:${v.part}(${key(v.e)},${key(v.at)})`;",
+        "replace": "return `split(${key(v.e)},${key(v.at)})`;"
+      }
+    ]
+  },
+  {
+    "id": "N09",
+    "name": "key: interned ids collide after 40 structures",
+    "edits": [
+      {
+        "file": "values.ts",
+        "find": "k = `#${generation}.${structures.size}`;",
+        "replace": "k = `#${generation}.${structures.size % 40}`;"
+      }
+    ]
+  },
+  {
+    "id": "N10",
+    "name": "key: field name missing from the key",
+    "edits": [
+      {
+        "file": "values.ts",
+        "find": "return `intro:${v.io}:${v.field}(${key(v.idx)})`;",
+        "replace": "return `intro:${v.io}(${key(v.idx)})`;"
+      }
+    ]
+  },
+  {
+    "id": "N11",
+    "name": "not-analysed checks grouped per file only",
+    "edits": [
+      {
+        "file": "summary-output.ts",
+        "find": "const k = `${c.location.file}:${c.location.line}:${c.location.column}|${c.reason}`;",
+        "replace": "const k = `${c.location.file}`;"
+      }
+    ]
+  },
+  {
+    "id": "N12",
+    "name": "cap drops the \"more\" marker",
+    "edits": [
+      {
+        "file": "summary-output.ts",
+        "find": "  if (labels.length > MAX_LABELS) result[`${name}More`] = labels.length - MAX_LABELS;",
+        "replace": ""
+      }
+    ]
+  },
+  {
+    "id": "N13",
+    "name": "occurrences never counted",
+    "edits": [
+      {
+        "file": "summary-output.ts",
+        "find": "if (known) known.occurrences = (known.occurrences ?? 1) + 1;",
+        "replace": "if (known) known.occurrences = known.occurrences;"
+      }
+    ]
+  },
+  {
+    "id": "N14",
+    "name": "checkDataSig key and message swapped",
+    "edits": [
+      {
+        "file": "classify.ts",
+        "find": "key: e.args[2],",
+        "replace": "key: e.args[1],"
+      }
+    ]
+  },
+  {
+    "id": "N15",
+    "name": "unmentioned range includes the next listed output",
+    "edits": [
+      {
+        "file": "summary-output.ts",
+        "find": "        to: i - 1,",
+        "replace": "        to: i,"
+      }
+    ]
+  },
+  {
+    "id": "N16",
+    "name": "symbolic rows always provably distinct",
+    "edits": [
+      {
+        "file": "summary-output.ts",
+        "find": "  return la.kind === 'symbolic' && lb.kind === 'symbolic' && key(la.base) === key(lb.base) && la.offset !== lb.offset;",
+        "replace": "  return true;"
+      }
+    ]
+  },
+  {
+    "id": "N17",
+    "name": "loop coverage ignores conditions on the row",
+    "edits": [
+      {
+        "file": "summary-output.ts",
+        "find": "return from?.length && toEnd && unconditional ? [Math.max(...from) + q.offset] : [];",
+        "replace": "return from?.length && toEnd ? [Math.max(...from) + q.offset] : [];"
+      }
+    ]
+  },
+  {
+    "id": "N18",
+    "name": "count >= n taken as > n",
+    "edits": [
+      {
+        "file": "analysis.ts",
+        "find": "  else if (op === '>=') lower(value);",
+        "replace": "  else if (op === '>=') lower(value + 1n);"
+      }
+    ]
+  },
+  {
+    "id": "N19",
+    "name": "conditional one-of active index taken as unconditional",
+    "edits": [
+      {
+        "file": "analysis.ts",
+        "find": "if ((c.category === 'relation' || c.category === 'other') && isUnconditional(c)) {",
+        "replace": "if (c.category === 'relation' || c.category === 'other') {"
+      }
+    ]
+  },
+  {
+    "id": "N20",
+    "name": "split(n)[0] range one byte too long",
+    "edits": [
+      {
+        "file": "classify.ts",
+        "find": "return x.part === 0 ? range(start, start + at) : range(start + at, end);",
+        "replace": "return x.part === 0 ? range(start, start + at + 1n) : range(start + at, end);"
+      }
+    ]
+  },
+  {
+    "id": "N21",
+    "name": "slice range one byte too long",
+    "edits": [
+      {
+        "file": "classify.ts",
+        "find": ": range(start + s, start + e);",
+        "replace": ": range(start + s, start + e + 1n);"
+      }
+    ]
+  },
+  {
+    "id": "N22",
+    "name": "argument values called constant",
+    "edits": [
+      {
+        "file": "classify.ts",
+        "find": "      (x.t === 'param' && x.kind === 'argument'),\n  );",
+        "replace": "      false,\n  );"
+      }
+    ]
+  },
+  {
+    "id": "N23",
+    "name": "the budget never runs out",
+    "edits": [
+      {
+        "file": "interpreter.ts",
+        "find": "if (this.exhausted || ++this.work > this.limits.budget || Date.now() > this.deadline) {",
+        "replace": "if (false) {"
+      }
+    ]
+  },
+  {
+    "id": "N24",
+    "name": "seconds of a time lock miscomputed",
+    "edits": [
+      {
+        "file": "summary-output.ts",
+        "find": "seconds: time ? minimum * 512 : undefined,",
+        "replace": "seconds: time ? minimum * 500 : undefined,"
+      }
+    ]
+  },
+  {
+    "id": "R4-1a",
+    "name": "a helper that ran out of budget returns its partial value",
+    "edits": [
+      {
+        "file": "interpreter.ts",
+        "find": "    const result = this.exhausted\n      ? opaque(`${definition.name}(...)`, BUDGET_EXCEEDED)\n      : returnValue(this.returnState, definition);",
+        "replace": "    const result = returnValue(this.returnState, definition);"
+      }
+    ],
+    "equivalent": "masked: a check in flight is not recorded once the budget runs out (R4-1c), and a helper without a reached return is unknown (R4-1d)"
+  },
+  {
+    "id": "R4-1b",
+    "name": "a branch condition computed past the budget is folded",
+    "edits": [
+      {
+        "file": "interpreter.ts",
+        "find": "    if (this.exhausted) {\n      this.skip(s.ifBlock, 'notAnalysed', BUDGET_EXCEEDED);",
+        "replace": "    if (false) {\n      this.skip(s.ifBlock, 'notAnalysed', BUDGET_EXCEEDED);"
+      }
+    ],
+    "equivalent": "masked: a condition computed while running out contains an unknown from the helper, which is never folded"
+  },
+  {
+    "id": "R4-1c",
+    "name": "a check is recorded after the budget ran out",
+    "edits": [
+      {
+        "file": "interpreter.ts",
+        "find": "    if (this.exhausted || this.work > this.limits.budget) {",
+        "replace": "    if (false) {"
+      }
+    ]
+  },
+  {
+    "id": "R4-1d",
+    "name": "a helper whose return was not reached returns true",
+    "edits": [
+      {
+        "file": "interpreter.ts",
+        "find": "definition.returnTypes?.length ? opaque(`${name}(...)`, 'no return reached') : bool(true)",
+        "replace": "bool(true)"
+      }
+    ],
+    "equivalent": "masked: a helper that ran out of budget is unknown before its return value is read (R4-1a)"
+  },
+  {
+    "id": "R4-1e",
+    "name": "the R4-1 bug: a helper cut by the budget returns its partial value, true when no return was reached",
+    "edits": [
+      {
+        "file": "interpreter.ts",
+        "find": "    const result = this.exhausted\n      ? opaque(`${definition.name}(...)`, BUDGET_EXCEEDED)\n      : returnValue(this.returnState, definition);",
+        "replace": "    const result = returnValue(this.returnState, definition);"
+      },
+      {
+        "file": "interpreter.ts",
+        "find": "definition.returnTypes?.length ? opaque(`${name}(...)`, 'no return reached') : bool(true)",
+        "replace": "bool(true)"
+      }
+    ],
+    "equivalent": "masked: the check in flight is not recorded (R4-1c)"
+  },
+  {
+    "id": "R4-1f",
+    "name": "the R4-1 bug with its branch: as R4-1e, and the condition is folded",
+    "edits": [
+      {
+        "file": "interpreter.ts",
+        "find": "    const result = this.exhausted\n      ? opaque(`${definition.name}(...)`, BUDGET_EXCEEDED)\n      : returnValue(this.returnState, definition);",
+        "replace": "    const result = returnValue(this.returnState, definition);"
+      },
+      {
+        "file": "interpreter.ts",
+        "find": "definition.returnTypes?.length ? opaque(`${name}(...)`, 'no return reached') : bool(true)",
+        "replace": "bool(true)"
+      },
+      {
+        "file": "interpreter.ts",
+        "find": "    if (this.exhausted) {\n      this.skip(s.ifBlock, 'notAnalysed', BUDGET_EXCEEDED);",
+        "replace": "    if (false) {\n      this.skip(s.ifBlock, 'notAnalysed', BUDGET_EXCEEDED);"
+      }
+    ],
+    "equivalent": "masked: the check in flight is not recorded, and no statement runs after the budget (R4-1c)"
+  },
+  {
+    "id": "R4-1g",
+    "name": "the R4-1 bug as shipped: every layer removed (partial value, true without a return, folded condition, check recorded)",
+    "edits": [
+      {
+        "file": "interpreter.ts",
+        "find": "    const result = this.exhausted\n      ? opaque(`${definition.name}(...)`, BUDGET_EXCEEDED)\n      : returnValue(this.returnState, definition);",
+        "replace": "    const result = returnValue(this.returnState, definition);"
+      },
+      {
+        "file": "interpreter.ts",
+        "find": "definition.returnTypes?.length ? opaque(`${name}(...)`, 'no return reached') : bool(true)",
+        "replace": "bool(true)"
+      },
+      {
+        "file": "interpreter.ts",
+        "find": "    if (this.exhausted) {\n      this.skip(s.ifBlock, 'notAnalysed', BUDGET_EXCEEDED);",
+        "replace": "    if (false) {\n      this.skip(s.ifBlock, 'notAnalysed', BUDGET_EXCEEDED);"
+      },
+      {
+        "file": "interpreter.ts",
+        "find": "    if (this.exhausted || this.work > this.limits.budget) {",
         "replace": "    if (false) {"
       }
     ]
