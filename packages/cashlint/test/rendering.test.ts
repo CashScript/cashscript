@@ -17,7 +17,7 @@ describe('rendering', () => {
   it('renders JSON with a schema version and provenance', () => {
     const summary = summarizeFile(fixture('observations/role-bare.cash'));
     const json = JSON.parse(JSON.stringify(summary));
-    expect(json.schemaVersion).toEqual(1);
+    expect(json.schemaVersion).toEqual(2);
     // the source hash depends on line endings, which differ between checkouts
     expect(json).toMatchSnapshot({
       provenance: {

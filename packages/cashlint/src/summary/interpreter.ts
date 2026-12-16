@@ -327,7 +327,8 @@ export class Interpreter {
       });
     }
     if (node instanceof CastNode) {
-      return capSize({ t: 'cast', type: String(node.type), e: this.evaluate(node.expression), unsafe: node.isUnsafe });
+      const from = String(node.expression.type);
+      return capSize({ t: 'cast', type: String(node.type), from, e: this.evaluate(node.expression), unsafe: node.isUnsafe });
     }
     if (node instanceof FunctionCallNode) return this.evaluateCall(node);
     if (node instanceof InstantiationNode) {

@@ -7,6 +7,7 @@ export {
   type AccountedCheck,
   type ActiveInputIndex,
   type Check,
+  type CastOperation,
   type CheckAccounting,
   type CompilerOptionsUsed,
   type ConstrainedEntry,
@@ -23,10 +24,13 @@ export {
   type Parameter,
   type PositionIndex,
   type PositionSummary,
+  type ProjectionStep,
   type Provenance,
   type SignatureCheck,
   type SourceReference,
   type Strength,
   type SummaryOptions,
+  type Term,
+  type UnmentionedOutputs,
 } from './summary/types.js';
 export { runCli, type CliOutput } from './cli.js';

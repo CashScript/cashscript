@@ -138,8 +138,8 @@ describe('summary: language shapes', () => {
     const f = summarizeString(
       'contract C() { function f() { require(tx.outputs[2].value == 1); require(tx.outputs.length <= 3); } }',
     ).functions[0];
-    expect(f.outputs.map((p) => p.label)).toEqual(['0', '1', '2']);
-    expect(statusOf(output(f, '0'), 'value')).toEqual(['unconstrained']);
+    expect(f.outputs.map((p) => p.label)).toEqual(['2']);
+    expect(f.unmentionedOutputs).toEqual([{ from: 0, to: 1 }]);
     expect(f.furtherOutputs).toEqual({ kind: 'none', reason: 'output count bound' });
   });
 

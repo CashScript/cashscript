@@ -4,7 +4,7 @@
 //
 // Two different things are derived from a value and must never be confused:
 //  - its canonical key (`key`), the full structure with full literals, used for every equality comparison;
-//  - its rendering (`render`), for people, where long literals are shortened.
+//  - its rendering (`render`), CashScript-like text with full literals (the text output shortens them).
 
 export type IoKind = 'in' | 'out';
 
@@ -36,7 +36,8 @@ export type SymNode =
   | { t: 'bin'; op: string; l: SymValue; r: SymValue }
   | { t: 'split'; e: SymValue; at: SymValue; part: number }
   | { t: 'slice'; e: SymValue; s: SymValue; end: SymValue }
-  | { t: 'cast'; type: string; e: SymValue; unsafe: boolean }
+  // `from` is the type of the operand, which decides what cashc emits (see castOperation)
+  | { t: 'cast'; type: string; from: string; e: SymValue; unsafe: boolean }
   | { t: 'call'; fn: string; args: SymValue[] }
   | { t: 'new'; cls: string; args: SymValue[] }
   | { t: 'array'; els: SymValue[] }
@@ -346,7 +347,7 @@ function canonical(v: SymValue): string {
     case 'slice':
       return `slice(${key(v.e)},${key(v.s)},${key(v.end)})`;
     case 'cast':
-      return `cast:${v.unsafe}:${v.type}(${key(v.e)})`;
+      return `cast:${v.unsafe}:${v.from}>${v.type}(${key(v.e)})`;
     case 'call':
       return `call:${v.fn}(${list(v.args)})`;
     case 'new':
@@ -421,11 +422,11 @@ export function render(v: SymValue, rc: RenderContext, top = false): string {
     case 'int':
       return v.v.toString();
     case 'bytes':
-      return v.v.length > 48 ? `0x${v.v.slice(0, 16)}...${v.v.slice(-16)} (${v.v.length / 2} bytes)` : `0x${v.v}`;
+      return `0x${v.v}`;
     case 'bool':
       return String(v.v);
     case 'str':
-      return JSON.stringify(v.v.length > 40 ? `${v.v.slice(0, 37)}...` : v.v);
+      return JSON.stringify(v.v);
     case 'const':
     case 'param':
     case 'loopVariable':

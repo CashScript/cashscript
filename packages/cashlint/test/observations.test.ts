@@ -74,10 +74,8 @@ describe('observations', () => {
       );
     });
 
-    it('says when the comparison goes through the 32-byte category id', () => {
-      const [observation] = summaryOf('observations/guard-split-category.cash').observations;
-      expect(observation.id).toEqual('category-exclusion-only');
-      expect(observation.details?.comparison).toMatch(/category id is compared, so every capability is excluded/);
+    it('is not raised for an exclusion through the 32-byte category id, which excludes every capability', () => {
+      expect(ids('observations/guard-split-category.cash')).toEqual([]);
     });
 
     it('is not raised when the category is also constrained by equality', () => {

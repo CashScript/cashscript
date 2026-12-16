@@ -29,7 +29,7 @@ describe('cashlint command line', () => {
       'constructorParameters',
       'functions',
     ]);
-    expect(json.schemaVersion).toEqual(1);
+    expect(json.schemaVersion).toEqual(2);
     expect(json.provenance).toMatchObject({
       tool: 'cashlint',
       compilerOptions: { enforceFunctionParameterTypes: true, enforceLocktimeGuard: true },

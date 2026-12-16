@@ -1,6 +1,6 @@
 // Regression tests for the soundness review: one block per finding. Each states what the summary must not claim,
 // and what it says instead. The VM-differential test (vm-differential.test.ts) runs the same shapes on the VM.
-import { ConstrainedEntry, FunctionSummary, summarizeString, SummaryOptions } from '../src/index.js';
+import { ConstrainedEntry, FunctionSummary, renderSummaryText, summarizeString, SummaryOptions } from '../src/index.js';
 import { constrained, entries, input, output, statusOf } from './helpers.js';
 
 const summarise = (body: string, options: SummaryOptions = {}, params = ''): FunctionSummary =>
@@ -49,7 +49,7 @@ describe('B2 and B6: checks inside a loop keep the loop as a condition', () => {
   }`);
 
   it('conditions a fixed-index constraint on the loop running', () => {
-    expect(constrained(output(f, '0'), 'value')[0].condition).toEqual(['the loop at line 2 runs at least once']);
+    expect(constrained(output(f, '0'), 'value')[0]).toMatchObject({ condition: ['0 < n'], loops: [2] });
   });
 
   it('folds neither the count nor the active index from inside a loop', () => {
@@ -64,9 +64,10 @@ describe('B2 and B6: checks inside a loop keep the loop as a condition', () => {
       for (int i = 0; i < n; i = i + 1) { require(tx.outputs[i].value == 1000); }
     }`);
     const loop = g.outputs.find((p) => p.index.kind === 'loop')!;
-    expect(loop.index).toEqual({ kind: 'loop', variable: 'i', offset: 0, from: '0', to: 'n', line: 3 });
+    expect(loop.index).toMatchObject({ kind: 'loop', variable: 'i', offset: 0, from: '0', to: 'n', line: 3 });
     expect(constrained(loop, 'value')[0].condition).toBeUndefined();
-    expect(g.outputs.filter((p) => p.index.kind === 'fixed').map((p) => p.label)).toEqual(['0', '1', '2']);
+    // the outputs below the bound are not claimed unconstrained: the loop row may reach them
+    expect(g.unmentionedOutputs).toEqual([{ from: 0, to: 2, mayBeSameAs: ['i'] }]);
   });
 
   it('marks a counted-loop check on another index than counter + k as not analysed', () => {
@@ -82,7 +83,7 @@ describe('B2 and B6: checks inside a loop keep the loop as a condition', () => {
       for (int i = 0; i < n; i = i + 1) { if (b) { require(tx.outputs[0].value == 7); } }
       require(n >= 0);
     }`);
-    expect(constrained(output(g, '0'), 'value')[0].condition).toEqual(['b', 'the loop at line 2 runs at least once']);
+    expect(constrained(output(g, '0'), 'value')[0].condition).toEqual(['b', '0 < n']);
   });
 });
 
@@ -112,14 +113,15 @@ describe('B3: values are compared by their full canonical key', () => {
       require(tx.outputs.length == 1);
     }`);
     expect(f.unreachable.map((u) => u.source.line)).toEqual([3]);
-    expect(statusOf(output(f, '0'), 'value')).toEqual(['unconstrained']);
+    expect(f.outputs).toEqual([]);
+    expect(f.unmentionedOutputs).toEqual([{ from: 0, to: 0 }]);
   });
 
   it('shows head and tail of a long literal in text, the whole literal in JSON', () => {
-    const f = summarise(`function f() { require(tx.outputs[0].nftCommitment == ${L2}); }`);
-    expect(constrained(output(f, '0'), 'nftCommitment')[0]).toMatchObject({
-      value: `0x${'00'.repeat(8)}...${'00'.repeat(7)}02 (32 bytes)`,
-    });
+    const code = `contract T() { function f() { require(tx.outputs[0].nftCommitment == ${L2}); } }`;
+    const summary = summarizeString(code);
+    expect(constrained(output(summary.functions[0], '0'), 'nftCommitment')[0]).toMatchObject({ value: L2 });
+    expect(renderSummaryText(summary)).toContain(`0x${'00'.repeat(8)}...${'00'.repeat(7)}02 (32 bytes)`);
   });
 });
 
@@ -141,7 +143,7 @@ describe('B5: the active input index is a value of its own', () => {
       require(tx.outputs[A].value == 1000);
       require(tx.outputs[this.activeInputIndex].lockingBytecode == tx.inputs[this.activeInputIndex].lockingBytecode);
     }`);
-    expect(output(f, 'A').index).toEqual({ kind: 'expression', expression: 'A' });
+    expect(output(f, 'A').index).toMatchObject({ kind: 'expression', expression: 'A', term: { t: 'parameter', name: 'A' } });
     expect(output(f, 'this.activeInputIndex').index).toEqual({ kind: 'activeRelative', offset: 0 });
   });
 
@@ -357,5 +359,142 @@ describe('F6: folding never makes a failing expression look stronger', () => {
       `function f(bool b) { if (b) { require(false && tx.outputs[0].nftCommitment.split(2)[0] == 0x0000); } }`,
     );
     expect(entries(output(f, '0'), 'nftCommitment')).toHaveLength(1);
+  });
+});
+
+describe('R2-1: nested loops', () => {
+  it('conditions a check in an inner loop on that loop running for the outer index', () => {
+    const f = summarise(`function f() {
+      for (int i = 0; i < tx.outputs.length; i++) { for (int j = 0; j < i; j++) { require(tx.outputs[i].value == 1000); } }
+    }`);
+    const row = f.outputs.find((p) => p.index.kind === 'loop')!;
+    expect(constrained(row, 'value')[0]).toMatchObject({ condition: ['0 < i'], conditionTerms: [expect.anything()] });
+  });
+
+  it('does not quantify over a loop whose range depends on an enclosing counter', () => {
+    const f = summarise(`function f(int n) {
+      for (int i = 0; i < n; i++) { for (int j = i; j < tx.outputs.length; j++) {
+        require(tx.outputs[j].tokenCategory == 0x); } }
+      require(n >= 0);
+    }`);
+    expect(f.outputs.some((p) => p.index.kind === 'loop')).toBe(false);
+    expect(f.notAnalysed[0].reason).toMatch(/range of the loop at line 2 depends on an enclosing loop/);
+  });
+
+  it('lists a fixed-index check as not analysed when whether its loop runs depends on an outer counter', () => {
+    const f = summarise(`function f() {
+      for (int i = 0; i < tx.outputs.length; i++) { for (int j = 0; j < i; j++) {
+        require(tx.outputs[0].tokenCategory == 0x); } }
+    }`);
+    expect(f.notAnalysed[0].reason).toMatch(/whether the loop at line 2 runs depends on an enclosing loop/);
+  });
+
+  it('never renders a variable that is out of scope', () => {
+    const f = summarise(`function f(int n) {
+      for (int i = 0; i < n; i++) { for (int j = 0; j < 2 * n; j++) {
+        require(tx.outputs[j].value == 1000); require(tx.outputs[0].tokenAmount == 0); } }
+    }`);
+    const texts = JSON.stringify([f.outputs, f.relations, f.otherChecks]);
+    expect(texts).not.toMatch(/"(from|to)":"[^"]*\bi\b/);
+    expect(constrained(output(f, '0'), 'tokenAmount')[0].condition).toEqual(['0 < n', '0 < (2 * n)']);
+  });
+});
+
+describe('R2-2 and R2-3: casts', () => {
+  const entry = (f: FunctionSummary, label: string, field: string): ConstrainedEntry =>
+    constrained(output(f, label), field)[0];
+
+  it('reports a comparison through a cast as a constraint on the cast value', () => {
+    const f = summarise(`function f() {
+      require(bool(tx.outputs[0].tokenAmount) == true);
+      require(int(tx.outputs[1].nftCommitment) == 5);
+      require(int(bool(tx.outputs[2].value)) == 1);
+      require(bytes(tx.outputs[3].tokenAmount).length == 1);
+    }`);
+    expect(entry(f, '0', 'tokenAmount')).toMatchObject({
+      projection: 'bool()',
+      projectionSteps: [{ kind: 'cast', cast: { opcode: 'OP_0NOTEQUAL', injective: false } }],
+    });
+    expect(entry(f, '1', 'nftCommitment')).toMatchObject({
+      projection: 'int()',
+      projectionSteps: [{ kind: 'cast', cast: { opcode: 'OP_BIN2NUM' } }],
+    });
+    expect(entry(f, '2', 'value').projection).toEqual('int(bool())');
+    expect(entry(f, '3', 'tokenAmount').projection).toEqual('bytes().length');
+  });
+
+  it('gives copiedFromInput only for the bare field on both sides', () => {
+    const f = summarise(`function f() {
+      require(int(tx.outputs[0].nftCommitment) == int(tx.inputs[0].nftCommitment));
+      require(tx.outputs[1].nftCommitment == bytes(int(tx.inputs[0].nftCommitment)));
+      require(tx.outputs[2].nftCommitment == tx.inputs[0].nftCommitment);
+    }`);
+    expect(entry(f, '0', 'nftCommitment').strength).toEqual('expression');
+    expect(entry(f, '1', 'nftCommitment').strength).toEqual('expression');
+    expect(entry(f, '2', 'nftCommitment')).toMatchObject({ strength: 'copiedFromInput', copiedFrom: '0' });
+    expect(
+      renderSummaryText(
+        summarizeString(
+          `contract T() { function f() {
+            require(tx.outputs[1].nftCommitment == bytes(int(tx.inputs[0].nftCommitment))); } }`,
+        ),
+      ),
+    ).not.toMatch(/undefined/);
+  });
+});
+
+describe('R2-4: no output proportional to a literal', () => {
+  it('summarises a large output-count bound as a range', () => {
+    const f = summarise(`function f() { require(tx.outputs.length <= 150000); require(tx.outputs[3].value == 1); }`);
+    expect(f.unmentionedOutputs).toEqual([
+      { from: 0, to: 2 },
+      { from: 4, to: 149999 },
+    ]);
+    expect(JSON.stringify(f).length).toBeLessThan(5000);
+  });
+});
+
+describe('rows of one output under several index expressions', () => {
+  it('keys rows by the normalised index, using the pin', () => {
+    const f = summarise(`function f() {
+      require(this.activeInputIndex == 0); require(tx.outputs[0].value == 1000);
+      require(tx.outputs[this.activeInputIndex].lockingBytecode == tx.inputs[0].lockingBytecode);
+      require(tx.outputs[this.activeInputIndex + 1].value == 1);
+      require(tx.outputs[1 + this.activeInputIndex].tokenCategory == 0x);
+    }`);
+    expect(f.outputs.map((p) => p.label)).toEqual(['0', '1']);
+    expect(statusOf(output(f, '0'), 'value')).toEqual(['constrained']);
+    expect(statusOf(output(f, '1'), 'tokenCategory')).toEqual(['constrained']);
+  });
+
+  it('says when two positions may be the same output', () => {
+    const f = summarise(
+      `function f() { require(tx.outputs[this.activeInputIndex].value == 1000);
+        require(tx.outputs[0].tokenCategory == 0x); }`,
+    );
+    expect(output(f, '0').mayBeSameAs).toEqual(['this.activeInputIndex']);
+    expect(entries(output(f, '0'), 'value')).toEqual([{ status: 'unconstrained', checkedAt: ['this.activeInputIndex'] }]);
+  });
+});
+
+describe('observations on reasonable code', () => {
+  const ids = (f: FunctionSummary): string[] => f.observations.map((o) => o.id);
+
+  it('does not raise recreated-output-fields-unconstrained for a bounded value and an argument another check fixes', () => {
+    const f = summarise(`function f(int newState) {
+      require(this.activeInputIndex == 0);
+      require(tx.outputs[0].lockingBytecode == tx.inputs[0].lockingBytecode);
+      require(tx.outputs[0].value >= tx.inputs[0].value);
+      require(tx.outputs[0].tokenCategory == tx.inputs[0].tokenCategory);
+      require(tx.outputs[0].tokenAmount == tx.inputs[0].tokenAmount);
+      require(tx.outputs[0].nftCommitment == bytes(newState));
+      require(newState == int(tx.inputs[0].nftCommitment) + 1);
+    }`);
+    expect(ids(f)).toEqual([]);
+  });
+
+  it('does not raise category-exclusion-only for an exclusion through the category id', () => {
+    const f = summarise(`function f() { require(tx.outputs[1].tokenCategory.split(32)[0] != c); }`, {}, 'bytes32 c');
+    expect(ids(f)).toEqual([]);
   });
 });

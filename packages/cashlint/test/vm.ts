@@ -1,6 +1,16 @@
 // A small transaction harness over the SDK's MockNetworkProvider, for the VM-differential test: build a transaction
 // that spends one or more inputs of a contract and evaluate it with the VM, as a node would.
-import { hash160, secp256k1, sha256, encodeCashAddress } from '@bitauth/libauth';
+import {
+  binToHex,
+  cashAddressToLockingBytecode,
+  decodeTransaction,
+  encodeCashAddress,
+  hash160,
+  hexToBin,
+  secp256k1,
+  sha256,
+} from '@bitauth/libauth';
+import type { Fields, TxEnv } from './evaluate.js';
 import { compileFile, compileString } from 'cashc';
 import {
   type Artifact,
@@ -81,6 +91,7 @@ export interface TxSpec {
   args?: unknown[];
   inputs: InputSpec[];
   outputs: OutputSpec[];
+  locktime?: number;
 }
 
 const artifacts = new Map<string, Artifact>();
@@ -97,19 +108,27 @@ export function artifactOf(spec: Pick<TxSpec, 'src' | 'file'>): Artifact {
 // valid in every respect other than the checks of the contract under test
 export function permissiveTwin(spec: TxSpec): string {
   const artifact = artifactOf(spec);
-  const params = (inputs: Array<{ type: string; name: string }>): string =>
+  const params = (inputs: ReadonlyArray<{ type: string; name: string }>): string =>
     inputs.map((p) => `${p.type} ${p.name}`).join(', ');
   const functions = artifact.abi.map((f) => `function ${f.name}(${params(f.inputs)}) { require(1 == 1); }`).join(' ');
   return `contract Twin(${params(artifact.constructorInputs)}) { ${functions} }`;
 }
 
-export type Outcome = { accepted: true } | { accepted: false; reason: string };
+// The require statement that failed, when the SDK can tell (its line in the contract or helper source and text)
+export interface Failure {
+  line: number | null;
+  statement: string;
+}
 
-export async function evaluate(spec: TxSpec): Promise<Outcome> {
+export type Outcome = { accepted: true; env: TxEnv } | { accepted: false; reason: string; failure?: Failure };
+
+// Build the transaction and evaluate it with the VM. With `attribute`, a rejected transaction is also run through
+// the SDK's debugger to find the failing require statement.
+export async function evaluate(spec: TxSpec, attribute = false): Promise<Outcome> {
   const provider = new MockNetworkProvider();
   const contract = new Contract(artifactOf(spec), (spec.ctor ?? []) as never[], { provider });
   const builder = new TransactionBuilder({ provider, allowImplicitFungibleTokenBurn: true });
-  for (const input of spec.inputs) addInput(builder, provider, contract, spec, input);
+  const sources = spec.inputs.map((input) => addInput(builder, provider, contract, spec, input));
   for (const output of spec.outputs) {
     if (output.opReturn) {
       builder.addOpReturnOutput(output.opReturn);
@@ -118,12 +137,83 @@ export async function evaluate(spec: TxSpec): Promise<Outcome> {
     const to = output.to === 'self' ? contract : output.to;
     builder.addOutput({ to: output.token ? to.tokenAddress : to.address, amount: output.amount, token: output.token });
   }
+  builder.setLocktime(spec.locktime ?? 0);
+  let hex: string;
   try {
-    await provider.sendRawTransaction(builder.build());
-    return { accepted: true };
+    hex = builder.build();
+    await provider.sendRawTransaction(hex);
   } catch (error) {
-    return { accepted: false, reason: String((error as Error).message ?? error).split('\n')[0] };
+    const reason = String((error as Error).message ?? error).split('\n')[0];
+    return { accepted: false, reason, failure: attribute ? failingRequire(builder) : undefined };
   }
+  return { accepted: true, env: environment(spec, hex, sources) };
+}
+
+function failingRequire(builder: TransactionBuilder): Failure | undefined {
+  try {
+    builder.debug();
+    return undefined;
+  } catch (error) {
+    const message = String((error as Error).message ?? error);
+    const line = /:(\d+) Require statement failed/.exec(message);
+    if (!line) return undefined;
+    return { line: Number(line[1]), statement: /Failing statement: (.*)/.exec(message)?.[1] ?? '' };
+  }
+}
+
+// The fields of every input and output as the VM sees them, and the arguments, for evaluating claims
+function environment(spec: TxSpec, hex: string, sources: Fields[]): TxEnv {
+  const tx = decodeTransaction(hexToBin(hex));
+  if (typeof tx === 'string') throw new Error(tx);
+  const artifact = artifactOf(spec);
+  const params: TxEnv['params'] = {};
+  const value = (v: unknown): bigint | string | boolean =>
+    v instanceof Uint8Array ? binToHex(v) : typeof v === 'bigint' || typeof v === 'boolean' ? v : String(v);
+  artifact.constructorInputs.forEach((p, i) => (params[p.name] = value(spec.ctor?.[i])));
+  artifact.abi
+    .find((f) => f.name === spec.fn)!
+    .inputs.forEach((p, i) => {
+      const arg = spec.args?.[i];
+      if (!(arg instanceof SignatureTemplate)) params[p.name] = value(arg);
+    });
+  const outputs = tx.outputs.map((o) =>
+    fields(binToHex(o.lockingBytecode), o.valueSatoshis, o.token && { ...o.token, category: binToHex(o.token.category) }),
+  );
+  return {
+    inputs: sources,
+    outputs,
+    active: spec.inputs.findIndex((i) => i.self),
+    locktime: BigInt(tx.locktime),
+    version: BigInt(tx.version),
+    params,
+  };
+}
+
+const CAPABILITY_BYTE = { none: '', mutable: '01', minting: '02' };
+
+function fields(
+  lockingBytecode: string,
+  value: bigint,
+  token:
+    | {
+        category: string;
+        amount: bigint;
+        nft?: { capability: 'none' | 'mutable' | 'minting'; commitment: Uint8Array | string };
+      }
+    | undefined,
+): Fields {
+  const commitment = token?.nft
+    ? typeof token.nft.commitment === 'string'
+      ? token.nft.commitment
+      : binToHex(token.nft.commitment)
+    : '';
+  return {
+    value,
+    lockingBytecode,
+    tokenCategory: token ? token.category + (token.nft ? CAPABILITY_BYTE[token.nft.capability] : '') : '',
+    tokenAmount: token?.amount ?? 0n,
+    nftCommitment: commitment,
+  };
 }
 
 function addInput(
@@ -132,14 +222,15 @@ function addInput(
   contract: Contract,
   spec: TxSpec,
   input: InputSpec,
-): void {
+): Fields {
+  const sats = input.sats ?? 100_000n;
   const utxo = (address: string): ReturnType<MockNetworkProvider['addUtxo']> =>
-    provider.addUtxo(address, randomUtxo({ satoshis: input.sats ?? 100_000n, token: input.token }));
-  if (input.self) {
-    const unlock = contract.unlock[spec.fn](...((spec.args ?? []) as never[]));
-    builder.addInput(utxo(input.token ? contract.tokenAddress : contract.address), unlock);
-    return;
-  }
-  const owner = input.from ?? mallory;
-  builder.addInput(utxo(input.token ? owner.tokenAddress : owner.address), owner.template.unlockP2PKH());
+    provider.addUtxo(address, randomUtxo({ satoshis: sats, token: input.token }));
+  const owner = input.self ? contract : (input.from ?? mallory);
+  const address = input.token ? owner.tokenAddress : owner.address;
+  if (input.self) builder.addInput(utxo(address), contract.unlock[spec.fn](...((spec.args ?? []) as never[])));
+  else builder.addInput(utxo(address), (owner as Actor).template.unlockP2PKH());
+  const locking = cashAddressToLockingBytecode(address);
+  if (typeof locking === 'string') throw new Error(locking);
+  return fields(binToHex(locking.bytecode), sats, input.token);
 }

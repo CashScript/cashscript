@@ -4,7 +4,7 @@
 // are relations. Anything that reads a value the interpreter could not follow is not analysed.
 import { Atom, atomExpression, disjunctionOf } from './facts.js';
 import type { Fact } from './interpreter.js';
-import type { Strength } from './types.js';
+import type { CastOperation, ProjectionStep, Strength } from './types.js';
 import {
   binary,
   concreteBytes,
@@ -21,21 +21,26 @@ import {
   walk,
 } from './values.js';
 
-export type Projection =
-  | { kind: 'whole' }
-  | { kind: 'categoryId' }
-  | { kind: 'capability' }
-  | { kind: 'range'; from: number; to: number | null }
-  // the length of the whole field, or of a range of it
-  | { kind: 'length'; of?: { from: number; to: number | null } }
-  | { kind: 'symbolic' };
+// What part of a field a comparison is about: the steps applied to the field, in order. No steps: the whole field.
+export type { ProjectionStep };
+export type Projection = ProjectionStep[];
 
 export interface FieldRef {
   io: IoKind;
   field: string;
   idx: SymValue;
   projection: Projection;
-  asInt: boolean;
+}
+
+export const isWhole = (p: Projection): boolean => p.length === 0;
+
+// The 32-byte category id (`tokenCategory.split(32)[0]`) or the capability byte, else undefined
+export function categoryPart(f: FieldRef): 'categoryId' | 'capability' | undefined {
+  const [step, ...rest] = f.projection;
+  if (f.field !== 'tokenCategory' || rest.length || step?.kind !== 'range') return undefined;
+  if (step.from === 0 && step.to === 32) return 'categoryId';
+  if (step.from === 32 && step.to === null) return 'capability';
+  return undefined;
 }
 
 interface ConstraintBase {
@@ -82,9 +87,9 @@ export function classifyFact(fact: Fact, atoms: Atom[]): Constraint[] {
   if (fact.kind === 'timeCheck') {
     const unknown = unknownPart(fact.e) ?? fact.guards.map(unknownPart).find((x) => x);
     if (unknown) return [{ ...base, category: 'notAnalysed', reason: unknown }];
-    return [quantifiable({ ...base, category: 'timeCheck', timeOp: fact.timeOp ?? '?', rhs: fact.e })];
+    return [scopeToLoops({ ...base, category: 'timeCheck', timeOp: fact.timeOp ?? '?', rhs: fact.e })];
   }
-  return atoms.map((atom) => quantifiable(classifyAtom(atom, base)));
+  return atoms.map((atom) => scopeToLoops(classifyAtom(atom, base)));
 }
 
 function classifyAtom(atom: Atom, base: ConstraintBase): Constraint {
@@ -148,7 +153,7 @@ function relationOrOther(expression: SymValue, base: ConstraintBase): Constraint
 }
 
 const subjectRank = (f: FieldRef | undefined): number =>
-  f ? (f.io === 'out' ? 2 : 1) + (f.projection.kind === 'whole' ? 0.5 : 0) : 0;
+  f ? (f.io === 'out' ? 2 : 1) + (isWhole(f.projection) ? 0.5 : 0) : 0;
 
 // `x == a || x == b` on one field is a one-of; `!A || B` (two comparisons) is read as "if A then B", with B the
 // field comparison; any other disjunction is a relation over the fields it mentions
@@ -190,40 +195,54 @@ function asImplication(disjuncts: Atom[][], parts: Constraint[], base: Constrain
   return { ...consequent, ...base, when: binary(NEGATED[antecedent.op], antecedent.l, antecedent.r) };
 }
 
+// `copiedFromInput` only for the bare field on both sides: no cast, no projection
 function strengthOf(op: string, rhs: SymValue, subject: FieldRef): Strength {
   if (op === '!=') return 'exclusion';
   if (op !== '==') return 'inequality';
   if (isConstantLike(rhs)) return 'constant';
-  const source = fieldRef(rhs);
-  const sameField =
-    source?.io === 'in' &&
-    source.field === subject.field &&
-    source.projection.kind === 'whole' &&
-    subject.projection.kind === 'whole';
+  const sameField = rhs.t === 'intro' && rhs.io === 'in' && rhs.field === subject.field && isWhole(subject.projection);
   if (sameField) return 'copiedFromInput';
   if (hasFunctionArgument(rhs)) return 'functionArgument';
   return 'expression';
 }
 
-// A constraint inside counted loops is kept only if it does not depend on a counter, or if it is about the field
-// at index `counter + k` (then it holds for every index the loop visits); any other use of a counter is not analysed
-function quantifiable(c: Constraint): Constraint {
-  const counters = c.loops.filter((loop) => loop.kind === 'counted').map((loop) => loop.counter);
-  if (!counters.length || c.category === 'notAnalysed') return c;
-  const quantifiedBy = c.category === 'field' ? countedIndexLoop(c.subject.idx, c.loops) : undefined;
-  const others = counters.filter((counter) => counter !== quantifiedBy?.counter);
-  const mentionsOther = (v: SymValue): boolean =>
-    some(v, (x) => x.t === 'loopVariable' && x.isCounter && others.includes(x.name) && c.loops.includes(x.loop));
-  const values = [...constraintValues(c), ...c.guards];
-  if (!values.some(mentionsOther)) return c;
-  return {
+// A constraint inside counted loops is kept only if everything it states can be said in terms of values outside the
+// loops, plus the counter of the loop whose index it checks (the quantifying loop: then it holds for every index
+// the loop visits). Concretely:
+//  - its values and conditions mention no counter other than the quantifying one;
+//  - the range of the quantifying loop mentions no loop variable (it would differ per iteration of an outer loop);
+//  - whether each other loop around it runs (`from < to`, its condition in the summary) mentions no counter other
+//    than the quantifying one (an inner loop whose bounds depend on an outer counter that is not quantified would
+//    need "for some value of that counter").
+// Anything else is not analysed.
+function scopeToLoops(c: Constraint): Constraint {
+  if (c.category === 'notAnalysed' || !c.loops.length) return c;
+  const quantifier = c.category === 'field' ? countedIndexLoop(c.subject.idx, c.loops) : undefined;
+  const outOfScope = (v: SymValue | undefined): boolean =>
+    v === undefined || some(v, (x) => x.t === 'loopVariable' && !(x.isCounter && x.loop === quantifier));
+  const notAnalysed = (reason: string): Constraint => ({
     fact: c.fact,
     guards: c.guards,
     loops: c.loops,
     category: 'notAnalysed',
-    reason: 'depends on a loop counter other than through the index it checks',
-  };
+    reason,
+  });
+  if ([...constraintValues(c), ...c.guards].some(outOfScope)) {
+    return notAnalysed('depends on a loop counter other than through the index it checks');
+  }
+  if (quantifier && (some(quantifier.from!, isLoopVariable) || some(quantifier.to!, isLoopVariable))) {
+    return notAnalysed(`the range of the loop at line ${quantifier.line} depends on an enclosing loop`);
+  }
+  const unscoped = c.loops.find((loop) => loop !== quantifier && (outOfScope(loop.from) || outOfScope(loop.to)));
+  if (unscoped) return notAnalysed(`whether the loop at line ${unscoped.line} runs depends on an enclosing loop`);
+  const unknown = c.loops
+    .flatMap((loop) => [loop.from, loop.to])
+    .map((v) => (v ? unknownPart(v) : undefined))
+    .find((x) => x);
+  return unknown ? notAnalysed(unknown) : c;
 }
+
+const isLoopVariable = (x: SymValue): boolean => x.t === 'loopVariable';
 
 // The counted loop whose counter, plus a constant, is this index
 export function countedIndexLoop(idx: SymValue, loops: LoopContext[]): LoopContext | undefined {
@@ -253,73 +272,84 @@ function constraintValues(c: Constraint): SymValue[] {
 
 // ------------------------------------------------------------------ field references
 
+// The field a value reads, and the steps applied to it: split and slice (composed into byte ranges when their
+// bounds are literals), .length and casts. Anything else around the field makes it no field reference.
 export function fieldRef(v: SymValue): FieldRef | undefined {
-  const steps: ProjectionStep[] = [];
+  const outsideIn: SymValue[] = [];
   let current = v;
-  let asInt = false;
-  let isLength = false;
-  for (;;) {
-    if (current.t === 'cast') {
-      if (current.type === 'int') asInt = true;
-      current = current.e;
-    } else if (current.t === 'split') {
-      steps.unshift({ k: 'split', at: current.at, part: current.part });
-      current = current.e;
-    } else if (current.t === 'slice') {
-      steps.unshift({ k: 'slice', s: current.s, e: current.end });
-      current = current.e;
-    } else if (current.t === 'un' && current.op === '.length' && !steps.length && !isLength && !asInt) {
-      isLength = true;
-      current = current.e;
-    } else break;
+  while (
+    current.t === 'cast' ||
+    current.t === 'split' ||
+    current.t === 'slice' ||
+    (current.t === 'un' && current.op === '.length')
+  ) {
+    outsideIn.push(current);
+    current = current.e;
   }
   if (current.t !== 'intro') return undefined;
-  const projection = isLength ? lengthOf(composeProjection(steps, current.field)) : composeProjection(steps, current.field);
-  return { io: current.io, field: current.field, idx: current.idx, projection, asInt };
+  return { io: current.io, field: current.field, idx: current.idx, projection: projectionOf(outsideIn.reverse()) };
 }
 
-type ProjectionStep = { k: 'split'; at: SymValue; part: number } | { k: 'slice'; s: SymValue; e: SymValue };
-
-function lengthOf(p: Projection): Projection {
-  if (p.kind === 'whole') return { kind: 'length' };
-  if (p.kind === 'range') return { kind: 'length', of: { from: p.from, to: p.to } };
-  if (p.kind === 'categoryId') return { kind: 'length', of: { from: 0, to: 32 } };
-  if (p.kind === 'capability') return { kind: 'length', of: { from: 32, to: null } };
-  return { kind: 'symbolic' };
+// What cashc emits for a cast (packages/cashc/src/generation/utils.ts, compileCast), and whether the result tells
+// the operand apart: unsafe casts and most other casts emit nothing (the same bytes, read as the new type); int to
+// bytesN emits OP_NUM2BIN (fixed width, injective); int to bool emits OP_0NOTEQUAL (every non-zero number becomes
+// 1); bytes to int emits OP_BIN2NUM (several encodings give the same number). A comparison through any cast is
+// reported as a constraint on the cast value, never on the field itself.
+export function castOperation(v: Extract<SymValue, { t: 'cast' }>): CastOperation {
+  const base = { type: v.type, from: v.from, unsafe: v.unsafe };
+  const fromBytes = /^bytes\d*$/.test(v.from) || v.from === 'pubkey' || v.from === 'sig' || v.from === 'datasig';
+  if (v.unsafe) return { ...base, opcode: null, injective: true };
+  if (v.from === 'int' && /^bytes\d+$/.test(v.type)) return { ...base, opcode: 'OP_NUM2BIN', injective: true };
+  if (v.from === 'int' && v.type === 'bool') return { ...base, opcode: 'OP_0NOTEQUAL', injective: false };
+  if (fromBytes && v.type === 'int') return { ...base, opcode: 'OP_BIN2NUM', injective: false };
+  return { ...base, opcode: null, injective: true };
 }
 
-function composeProjection(steps: ProjectionStep[], field: string): Projection {
-  let from = 0n;
-  let to: bigint | null = null;
-  for (const step of steps) {
-    if (step.k === 'split') {
-      const at = concreteInt(step.at);
-      if (at === undefined) return { kind: 'symbolic' };
-      if (step.part === 0) to = from + at;
-      else from = from + at;
-    } else {
-      const s = concreteInt(step.s);
-      const e = concreteInt(step.e);
-      if (s === undefined || e === undefined) return { kind: 'symbolic' };
-      to = from + e;
-      from = from + s;
+function projectionOf(insideOut: SymValue[]): Projection {
+  const steps: ProjectionStep[] = [];
+  for (const x of insideOut) {
+    if (x.t === 'cast') steps.push({ kind: 'cast', cast: castOperation(x) });
+    else if (x.t === 'un') steps.push({ kind: 'length' });
+    else {
+      // consecutive ranges compose into one
+      const previous = steps.at(-1)?.kind === 'range' ? (steps.pop() as RangeStep) : undefined;
+      steps.push(rangeStep(x, previous));
     }
   }
-  if (from === 0n && to === null) return { kind: 'whole' };
-  if (field === 'tokenCategory' && from === 0n && to === 32n) return { kind: 'categoryId' };
-  if (field === 'tokenCategory' && from === 32n && to === null) return { kind: 'capability' };
-  return { kind: 'range', from: Number(from), to: to === null ? null : Number(to) };
+  return steps;
+}
+
+type RangeStep = Extract<ProjectionStep, { kind: 'range' }>;
+
+// A split or slice as a byte range, within the range before it (or the whole field)
+function rangeStep(x: SymValue, previous: RangeStep | undefined): ProjectionStep {
+  const start = BigInt(previous?.from ?? 0);
+  const end = previous?.to === undefined || previous.to === null ? null : BigInt(previous.to);
+  const range = (from: bigint, to: bigint | null): ProjectionStep => ({
+    kind: 'range',
+    from: Number(from),
+    to: to === null ? null : Number(to),
+  });
+  if (x.t === 'split') {
+    const at = concreteInt(x.at);
+    if (at === undefined) return { kind: 'symbolicRange' };
+    return x.part === 0 ? range(start, start + at) : range(start + at, end);
+  }
+  if (x.t !== 'slice') return { kind: 'symbolicRange' };
+  const s = concreteInt(x.s);
+  const e = concreteInt(x.end);
+  return s === undefined || e === undefined ? { kind: 'symbolicRange' } : range(start + s, start + e);
 }
 
 function fieldKey(f: FieldRef): string {
-  return `${f.io}|${JSON.stringify(f.projection)}|${f.field}|${f.asInt}|${key(f.idx)}`;
+  return `${f.io}|${JSON.stringify(f.projection)}|${f.field}|${key(f.idx)}`;
 }
 
 function fieldsIn(v: SymValue): FieldRef[] {
   const out: FieldRef[] = [];
   walk(v, (x) => {
     if (x.t !== 'intro') return true;
-    out.push({ io: x.io, field: x.field, idx: x.idx, projection: { kind: 'whole' }, asInt: false });
+    out.push({ io: x.io, field: x.field, idx: x.idx, projection: [] });
     return false;
   });
   return out;
@@ -361,9 +391,12 @@ export function width(v: SymValue, argumentTypesEnforced: boolean): Width | null
       return s !== undefined && e !== undefined ? { bytes: Number(e - s), checked: true } : null;
     }
     case 'cast': {
+      // only OP_NUM2BIN fixes a width; every other cast leaves the bytes (and their length) as they are
       const m = /^bytes(\d+)$/.exec(v.type);
-      // unsafe casts do not check the length
-      return m ? { bytes: Number(m[1]), checked: !v.unsafe } : width(v.e, argumentTypesEnforced);
+      if (castOperation(v).opcode === 'OP_NUM2BIN') return { bytes: Number(m![1]), checked: true };
+      const inner = width(v.e, argumentTypesEnforced);
+      if (inner) return inner;
+      return m ? { bytes: Number(m[1]), checked: false } : null;
     }
     case 'call':
       return callWidth(v);

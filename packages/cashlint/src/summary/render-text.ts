@@ -1,5 +1,5 @@
 // Text rendering of a ContractSummary. It only formats the public object, so text and JSON never disagree. Long
-// values are shortened here and only here; the JSON keeps them whole.
+// literals and expressions are shortened here and only here; the JSON keeps them whole.
 import type {
   AccountedCheck,
   Check,
@@ -13,7 +13,11 @@ import type {
 } from './types.js';
 
 export function renderSummaryText(summary: ContractSummary): string {
-  return [headerText(summary), ...summary.functions.map((f) => renderFunction(summary, f))].join('\n\n') + '\n';
+  const text = [headerText(summary), ...summary.functions.map((f) => renderFunction(summary, f))].join('\n\n') + '\n';
+  return text.replace(
+    /0x([0-9a-f]{49,})/g,
+    (_match, hex: string) => `0x${hex.slice(0, 16)}...${hex.slice(-16)} (${hex.length / 2} bytes)`,
+  );
 }
 
 function headerText(summary: ContractSummary): string {
@@ -40,6 +44,14 @@ function renderFunction(summary: ContractSummary, f: FunctionSummary): string {
   f.inputs.forEach((p) => lines.push(...positionLines(p)));
   lines.push(`  outputs          count: ${countText(f.outputCount)}`);
   f.outputs.forEach((p) => lines.push(...positionLines(p)));
+  for (const { from, to, mayBeSameAs, notAnalysedFields } of f.unmentionedOutputs) {
+    const head = `[${from === to ? from : `${from}..${to}`}]`.padEnd(14);
+    const notes = [
+      ...(notAnalysedFields ? [`${notAnalysedFields.join(', ')} NOT ANALYSED (read by a check that was not analysed)`] : []),
+      ...(mayBeSameAs ? [`may be the same position as ${mayBeSameAs.map((l) => `[${l}]`).join(', ')}`] : []),
+    ];
+    lines.push(`    ${head}no check at a fixed index${notes.length ? `; ${notes.join('; ')}` : ''}`);
+  }
   lines.push(`    ${furtherOutputsText(f)}`);
   pushChecks(lines, 'time checks', f.timeChecks);
   pushChecks(lines, 'relations', f.relations);
@@ -95,6 +107,8 @@ function positionLines(p: PositionSummary): string[] {
     });
   });
   if (p.read.length) lines.push(`    ${lines.length ? ' '.repeat(14) : pad(head, 14)}read only: ${p.read.join(', ')}`);
+  if (p.mayBeSameAs)
+    lines.push(`    ${' '.repeat(14)}may be the same position as ${p.mayBeSameAs.map((l) => `[${l}]`).join(', ')}`);
   if (p.index.kind === 'loop') {
     const { variable, offset, from, to, line } = p.index;
     const range = `for every ${variable} from ${from} up to (not including) ${to}`;
@@ -106,7 +120,12 @@ function positionLines(p: PositionSummary): string[] {
 }
 
 function entryText(entry: FieldEntry): string {
-  if (entry.status === 'unconstrained') return 'unconstrained (no recognised check)';
+  if (entry.status === 'unconstrained') {
+    const elsewhere = entry.checkedAt
+      ? `; checked at ${entry.checkedAt.map((l) => `[${l}]`).join(', ')}, which may be the same`
+      : '';
+    return `unconstrained (no recognised check at this index${elsewhere})`;
+  }
   if (entry.status === 'notAnalysed') return `NOT ANALYSED (${entry.reason})`;
   return constrainedText(entry);
 }
@@ -114,7 +133,11 @@ function entryText(entry: FieldEntry): string {
 function constrainedText(entry: ConstrainedEntry): string {
   const value = 'values' in entry ? `{ ${entry.values.join(', ')} }` : entry.value;
   const operator = entry.operator === 'relation' ? 'in relation' : entry.operator;
-  const tags = [strengthText(entry), ...(entry.condition?.length ? [`when ${entry.condition.join(' && ')}`] : [])];
+  const tags = [
+    strengthText(entry),
+    ...(entry.condition?.length ? [`when ${entry.condition.join(' && ')}`] : []),
+    ...(entry.loops ? [`in the loop at line ${entry.loops.join(', ')}`] : []),
+  ];
   return `${entry.projection ? `${entry.projection} ` : ''}${operator} ${truncate(value)}   [${tags.join('; ')}]`;
 }
 
@@ -140,7 +163,10 @@ function furtherOutputsText(f: FunctionSummary): string {
     return `outputs from ${further.fromIndex} on: NOT ANALYSED (${fields} read by a check that was not analysed)`;
   }
   const which = further.fromIndex === 0 ? 'any outputs' : `outputs from ${further.fromIndex} on`;
-  if (further.loopFrom === undefined) return `${which}: unconstrained (no recognised check)`;
+  const same = further.mayBeSameAs
+    ? `; may be the same position as ${further.mayBeSameAs.map((l) => `[${l}]`).join(', ')}`
+    : '';
+  if (further.loopFrom === undefined) return `${which}: unconstrained (no recognised check at a fixed index${same})`;
   const range = `outputs ${further.fromIndex} to ${further.loopFrom - 1}`;
   return `${range}: unconstrained (no recognised check); from ${further.loopFrom} on: see the loop at line ${further.line}`;
 }

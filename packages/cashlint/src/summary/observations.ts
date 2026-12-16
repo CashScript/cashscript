@@ -1,22 +1,24 @@
 // Observations: patterns worth a second look when reviewing one contract on its own. They are review prompts, not
 // findings: in a multi-contract system a sibling contract often checks what one contract leaves open. Where an
 // observation cannot be decided from the source, it says so instead of staying silent.
-import { FunctionAnalysis, Row } from './analysis.js';
+import { FunctionAnalysis, isUnconditional, Row } from './analysis.js';
 import {
   capabilityOf,
+  categoryPart,
   FieldConstraint,
   fieldRef,
   hasFunctionArgument,
   hasValue,
   isConstantLike,
   isNoToken,
+  isWhole,
   readsOutput,
   valuesOf,
   width,
   Width,
 } from './classify.js';
 import type { Observation } from './types.js';
-import { concreteInt, key, negate, OUTPUT_FIELDS, some, SymValue } from './values.js';
+import { ACTIVE_INPUT_INDEX, concreteInt, key, negate, OUTPUT_FIELDS, some, SymValue } from './values.js';
 
 export function observationsOf(
   analysis: FunctionAnalysis,
@@ -64,29 +66,31 @@ function sharedOutput(row: Row, derived: FieldConstraint[], render: (v: SymValue
   return {
     id: 'output-shared-by-inputs',
     message: `${where} is constrained from input values (${fields.join(', ')}) ${index}, ${SHARED_CONSEQUENCE}`,
-    positions: [`out[${row.fixed ?? render(row.idx)}]`],
+    positions: [`out[${rowLabel(row, render)}]`],
     details: { fields },
   };
 }
 
 // ------------------------------------------------------------------ recreated-output-fields-unconstrained
 
-// An output with the locking bytecode of an input (a recreated contract) that leaves some of the five fields without
-// a check that fixes them
+// An output with the locking bytecode of an input (a recreated contract) with a field that no check establishes.
+// A field counts as established when a check fixes it (equality to a constant, to the same field of an input, or
+// to an expression of the transaction), bounds it (`value >= in.value`: the spender may only add), or sets it from
+// a function argument that another unconditional check fixes. Anything else is listed: no check at all, or a check
+// that leaves it open (a free function argument, another output, a part of the field, a condition, a relation).
 function recreatedOutputFieldsUnconstrained(analysis: FunctionAnalysis, render: (v: SymValue) => string): Observation[] {
   const out: Observation[] = [];
   for (const row of analysis.rows.out.values()) {
     const recreation = row.constraints.find(
-      (c) =>
-        c.subject.field === 'lockingBytecode' && c.op === '==' && c.subject.projection.kind === 'whole' && isRecreation(c),
+      (c) => c.subject.field === 'lockingBytecode' && c.op === '==' && isWhole(c.subject.projection) && isRecreation(c),
     );
     if (!recreation || !hasValue(recreation)) continue;
-    const { unconstrained, partly } = fieldCoverage(row, recreation);
+    const { unconstrained, partly } = fieldCoverage(row, recreation, pinnedArguments(analysis));
     if (!unconstrained.length && !partly.length) continue;
-    const label = row.fixed ?? render(row.idx);
+    const label = rowLabel(row, render);
     const parts = [
-      unconstrained.length ? `${unconstrained.join(', ')} unconstrained` : '',
-      partly.length ? `${partly.join(', ')} only partly constrained (${PARTLY_KINDS})` : '',
+      unconstrained.length ? `${unconstrained.join(', ')} without any check` : '',
+      partly.length ? `${partly.join(', ')} only partly established (${PARTLY_KINDS})` : '',
     ].filter(Boolean);
     out.push({
       id: 'recreated-output-fields-unconstrained',
@@ -98,26 +102,48 @@ function recreatedOutputFieldsUnconstrained(analysis: FunctionAnalysis, render: 
   return out;
 }
 
-const PARTLY_KINDS = 'inequality, projection, condition, relation, function argument or another output';
+const PARTLY_KINDS = 'a free function argument, another output, part of the field, a condition or a relation';
 
-// A check fixes a field when it equals a constant, the same field of an input, or an expression of the transaction
-// that involves neither a function argument nor another output
-function fixesField(c: FieldConstraint): boolean {
-  if (c.subject.projection.kind !== 'whole' || c.when) return false;
-  if (c.strength === 'oneOf') return valuesOf(c).every(isConstantLike);
-  if (c.strength === 'constant' || c.strength === 'copiedFromInput') return true;
-  return c.strength === 'expression' && hasValue(c) && !hasFunctionArgument(c.rhs) && !readsOutput(c.rhs);
+// Function arguments fixed by an unconditional equality with a value that involves no function argument
+function pinnedArguments(analysis: FunctionAnalysis): Set<string> {
+  const pinned = new Set<string>();
+  for (const c of analysis.constraints) {
+    if ((c.category !== 'other' && c.category !== 'relation') || !isUnconditional(c)) continue;
+    const e = c.expression;
+    if (e.t !== 'bin' || e.op !== '==') continue;
+    for (const [side, other] of [
+      [e.l, e.r],
+      [e.r, e.l],
+    ]) {
+      if (side.t === 'param' && side.kind === 'argument' && !hasFunctionArgument(other)) pinned.add(side.name);
+    }
+  }
+  return pinned;
 }
 
-// The fields of a recreated output that no check fixes on the paths where the recreation is checked; a field with
-// some other check is "partly" constrained
-function fieldCoverage(row: Row, recreation: FieldConstraint): { unconstrained: string[]; partly: string[] } {
+// A check establishes a field when it fixes it (equality to a constant, the same field of an input, or an expression
+// of the transaction with no free function argument and no other output) or bounds it by an inequality
+function establishes(c: FieldConstraint, pinned: Set<string>): boolean {
+  if (!isWhole(c.subject.projection) || c.when) return false;
+  if (c.strength === 'oneOf') return valuesOf(c).every(isConstantLike);
+  if (c.strength === 'constant' || c.strength === 'copiedFromInput' || c.strength === 'inequality') return true;
+  if (!hasValue(c) || readsOutput(c.rhs)) return false;
+  return !some(c.rhs, (x) => x.t === 'param' && x.kind === 'argument' && !pinned.has(x.name));
+}
+
+// The fields of a recreated output that no check establishes on the paths where the recreation is checked; a field
+// with some other check is "partly" established
+function fieldCoverage(
+  row: Row,
+  recreation: FieldConstraint,
+  pinned: Set<string>,
+): { unconstrained: string[]; partly: string[] } {
   const recreationGuards = new Set(recreation.guards.map(key));
   const fixed = new Set<string>();
   const partly = new Set<string>(row.relationFields);
   for (const c of row.constraints) {
     const applies = c.guards.every((g) => recreationGuards.has(key(g)));
-    if (applies && fixesField(c)) fixed.add(c.subject.field);
+    if (applies && establishes(c, pinned)) fixed.add(c.subject.field);
     else partly.add(c.subject.field);
     if (applies && c.subject.field === 'tokenCategory' && hasValue(c) && c.op === '==' && isNoToken(c.rhs)) {
       fixed.add('tokenAmount');
@@ -125,7 +151,7 @@ function fieldCoverage(row: Row, recreation: FieldConstraint): { unconstrained: 
     }
   }
   for (const field of OUTPUT_FIELDS)
-    if (!fixed.has(field) && fixedOnBothBranches(row, field, recreationGuards)) fixed.add(field);
+    if (!fixed.has(field) && fixedOnBothBranches(row, field, recreationGuards, pinned)) fixed.add(field);
   return {
     unconstrained: OUTPUT_FIELDS.filter((f) => !fixed.has(f) && !partly.has(f)),
     partly: OUTPUT_FIELDS.filter((f) => !fixed.has(f) && partly.has(f)),
@@ -133,9 +159,9 @@ function fieldCoverage(row: Row, recreation: FieldConstraint): { unconstrained: 
 }
 
 // fixed under g on one branch and under !g on the other
-function fixedOnBothBranches(row: Row, field: string, baseGuards: Set<string>): boolean {
+function fixedOnBothBranches(row: Row, field: string, baseGuards: Set<string>, pinned: Set<string>): boolean {
   const extra = row.constraints
-    .filter((c) => c.subject.field === field && fixesField(c))
+    .filter((c) => c.subject.field === field && establishes(c, pinned))
     .map((c) => c.guards.filter((g) => !baseGuards.has(key(g))))
     .filter((gs) => gs.length === 1)
     .map((gs) => gs[0]);
@@ -144,7 +170,9 @@ function fixedOnBothBranches(row: Row, field: string, baseGuards: Set<string>): 
 
 // ------------------------------------------------------------------ category-exclusion-only
 
-// An output whose token category is only constrained by exclusions; grouped by what is excluded and how
+// An output whose token category is only constrained by exclusions that leave some capability of the excluded
+// category allowed (or where that cannot be told); grouped by what is excluded and how. An exclusion through the
+// 32-byte category id excludes every capability and raises nothing.
 function categoryExclusionOnly(
   analysis: FunctionAnalysis,
   render: (v: SymValue) => string,
@@ -158,11 +186,12 @@ function categoryExclusionOnly(
     );
     if (!exclusions.length || category.some((c) => c.op === '==' || c.op === 'in')) continue;
     for (const c of exclusions) {
+      if (categoryPart(c.subject) === 'categoryId') continue;
       const comparison = exclusionForm(c, c.rhs, enforced);
       const value = render(c.rhs);
       const groupKey = `${comparison}|${key(c.rhs)}`;
       const group = groups.get(groupKey) ?? { positions: [], value, comparison };
-      group.positions.push(`out[${row.fixed ?? render(row.idx)}]`);
+      group.positions.push(`out[${rowLabel(row, render)}]`);
       groups.set(groupKey, group);
     }
   }
@@ -177,8 +206,8 @@ function categoryExclusionOnly(
 const FULL_CATEGORY = 'the full tokenCategory is compared with';
 
 function exclusionForm(c: FieldConstraint, rhs: SymValue, enforced: boolean): string {
-  if (c.subject.projection.kind === 'categoryId')
-    return 'the 32-byte category id is compared, so every capability is excluded';
+  if (!isWhole(c.subject.projection))
+    return 'a part of the tokenCategory is compared, so which tokens are excluded is not stated';
   const w = width(rhs, enforced);
   const capability = capabilityOf(rhs);
   if (w?.bytes === 32) {
@@ -228,10 +257,10 @@ function categoryOnly(
   enforced: boolean,
 ): Observation | undefined {
   const w = width(rhs, enforced);
-  const categoryId = c.subject.projection.kind === 'categoryId';
-  if (c.subject.projection.kind !== 'whole' && !categoryId) return undefined;
+  const categoryId = categoryPart(c.subject) === 'categoryId';
+  if (!isWhole(c.subject.projection) && !categoryId) return undefined;
   if (!categoryId && w && w.bytes !== 32) return undefined;
-  const label = row.fixed ?? render(row.idx);
+  const label = rowLabel(row, render);
   const matches = categoryId
     ? 'a token of that category with any capability matches'
     : noFungible
@@ -252,13 +281,21 @@ function categoryOnly(
 
 // ------------------------------------------------------------------ helpers
 
+// The index as the positions show it: a number, the active input index plus an offset, or the expression
+function rowLabel(row: Row, render: (v: SymValue) => string): string {
+  if (row.fixed !== null) return String(row.fixed);
+  const offset = row.activeOffset;
+  if (offset !== null) return `${ACTIVE_INPUT_INDEX}${offset > 0 ? `+${offset}` : offset < 0 ? offset : ''}`;
+  return render(row.idx);
+}
+
 const readsInputs = (v: SymValue): boolean =>
   some(v, (x) => (x.t === 'intro' && x.io === 'in') || (x.t === 'nullary' && x.op === 'this.activeBytecode'));
 
 function isRecreation(c: FieldConstraint): boolean {
   if (!hasValue(c)) return false;
   const source = fieldRef(c.rhs);
-  if (source?.io === 'in' && source.field === 'lockingBytecode' && source.projection.kind === 'whole') return true;
+  if (source?.io === 'in' && source.field === 'lockingBytecode' && isWhole(source.projection)) return true;
   return some(c.rhs, (x) => x.t === 'nullary' && x.op === 'this.activeBytecode');
 }
 

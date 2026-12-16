@@ -55,10 +55,10 @@ EscrowShared.spend(pubkey pk, sig s)    escrow-shared.cash:3
   outputs          count: not constrained
     [0]           lockingBytecode  == LockingBytecodeP2PKH(buyer)   [constant]
                   value            == in[this.activeInputIndex].value - 1000   [expression]
-                  tokenCategory    unconstrained (no recognised check)
-                  tokenAmount      unconstrained (no recognised check)
-                  nftCommitment    unconstrained (no recognised check)
-    outputs from 1 on: unconstrained (no recognised check)
+                  tokenCategory    unconstrained (no recognised check at this index)
+                  tokenAmount      unconstrained (no recognised check at this index)
+                  nftCommitment    unconstrained (no recognised check at this index)
+    outputs from 1 on: unconstrained (no recognised check at a fixed index)
   other checks
     hash160(pk) == arbiter
   observations
@@ -67,19 +67,24 @@ EscrowShared.spend(pubkey pk, sig s)    escrow-shared.cash:3
 
 ## What a summary contains
 
-The JSON starts with its provenance: the cashlint and cashc versions, the compiler options, and the SHA-256 of the
-contract source and of every imported source. Then, per function:
+The JSON (`schemaVersion` 2) starts with its provenance: the cashlint and cashc versions, the compiler options, and
+the SHA-256 of the contract source and of every imported source. Every value and condition is given twice: as
+CashScript-like text, and as a structured term (`valueTerm`, `conditionTerms`, `expressionTerm`, index terms, with
+locals under `definitionTerms`) that a tool can evaluate on a transaction. Literals are always given in full in the
+JSON; the text output shortens long ones. Then, per function:
 
 - `accounting`: every `require` and time check of the function, and of every helper it calls, counted once per
   call site (as cashc inlines them): `checks` = `analysed` + `notAnalysed` + `unreachable`;
 - the signature checks, and whether the key is a constant, or an argument compared with a constant;
-- whether `this.activeInputIndex` is fixed, and the input and output count bounds; count checks not folded into a
-  bound (`!=`, symbolic or conditional ones) are printed as written;
-- per input and per output: every field a check constrains, with the operator, the value (rendered as CashScript,
-  local names explained under `definitions`, long literals shortened in the text output only), its strength and
-  every condition it holds under;
-- the outputs within a constant output-count bound that no check mentions, and what holds for the outputs after
-  the listed ones;
+- whether `this.activeInputIndex` is fixed (or one of a set), and the input and output count bounds; count checks
+  not folded into a bound (`!=`, symbolic or conditional ones) are printed as written;
+- per input and per output: every field a check constrains, with the operator, the value, its strength and every
+  condition it holds under. Positions are keyed by the index in normal form (a constant, with a fixed active input
+  index substituted; the active input index plus a constant; another expression plus a constant), so
+  `out[0]` and `out[this.activeInputIndex]` under a pin of 0 are one position. Two positions whose indices cannot
+  be told apart say so (`mayBeSameAs`);
+- the outputs below a constant output-count bound that no check mentions at a fixed index, as ranges
+  (`unmentionedOutputs`), and what holds for the outputs after the listed ones;
 - time checks (including the `tx.locktime` guard the compiler injects), relations over several fields (value or
   token conservation, printed and not solved), and other checks;
 - the checks not analysed and the checks that cannot run, each with its source and the reason;
@@ -89,19 +94,23 @@ contract source and of every imported source. Then, per function:
 
 Every field entry is exactly one of:
 
-- `constrained`: a check the analysis recognised compares this field (or a part of it: `projection`) with a value.
-  The strength says with what: `constant` (literals, constants and constructor parameters), `copiedFromInput`
-  (the same field of input `copiedFrom`, which may itself be unchecked), `expression` (any other expression of the
-  transaction), `functionArgument` (involves a value the spender chooses), `oneOf`, `inequality`, `exclusion`
-  (`!=`) or `relation` (the field appears in a comparison over several fields, or in a disjunction). `condition`
-  lists every condition the check holds under: branch conditions, the premise of `!A || B`, and "the loop at line L
-  runs at least once" for a check inside a loop.
+- `constrained`: a check the analysis recognised compares this field, or a part of it, with a value. The part is
+  the `projection`: a byte range (`[1:5]`, `[0:32] (category id)`), `.length`, a cast (`int()`, `bool()`,
+  `bytes()`), or a combination (`int([0:2])`); the comparison is then about that part, never about the whole field.
+  The strength says with what: `constant` (literals, constants and constructor parameters), `copiedFromInput` (the
+  same field of input `copiedFrom`, bare on both sides, which may itself be unchecked), `expression` (any other
+  expression of the transaction), `functionArgument` (involves a value the spender chooses), `oneOf`, `inequality`,
+  `exclusion` (`!=`) or `relation` (the field appears in a comparison over several fields, or in a disjunction).
+  `condition` lists every condition the check holds under: branch conditions, the premise of `!A || B`, and for a
+  check inside a counted loop, that the loop runs (`from < to`).
 - `notAnalysed`: a check the analysis did not follow reads this field.
-- `unconstrained`: no check the analysis recognised reads this field. This does not mean the script accepts any
-  value: see below.
+- `unconstrained`: no check the analysis recognised reads this field at this index. Checks at a position that may
+  be the same input or output are listed in `checkedAt`. This does not mean the script accepts any value: see below.
 
-A row whose index is `i + k` for the counter `i` of a counted loop holds for every index the loop visits, from the
-counter's start up to, not including, its bound. Outputs a loop may not reach are listed on their own.
+A position whose index is `i + k` for the counter `i` of a counted loop holds for every index the loop visits, from
+the counter's start up to, not including, its bound; its conditions may mention `i` and nothing else from inside a
+loop. A check whose range or conditions would depend on another loop's counter (an inner loop starting at an outer
+counter, an inner loop that runs only for some outer iterations around a check on a fixed index) is not analysed.
 
 ### Observations
 
@@ -112,8 +121,8 @@ unsized `bytes` value, an index chosen by the spender), the message says so.
 | id | raised when |
 |---|---|
 | `output-shared-by-inputs` | an output is constrained from input values, the active input index is not fixed, the input count is not pinned to 1, and the output index is not the active input index plus a constant: two inputs of this contract may check the same output |
-| `recreated-output-fields-unconstrained` | an output with the locking bytecode of an input (a recreated contract) has fields no check fixes; a field set from a function argument, from another output, by an inequality or under a condition is listed as only partly constrained |
-| `category-exclusion-only` | an output's token category is constrained only by `!=`; says whether the comparison goes through the 32-byte category id (all capabilities excluded) or compares the full `tokenCategory` (with a 32-byte value, mutable and minting tokens are not excluded) |
+| `recreated-output-fields-unconstrained` | an output with the locking bytecode of an input (a recreated contract) has a field no check establishes. Established: fixed by an equality (a constant, the same input field, an expression of the transaction), bounded by an inequality (`value >= in.value`), or set from a function argument that another unconditional check fixes. Listed: fields with no check at all, and fields with only a free function argument, another output, a part of the field, a condition or a relation |
+| `category-exclusion-only` | an output's token category is constrained only by `!=` on the full `tokenCategory`, so some capability of the excluded category may still be allowed (with a 32-byte value: mutable and minting tokens), or the width of the excluded value cannot be told; an exclusion through the 32-byte category id excludes every capability and raises nothing |
 | `category-only-input` | an input is identified only by its token category: fungible tokens and any immutable NFT of the category match |
 
 A width stated from a type declaration is only checked by the script for function arguments that are used, with
@@ -128,21 +137,28 @@ constant bound are unrolled, and strictly counted loops (`i < E` or `i <= E`, `i
 `i`) are evaluated once for a symbolic counter. Every other loop is evaluated once with its variables unknown, and
 its checks are not analysed.
 
-The direction of the guarantee: **if the function accepts a transaction, every `constrained` entry holds for it**,
-under its conditions. This is at the level of the source as modelled, with cashc and the compiler options trusted;
-nothing is checked against the bytecode. The trusted base:
+**The guarantee: if the function accepts a transaction, every `constrained` entry, count bound, fixed or one-of
+active input index, relation, other check and time check in its summary holds for that transaction, under the
+entry's conditions** (and, for a loop position, for every index the loop visits). This is at the level of the
+source as modelled, with cashc and the compiler options trusted; nothing is checked against the bytecode. The
+trusted base:
 
 - cashc's parser, type checker and code generation (the summary reads the AST cashc compiles, not the bytecode);
 - the compiler options given to cashlint being the ones the contract is compiled with;
 - cashlint's own evaluation, which the tests compare with the VM (below).
 
-What the summary does not say:
+Modelling limits, and what the summary does not say:
 
-- `unconstrained` means that no recognised check reads the field, not that any value is accepted. The script also
-  fails on things no `require` states: a `split` or `slice` out of range, a failing cast, a division by zero, an
-  arithmetic overflow. `require(a || b)` evaluates both `a` and `b` (OP_BOOLOR), so a failure inside `b` fails the
-  script even when `a` holds; the same for `&&`. Casts such as `int(bytes)` (OP_BIN2NUM) map several encodings to
-  one number, so a check through a cast constrains the field less than the same check on the raw bytes.
+- `unconstrained` means that no recognised check reads the field at that index, not that any value is accepted.
+  The script also fails on things no `require` states: a `split` or `slice` out of range, a failing cast, a division
+  by zero, an arithmetic overflow. `require(a || b)` evaluates both `a` and `b` (OP_BOOLOR), so a failure inside
+  `b` fails the script even when `a` holds; the same for `&&`.
+- Casts are modelled as cashc emits them (`compileCast` in `packages/cashc/src/generation/utils.ts`): `int(bytes)`
+  is OP_BIN2NUM, which maps several encodings to one number; `bool(int)` is OP_0NOTEQUAL, which maps every non-zero
+  number to 1; `bytesN(int)` (and `toPaddedBytes`) is OP_NUM2BIN, injective; every unsafe cast and every other
+  cast emits nothing and reads the same bytes as the new type. A comparison through any cast is reported as a
+  constraint on the cast value (a projection that names the cast), never on the field itself, and never as
+  `copiedFromInput`.
 - A `checkSig` is reported with its key only. There is no model of the signature hash: nothing in the summary
   implies that a signature commits to the outputs or to any other part of the transaction.
 - It reports what is checked, not whether the check is right: `>=` where `>` was meant looks the same. Amounts and
@@ -150,27 +166,37 @@ What the summary does not say:
 - Each contract is summarised on its own: a sibling contract may enforce the rest.
 
 Where the evaluation stops, it says so: a check inside a loop whose iterations depend on the transaction, a check
-reading a variable that a loop changes, helpers nested deeper than 10 calls, a recursive call, and anything not
-modelled are listed under not analysed, with the fields they read marked `notAnalysed`. A check whose conditions
-contradict each other, or that a constant condition rules out, is listed as unreachable. Every check is accounted
-for: the tests count the checks of every fixture and repository contract independently from the AST and compare.
+reading a variable that a loop changes, a check whose loop scope cannot be stated (above), helpers nested deeper
+than 10 calls, a recursive call, and anything not modelled are listed under not analysed, with the fields they read
+marked `notAnalysed`. A check whose conditions contradict each other, or that a constant condition rules out, is
+listed as unreachable. Every check is accounted for: the tests count the checks of every fixture, every repository
+contract and 20 hand-counted constructs with an independent walk over the AST, and compare.
 
 ### What is tested against the VM
 
-`test/vm-differential.test.ts` builds an honest transaction for each of about 70 contracts (the shapes of an earlier
-review, the shape of every soundness finding fixed since, and the fixture contracts) and evaluates it with the VM
-through the SDK's `MockNetworkProvider`. Then, for each claim below, it changes the transaction so the claim is
-false and checks that the VM rejects it; a permissive twin of the contract confirms that the changed transaction is
-otherwise valid:
+`test/vm-differential.test.ts` runs about 80 contracts (`test/vm-specs.ts`: the shapes of two earlier reviews,
+including every shape that made the summary claim too much, one shape per finding fixed since, nested loops, every
+kind of cast, and the fixture contracts), each with an honest transaction and, where a branch or a loop needs it,
+variants. On the VM of the SDK's `MockNetworkProvider`:
 
-- an output or input field `constrained` with `==` to a whole field, without a condition, of strength `constant`,
-  `copiedFromInput`, `expression` or `functionArgument`: at a fixed index, at the active input index plus a
-  constant, and at every index of a loop row that runs from a constant to `tx.outputs.length`;
-- the input and output count bounds;
-- a fixed active input index.
+- **Semantic search.** Random changes near each honest transaction (amounts, recipients, tokens, commitments,
+  arguments, extra or fewer inputs and outputs, a minting token source so tokens can appear); on every transaction
+  the VM accepts, every claim of the summary is evaluated from its terms (`test/evaluate.ts`), and a false claim
+  fails the test. This covers constrained entries of every strength (`constant`, `copiedFromInput`, `expression`,
+  `functionArgument`, `oneOf`, `inequality`, `exclusion`, `relation`), unconditional, with branch conditions and
+  `!A || B` premises, inside loops, and in loop positions with offsets; projections (ranges, `.length`, casts);
+  count bounds and other count checks; the fixed and one-of active input index; relations, other checks, and time
+  checks on `tx.time`.
+- **Mutation probes.** Each unconditional whole-field equality, count bound and fixed active input index is broken
+  by a targeted change; the VM must reject it, and the failing require must be the one the claim comes from (the
+  SDK's debugger names it). A permissive twin of the contract confirms each change is otherwise valid.
+- **Coverage.** Each kind of claim a contract's summary contains must have held on an accepted transaction with its
+  conditions true, or been confirmed by an attributed probe; a contract whose summary has no claim must be a
+  claim-absence test that asserts what the summary does not claim.
 
-Not tested against the VM: entries with a condition, a projection or the strengths `oneOf`, `inequality`,
-`exclusion` and `relation`; signature checks; time checks; observations.
+Not tested against the VM: signature checks, `this.age` time checks, input fields other than the five token and
+value fields (outpoint, sequence number, unlocking bytecode), and observations. The number of random transactions
+per honest one is a constant (`CASHLINT_VM_TRIES`, default 120).
 
 ### Future work
 

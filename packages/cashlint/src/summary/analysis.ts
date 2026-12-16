@@ -142,11 +142,11 @@ function buildRows(constraints: Constraint[], pin: number | null): FunctionAnaly
   const rows = { in: new Map<string, Row>(), out: new Map<string, Row>() };
   const rowFor = (io: IoKind, idx: SymValue, loops: LoopContext[]): Row => {
     const quantifiedLoop = countedIndexLoop(idx, loops);
-    const rowKey = `${key(idx)}${quantifiedLoop ? `@loop${quantifiedLoop.id}` : ''}`;
-    const existing = rows[io].get(rowKey);
+    const k = rowKey(idx, pin, quantifiedLoop);
+    const existing = rows[io].get(k);
     if (existing) return existing;
     const row = newRow(io, idx, pin, quantifiedLoop);
-    rows[io].set(rowKey, row);
+    rows[io].set(k, row);
     return row;
   };
 
@@ -168,6 +168,15 @@ function buildRows(constraints: Constraint[], pin: number | null): FunctionAnaly
     }
   }
   return rows;
+}
+
+// Rows are keyed by the index in normal form: a constant (with a pinned active input index substituted), the active
+// input index plus a constant, or another base plus a constant; so `out[0]` and `out[this.activeInputIndex]` under
+// a pin of 0, or `this.activeInputIndex + 1` and `1 + this.activeInputIndex`, are one row
+function rowKey(idx: SymValue, pin: number | null, quantifiedLoop: LoopContext | undefined): string {
+  const lin = linearIndex(idx, pin);
+  const base = lin.kind === 'constant' ? 'constant' : lin.kind === 'active' ? 'active' : key(lin.base);
+  return `${base}${lin.offset >= 0n ? '+' : ''}${lin.offset}${quantifiedLoop ? `@loop${quantifiedLoop.id}` : ''}`;
 }
 
 function newRow(io: IoKind, idx: SymValue, pin: number | null, quantifiedLoop: LoopContext | undefined): Row {
@@ -226,8 +235,8 @@ function mergePair(a: FieldConstraint, b: FieldConstraint): FieldConstraint | un
 function constraintSignature(c: FieldConstraint): string {
   const values = valuesOf(c).map(key).join(',');
   const loops = c.loops.map((l) => l.id).join(',');
-  const { io, field, projection, asInt, idx } = c.subject;
-  return [io, field, JSON.stringify(projection), asInt, key(idx), c.op, values, c.when ? key(c.when) : '', loops].join('|');
+  const { io, field, projection, idx } = c.subject;
+  return [io, field, JSON.stringify(projection), key(idx), c.op, values, c.when ? key(c.when) : '', loops].join('|');
 }
 
 // ------------------------------------------------------------------ counts
@@ -285,8 +294,9 @@ function markSkippedReads(
       continue;
     }
     const idx: SymValue = { t: 'int', v: BigInt(read.index) };
-    const row = rows[read.io].get(key(idx)) ?? newRow(read.io, idx, pin, undefined);
-    rows[read.io].set(key(idx), row);
+    const k = rowKey(idx, pin, undefined);
+    const row = rows[read.io].get(k) ?? newRow(read.io, idx, pin, undefined);
+    rows[read.io].set(k, row);
     row.notAnalysedFields.add(read.field);
   }
 }
