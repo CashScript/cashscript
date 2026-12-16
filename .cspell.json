@@ -194,6 +194,7 @@
         "startup",
         "standardness",
         "tagline",
+        "taskkill",
         "teardown",
         "tendo",
         "timeout",

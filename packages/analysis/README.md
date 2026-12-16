@@ -74,8 +74,9 @@ EscrowShared.spend(pubkey pk, sig s)    escrow-shared.cash:3
 The JSON (`schemaVersion` 2) starts with its provenance: the `@cashscript/analysis` and cashc versions, the compiler options, and
 the SHA-256 of the contract source and of every imported source. Every value and condition is given twice: as
 CashScript-like text, and as a structured term (`valueTerm`, `conditionTerms`, `expressionTerm`, index terms, with
-locals under `definitionTerms`) that a tool can evaluate on a transaction. Literals are always given in full in the
-JSON; the text output shortens long ones. Then, per function:
+locals under `definitionTerms`) that a tool can evaluate on a transaction. A value named both by a local of the
+function and by a local of a helper it calls is shown under the function's name. Literals are always given in full in
+the JSON; the text output shortens long ones. Then, per function:
 
 - `accounting`: every `require` and time check of the function, and of every helper it calls, counted once per
   call site (as cashc inlines them): `checks` = `analysed` + `notAnalysed` + `unreachable`;
@@ -90,7 +91,8 @@ JSON; the text output shortens long ones. Then, per function:
 - the outputs below a constant output-count bound that no check mentions at a fixed index, as ranges
   (`unmentionedOutputs`), and what holds for the outputs after the listed ones;
 - time checks (including the `tx.locktime` guard the compiler injects), relations over several fields (value or
-  token conservation, printed and not solved), and other checks;
+  token conservation, printed and not solved), and other checks. A relation is always listed under `relations`; on a
+  field's row it appears only when no direct check constrains that field;
 - the checks not analysed and the checks that cannot run, each with its source and the reason;
 - observations (below).
 
@@ -201,12 +203,14 @@ nothing more is evaluated: the check being evaluated and every check after it ar
 reason "analysis budget exceeded", a helper that did not finish has an unknown value, and no branch is folded on
 what was computed. The summary says so: the function's `budgetExceeded` is true, and the text output prints
 "ANALYSIS BUDGET EXCEEDED" under the check counts. A lower budget reduces precision and never manufactures a claim
-(see [SOUNDNESS.md](SOUNDNESS.md)). A budget that is not such an integer is a usage error (exit code 1). Every check is accounted for: the tests count the checks of every fixture, every repository
+(see [SOUNDNESS.md](SOUNDNESS.md)). A budget that is not such an integer is a usage error (exit code 1). The
+call-depth limit (`maxCallDepth`, `--max-call-depth`, default 10), the unroll limit (`maxUnroll`, `--max-unroll`,
+default 64) and the wall-clock guard (`timeLimitMs`, `--time-limit`) are options of both the API and the CLI. Every check is accounted for: the tests count the checks of every fixture, every repository
 contract and 22 hand-counted constructs with an independent walk over the AST, and compare.
 
 ### What is tested against the VM
 
-`test/vm-differential.test.ts` runs 125 contracts (`test/vm-specs.ts`: the shapes of four earlier reviews,
+`test/vm-differential.test.ts` runs 135 contracts (`test/vm-specs.ts`: the shapes of five earlier reviews,
 including every shape that made the summary claim too much, one shape per finding fixed since, nested loops, every
 kind of cast, `this.age` operands, signatures, and the fixture contracts), each with an honest transaction and,
 where a branch or a loop needs it, variants. On the VM of the SDK's `MockNetworkProvider`:
@@ -229,12 +233,15 @@ where a branch or a loop needs it, variants. On the VM of the SDK's `MockNetwork
   conditions true (or been confirmed by an attributed probe), and every conditional claim must also have been met
   on an accepted transaction with its conditions false. A contract whose summary has no claim must be a
   claim-absence test that asserts what the summary does not claim.
-- **Budget and limit scan.** For the helper-heavy and loop-heavy contracts, the summary is made again at every
-  budget from 1 to 40 and at 12 budgets spread up to the function's full cost, and at call-depth and unroll limits
-  from 0 to 4. Every claim of each such summary must hold on the accepted transactions, must be a claim of the full
-  analysis (possibly under more conditions), and no check may become unreachable; the accounting must be complete,
-  and `budgetExceeded` must be true exactly when the budget was below the full cost (`BUDGET_SCAN_SMALL`,
-  `BUDGET_SCAN_SAMPLES`, `LIMIT_SCAN` set the scan).
+- **Budget, clock and limit scan.** For the helper-heavy and loop-heavy contracts, the summary is made again at
+  every budget from 1 to 40 and at 12 budgets spread up to the function's full cost, with the wall-clock guard
+  forced (by a mocked clock) at each of the first 30 statements, and at call-depth and unroll limits from 0 to 4.
+  Every claim of each such summary must hold on the accepted transactions, and the accounting must be complete. For
+  the budget and the clock, every claim must also be a claim of the full analysis (possibly under more conditions),
+  no check may become unreachable, and `budgetExceeded` must be true exactly when the analysis stopped early. Under
+  the call-depth and unroll limits a claim may take another, equally true form (a loop row instead of fixed rows, a
+  row relative to the active input instead of a fixed one), so only its truth is checked. `BUDGET_SCAN_SMALL`,
+  `BUDGET_SCAN_SAMPLES`, `CLOCK_SCAN` and `LIMIT_SCAN` set the scan.
 
 The claim evaluator has its own unit tests (`test/evaluate.test.ts`), including that a claim with an unknown value or
 an out-of-scope counter fails, and one with an unsupported operation never passes.
@@ -243,12 +250,13 @@ Not tested against the VM: observations, and `this.age` checks whose operand is 
 The number of random transactions per honest one is a constant (`VM_DIFFERENTIAL_TRIES`, default 120).
 
 **Mutation run.** `pnpm --filter @cashscript/analysis run mutants` plants each bug of `scripts/mutants.json` in a copy
-of the sources and runs the test suite on it: the 36 mutants of the third review, the 24 of the fourth, one per bug
-class found in all four reviews, and seven for running out of budget, 79 in all. 74 are killed, 58 of them by the VM
-test. The 5 that survive each remove one of the layers that keep a helper cut short by the budget from producing a
-claim (its unknown value, the check in flight not being recorded, no folding of a condition that contains an
-unknown); each is masked by the other layers, so on its own it changes no output, and the mutant that removes all of
-them (R4-1g, the bug the fourth review found) is killed. They are marked `equivalent` in `scripts/mutants.json`.
+of the sources and runs the test suite on it: the mutants of the third, fourth and fifth reviews, one per bug class
+found in all five reviews, and seven for running out of budget, 101 in all. 96 are killed, 72 of them by the VM test (22 by it
+alone). The 5 that survive change no output, and each is marked `equivalent` with the reason in
+`scripts/mutants.json`: two remove one of the two layers that give a helper cut short by the budget an unknown value
+(the other layer covers it; removing both, the fourth review's bug, is killed), and three change code that a function
+never reaches in that state (a constant guard on a fact, a loop reached after the budget ran out, unrolling after it
+ran out).
 
 ### Future work
 

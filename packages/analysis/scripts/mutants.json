@@ -368,7 +368,7 @@
     "edits": [
       {
         "file": "interpreter.ts",
-        "find": "merged.set(name, a === b ? a : withAlias(ifThenElse(condition, a, b), name));",
+        "find": "merged.set(name, a === b ? a : withAlias(ifThenElse(condition, a, b), name, inHelper));",
         "replace": "merged.set(name, a);"
       }
     ]
@@ -817,8 +817,7 @@
         "find": "    if (this.exhausted) {\n      this.skip(s.ifBlock, 'notAnalysed', BUDGET_EXCEEDED);",
         "replace": "    if (false) {\n      this.skip(s.ifBlock, 'notAnalysed', BUDGET_EXCEEDED);"
       }
-    ],
-    "equivalent": "masked: a condition computed while running out contains an unknown from the helper, which is never folded"
+    ]
   },
   {
     "id": "R4-1c",
@@ -857,8 +856,7 @@
         "find": "definition.returnTypes?.length ? opaque(`${name}(...)`, 'no return reached') : bool(true)",
         "replace": "bool(true)"
       }
-    ],
-    "equivalent": "masked: the check in flight is not recorded (R4-1c)"
+    ]
   },
   {
     "id": "R4-1f",
@@ -879,8 +877,7 @@
         "find": "    if (this.exhausted) {\n      this.skip(s.ifBlock, 'notAnalysed', BUDGET_EXCEEDED);",
         "replace": "    if (false) {\n      this.skip(s.ifBlock, 'notAnalysed', BUDGET_EXCEEDED);"
       }
-    ],
-    "equivalent": "masked: the check in flight is not recorded, and no statement runs after the budget (R4-1c)"
+    ]
   },
   {
     "id": "R4-1g",
@@ -905,6 +902,256 @@
         "file": "interpreter.ts",
         "find": "    if (this.exhausted || this.work > this.limits.budget) {",
         "replace": "    if (false) {"
+      }
+    ]
+  },
+  {
+    "id": "X01",
+    "name": "division by zero folded to zero",
+    "edits": [
+      {
+        "file": "values.ts",
+        "find": "      return b === 0n ? undefined : { t: 'int', v: a / b };",
+        "replace": "      return { t: 'int', v: b === 0n ? 0n : a / b };"
+      }
+    ]
+  },
+  {
+    "id": "X02",
+    "name": "modulo folded with the sign of the divisor",
+    "edits": [
+      {
+        "file": "values.ts",
+        "find": "      return b === 0n ? undefined : { t: 'int', v: a % b };",
+        "replace": "      return b === 0n ? undefined : { t: 'int', v: ((a % b) + b) % b };"
+      }
+    ]
+  },
+  {
+    "id": "X03",
+    "name": "split folded out of range",
+    "edits": [
+      {
+        "file": "values.ts",
+        "find": "at?.t !== 'int' || at.v < 0n || at.v > BigInt(e.v.length / 2)) return undefined;",
+        "replace": "at?.t !== 'int' || at.v < 0n) return undefined;"
+      }
+    ]
+  },
+  {
+    "id": "X04",
+    "name": "a logical operand that may fail is dropped",
+    "edits": [
+      {
+        "file": "values.ts",
+        "find": "mayFail(r) ? undefined : bool(absorbing);",
+        "replace": "bool(absorbing);"
+      },
+      {
+        "file": "values.ts",
+        "find": "mayFail(l) ? undefined : bool(absorbing);",
+        "replace": "bool(absorbing);"
+      }
+    ]
+  },
+  {
+    "id": "X05",
+    "name": "an unknown value does not count as able to fail (folded away by && / ||)",
+    "edits": [
+      {
+        "file": "values.ts",
+        "find": "['intro', 'split', 'slice', 'cast', 'call', 'new', 'opaque', 'loopVariable', 'loopResult'].includes(x.t) ||",
+        "replace": "['intro', 'split', 'slice', 'cast', 'call', 'new'].includes(x.t) ||"
+      }
+    ]
+  },
+  {
+    "id": "X06",
+    "name": ".length of a constant folded in hex digits",
+    "edits": [
+      {
+        "file": "values.ts",
+        "find": "if (op === '.length' && e.t === 'bytes') return { t: 'int', v: BigInt(e.v.length / 2) };",
+        "replace": "if (op === '.length' && e.t === 'bytes') return { t: 'int', v: BigInt(e.v.length) };"
+      }
+    ]
+  },
+  {
+    "id": "X07",
+    "name": "bytes equality folded on length only",
+    "edits": [
+      {
+        "file": "values.ts",
+        "find": "    if (op === '+') return { t: 'bytes', v: l.v + r.v };\n    if (op === '==' || op === '!=') return { t: 'bool', v: (l.v === r.v) === (op === '==') };",
+        "replace": "    if (op === '+') return { t: 'bytes', v: l.v + r.v };\n    if (op === '==' || op === '!=') return { t: 'bool', v: (l.v.length === r.v.length) === (op === '==') };"
+      }
+    ]
+  },
+  {
+    "id": "X08",
+    "name": "a guard folding to false does not make a fact infeasible; any negation does",
+    "edits": [
+      {
+        "file": "facts.ts",
+        "find": "keys.has(key(negate(g))) || concreteBool(g) === false);",
+        "replace": "keys.has(key(negate(g))) || concreteBool(g) === true);"
+      }
+    ],
+    "equivalent": "equivalent: no fact carries a constant guard (a constant branch condition eliminates the branch, a true guard is dropped first), so the test never sees one"
+  },
+  {
+    "id": "X09",
+    "name": "a loop cut by the budget before its first iteration is unreachable",
+    "edits": [
+      {
+        "file": "loops.ts",
+        "find": "  if (iterations === 0 && !interpreter.exhausted) {",
+        "replace": "  if (iterations === 0) {"
+      }
+    ],
+    "equivalent": "equivalent: once exhausted no statement runs, so a loop is only reached exhausted through its own condition, which then contains an unknown and never folds to false"
+  },
+  {
+    "id": "X10",
+    "name": "unrolling continues after the budget ran out",
+    "edits": [
+      {
+        "file": "loops.ts",
+        "find": "if (++iterations > interpreter.limits.unroll || interpreter.exhausted) return undefined;",
+        "replace": "if (++iterations > interpreter.limits.unroll) return undefined;"
+      }
+    ],
+    "equivalent": "equivalent: after exhaustion no statement changes a variable, so the condition stays true or becomes unknown and the loop ends in the same undecided result, only later"
+  },
+  {
+    "id": "X11",
+    "name": "the wall-clock guard is ignored",
+    "edits": [
+      {
+        "file": "interpreter.ts",
+        "find": "if (this.exhausted || ++this.work > this.limits.budget || Date.now() > this.deadline) {",
+        "replace": "if (this.exhausted || ++this.work > this.limits.budget) {"
+      }
+    ]
+  },
+  {
+    "id": "X12",
+    "name": "budgetExceeded always false",
+    "edits": [
+      {
+        "file": "analysis.ts",
+        "find": "    budgetExceeded: interpreter.exhausted,",
+        "replace": "    budgetExceeded: false,"
+      }
+    ]
+  },
+  {
+    "id": "X13",
+    "name": "limits not validated",
+    "edits": [
+      {
+        "file": "index.ts",
+        "find": "  if (!Number.isInteger(value) || value < min || value > max) {",
+        "replace": "  if (false) {"
+      }
+    ]
+  },
+  {
+    "id": "X14",
+    "name": "an opaque value is not a reason to give up a check",
+    "edits": [
+      {
+        "file": "classify.ts",
+        "find": "    if (x.t === 'opaque') reason = `${x.why}: ${x.text}`;",
+        "replace": ""
+      }
+    ]
+  },
+  {
+    "id": "X15",
+    "name": "a call past the depth limit has the value true",
+    "edits": [
+      {
+        "file": "interpreter.ts",
+        "find": "      return opaque(this.text(call), 'call depth limit');",
+        "replace": "      return bool(true);"
+      }
+    ]
+  },
+  {
+    "id": "X16",
+    "name": "a recursive call has the value true",
+    "edits": [
+      {
+        "file": "interpreter.ts",
+        "find": "      return opaque(this.text(call), 'recursive call');",
+        "replace": "      return bool(true);"
+      }
+    ]
+  },
+  {
+    "id": "X17",
+    "name": "a check recorded after exhaustion by the clock (only the work count is tested)",
+    "edits": [
+      {
+        "file": "interpreter.ts",
+        "find": "    if (this.exhausted || this.work > this.limits.budget) {",
+        "replace": "    if (this.work > this.limits.budget) {"
+      }
+    ]
+  },
+  {
+    "id": "X18",
+    "name": "an unknown loop bound does not make a loop check not analysed",
+    "edits": [
+      {
+        "file": "classify.ts",
+        "find": "  return unknown ? notAnalysed(unknown) : c;",
+        "replace": "  return c;"
+      }
+    ]
+  },
+  {
+    "id": "X19",
+    "name": "a signature key 'compared with a constant' from a conditional comparison",
+    "edits": [
+      {
+        "file": "summary-output.ts",
+        "find": "if (c.category !== 'other' || !isUnconditional(c) || c.expression.t !== 'bin'",
+        "replace": "if (c.category !== 'other' || c.expression.t !== 'bin'"
+      }
+    ]
+  },
+  {
+    "id": "X20",
+    "name": "a branch join keeps the then-value when the keys differ in a constant",
+    "edits": [
+      {
+        "file": "values.ts",
+        "find": "  if (key(a) === key(b)) return a;",
+        "replace": "  if (key(a) === key(b) || (a.t === 'int' && b.t === 'int')) return a;"
+      }
+    ]
+  },
+  {
+    "id": "X21",
+    "name": "a check costs nothing (budget counts statements only)",
+    "edits": [
+      {
+        "file": "interpreter.ts",
+        "find": "    this.work += FACT_COST;",
+        "replace": ""
+      }
+    ]
+  },
+  {
+    "id": "X22",
+    "name": "int equality of bool constants folded inverted for !=",
+    "edits": [
+      {
+        "file": "values.ts",
+        "find": "    if (op === '||') return { t: 'bool', v: l.v || r.v };\n    if (op === '==' || op === '!=') return { t: 'bool', v: (l.v === r.v) === (op === '==') };",
+        "replace": "    if (op === '||') return { t: 'bool', v: l.v || r.v };\n    if (op === '==' || op === '!=') return { t: 'bool', v: l.v === r.v };"
       }
     ]
   }

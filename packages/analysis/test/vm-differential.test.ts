@@ -136,6 +136,19 @@ const SCAN_SMALL = Number(process.env.BUDGET_SCAN_SMALL ?? 40);
 const SCAN_SAMPLES = Number(process.env.BUDGET_SCAN_SAMPLES ?? 12);
 const SCAN_LIMITS = Number(process.env.LIMIT_SCAN ?? 4);
 const SCAN_TRANSACTIONS = 12;
+const SCAN_CLOCK = Number(process.env.CLOCK_SCAN ?? 30);
+
+// Date.now returns 0 for the first k - 1 reads and a time past any limit from the k-th: the first read sets the
+// deadline, so the guard trips at the (k - 1)-th statement
+function withClockRunningOut<T>(k: number, run: () => T): T {
+  let reads = 0;
+  const spy = vi.spyOn(Date, 'now').mockImplementation(() => (++reads <= k ? 0 : 1e15));
+  try {
+    return run();
+  } finally {
+    spy.mockRestore();
+  }
+}
 
 function limitScan(spec: Spec, f: FunctionSummary, result: Result): void {
   const full = f.analysisWork;
@@ -143,18 +156,34 @@ function limitScan(spec: Spec, f: FunctionSummary, result: Result): void {
   for (let b = 1; b <= Math.min(SCAN_SMALL, full); b++) budgets.add(b);
   for (let k = 1; k <= SCAN_SAMPLES; k++) budgets.add(Math.max(1, Math.round((full * k) / SCAN_SAMPLES)));
   budgets.add(full + 1);
-  const options: Array<[string, SummaryOptions]> = [...budgets].map((b) => [`budget ${b}`, { analysisBudget: b }]);
-  for (let k = 0; k <= SCAN_LIMITS; k++)
-    options.push([`call depth ${k}`, { maxCallDepth: k }], [`unroll ${k}`, { maxUnroll: k }]);
+  type Run = { option: SummaryOptions; clockAt?: number; monotone: boolean };
+  const runs: Array<[string, Run]> = [...budgets].map((b) => [
+    `budget ${b}`,
+    { option: { analysisBudget: b }, monotone: true },
+  ]);
+  // the wall-clock guard, forced at the k-th time the analysis reads the clock
+  for (let k = 1; k <= SCAN_CLOCK; k++) runs.push([`clock ${k}`, { option: {}, clockAt: k, monotone: true }]);
+  // under the call-depth and unroll limits the claims may take another, equally true form (a loop row for fixed rows,
+  // a row relative to the active input): only their truth is checked
+  for (let k = 0; k <= SCAN_LIMITS; k++) {
+    runs.push([`call depth ${k}`, { option: { maxCallDepth: k }, monotone: false }]);
+    runs.push([`unroll ${k}`, { option: { maxUnroll: k }, monotone: false }]);
+  }
   // the claims at the full budget, by statement: a lower budget may drop claims or keep them under more conditions,
   // never state anything else ("running out of resources reduces precision, it never manufactures a guarantee")
   const fullClaims = new Map<string, string[][]>();
   for (const c of listClaims(f)) fullClaims.set(c.statement, [...(fullClaims.get(c.statement) ?? []), c.conditions]);
   const unreachable = new Set(f.unreachable.map((u) => `${u.source.line}:${u.source.text}`));
-  for (const [label, option] of options) {
+  for (const [label, { option, clockAt, monotone }] of runs) {
     if (result.violations.length >= MAX_VIOLATIONS) return;
-    const g = summaryOf(spec, option);
-    if (option.analysisBudget !== undefined) {
+    const g = clockAt === undefined ? summaryOf(spec, option) : withClockRunningOut(clockAt, () => summaryOf(spec, option));
+    if (clockAt === 1 && (!g.budgetExceeded || listClaims(g).length)) {
+      result.violations.push(`${label}: the clock ran out at the first statement, yet the summary makes claims`);
+    }
+    if (clockAt !== undefined && !g.budgetExceeded && listClaims(g).length !== listClaims(f).length) {
+      result.violations.push(`${label}: claims were dropped without budgetExceeded`);
+    }
+    if (monotone) {
       for (const c of listClaims(g)) {
         const weaker = (fullClaims.get(c.statement) ?? []).some((conditions) =>
           conditions.every((k) => c.conditions.includes(k)),

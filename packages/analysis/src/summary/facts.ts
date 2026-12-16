@@ -82,7 +82,7 @@ function substitute(
     const mapped = kids.map((child) => substitute(child, target, replacement, targetKey, done));
     if (!mapped.every((child, i) => child === kids[i])) {
       const rebuilt = rebuild(v, mapped);
-      result = v.alias ? withAlias(rebuilt, v.alias) : rebuilt;
+      result = v.alias ? withAlias(rebuilt, v.alias, v.aliasInHelper) : rebuilt;
     }
   }
   done.set(v, result);

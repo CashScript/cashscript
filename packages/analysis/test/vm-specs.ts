@@ -73,6 +73,29 @@ const AGE_OPERANDS: Array<[operand: string, value: bigint]> = [
 ];
 const acceptedSequence = (n: bigint): number => (n & (1n << 31n) ? 0 : Number((n & (1n << 22n)) | (n & 0xffffn)));
 
+// The fifth review's shorthand: out[ in[ AI OL IL for the transaction fields
+const X = (s: string): string =>
+  s
+    .replace(/\bout\[/g, 'tx.outputs[')
+    .replace(/\bin\[/g, 'tx.inputs[')
+    .replace(/\bAI\b/g, 'this.activeInputIndex')
+    .replace(/\bOL\b/g, 'tx.outputs.length')
+    .replace(/\bIL\b/g, 'tx.inputs.length');
+const T5 = (body: string, params = '', pre = ''): string => X(`${pre}\ncontract T(${params}) {\n${body}\n}`);
+// a check per branch of a condition decided by folding: a wrongly folded condition claims the other branch
+const pick = (cond: string, k: number): string =>
+  `if (${cond}) { require(out[${k}].value == 1000); } else { require(out[${k}].value == 2000); }`;
+const outs = (n: number, v = 1000n): OutputSpec[] => Array.from({ length: n }, () => o(v));
+const MF: InputSpec = { from: mallory, token: nft('', 'minting', CAT, 2000n) };
+const H5 = `function big(int i) returns (bool) { int z = i; z = z + 0; z = z + 0; return tx.outputs[z].value > 5000; }
+function idx(int i) returns (int) { int r = i; r = r + 1; r = r - 1; return r; }
+function cnt() returns (int) { int c = 1; c = c + 1; c = c + 1; return c; }
+function done(int i) returns (bool) { int z = i; z = z + 0; return z >= 2; }
+function deep1(int i) returns (int) { int r = deep2(i); r = r + 0; return r; }
+function deep2(int i) returns (int) { int r = deep3(i); r = r + 0; return r; }
+function deep3(int i) returns (int) { int r = i; r = r + 1; return r; }
+function chk(int i, int v) { int w = v; w = w + 0; require(tx.outputs[i].value == w); }`;
+
 export const specs: Spec[] = [
   // ---- shapes of the earlier review
   {
@@ -1340,5 +1363,204 @@ export const specs: Spec[] = [
     outputs: [o(1000n)],
     locktime: 1000,
     variants: [{ args: [true], inputs: [S], outputs: [o(1000n)], locktime: 600000500 }],
+  },
+  // ---- fifth review: folding decided by the operation, and helpers in conditions (ported from its e5 and t5)
+  {
+    name: 'E1 integer division and modulo signs',
+    scan: true,
+    src: T5(`function f() {
+  ${pick('(0 - 7) / 2 == 0 - 3', 0)}
+  ${pick('(0 - 7) % 2 == 0 - 1', 1)}
+  ${pick('7 / (0 - 2) == 0 - 3', 2)}
+  ${pick('7 % (0 - 2) == 1', 3)}
+  ${pick('-7 / 2 == -3 && -1 < 0 && 5 - 8 == -3', 4)}
+  require(out[5].value == 1000 + (0 - 7) / 2 + (0 - 7) % 2);
+}`),
+    fn: 'f',
+    inputs: [S],
+    outputs: [...outs(5), o(996n)],
+  },
+  {
+    name: 'E2 bytes folding',
+    scan: true,
+    src: T5(`function f() {
+  ${pick('0x01 + 0x02 == 0x0102', 0)}
+  ${pick('0x0001.split(1)[0] != 0x01', 1)}
+  ${pick('0x0102.length == 2 && 0x.length == 0', 2)}
+  bytes a, bytes b = 0x010203.split(1);
+  ${pick('a == 0x01 && b == 0x0203', 3)}
+  ${pick('0x010203.split(0)[0] == 0x && 0x010203.split(3)[1] == 0x', 4)}
+  ${pick('0x010203.slice(1, 1) == 0x && 0x010203.slice(0, 3) == 0x010203 && 0x010203.slice(1, 2) == 0x02', 5)}
+  ${pick('(0x01 + 0x0203).split(2)[1].length == 1', 6)}
+  ${pick('0x0102 != 0x0103', 7)}
+}`),
+    fn: 'f',
+    inputs: [S],
+    outputs: outs(8),
+  },
+  {
+    name: 'E3 logical and bool folding',
+    scan: true,
+    src: T5(`function f(int a, bool b) {
+  ${pick('true || a > 5', 0)}
+  if (false && a > 5) { require(out[1].value == 2000); } else { require(out[1].value == 1000); }
+  ${pick('a > 5 || true', 2)}
+  if (b && false) { require(out[3].value == 2000); } else { require(out[3].value == 1000); }
+  bool t = !false;
+  ${pick('t == true && true != false', 4)}
+  if (true && a > 5) { require(out[5].value == 2000); } else { require(out[5].value == 1000); }
+  if (false || b) { require(out[6].value == 2000); } else { require(out[6].value == 1000); }
+}`),
+    fn: 'f',
+    args: [0n, false],
+    inputs: [S],
+    outputs: outs(7),
+    variants: [{ args: [9n, true], inputs: [S], outputs: [...outs(5), o(2000n), o(2000n)] }],
+  },
+  {
+    name: 'E4 constants, units, helper results, unrolled sums, joins',
+    scan: true,
+    src: T5(
+      `function f() {
+  ${pick('K == 21 && P.length == 2 && P == 0x0102', 0)}
+  ${pick('1 hours == 3600 && 2 days == 172800', 1)}
+  ${pick('five() == 5', 2)}
+  int s = 0; for (int i = 0; i < 5; i++) { s = s + i; }
+  ${pick('s == 10', 3)}
+  int v = 1; if (OL > 100) { v = 1; }
+  ${pick('v == 1', 4)}
+  int w = 0; do { w = w + 2; } while (w < 5);
+  ${pick('w == 6', 5)}
+  ${pick('2147483648 * 4 == 8589934592', 6)}
+}`,
+      '',
+      `int constant K = 3 * 7;\nbytes constant P = 0x01 + 0x02;
+function five() returns (int) { int r = 2; r = r + 3; return r; }`,
+    ),
+    fn: 'f',
+    inputs: [S],
+    outputs: outs(7),
+  },
+  {
+    name: 'E7 unreachable checks',
+    scan: true,
+    src: T5(`function f(int a) {
+  for (int j = 5; j < 5; j++) { require(out[0].value == 1); }
+  if (a > 1) { if (a <= 1) { require(out[0].value == 2); } }
+  if (a > 1 && false) { require(out[0].value == 3); }
+  int z = 4; z = z - 4; if (z != 0) { require(out[0].value == 4); } else { require(out[1].value == 2000); }
+  while (z > 0) { require(out[0].value == 5); z = z - 1; }
+  require(out[0].value == 1000);
+}`),
+    fn: 'f',
+    args: [5n],
+    inputs: [S],
+    outputs: [o(1000n), o(2000n)],
+    variants: [{ args: [0n], inputs: [S], outputs: [o(1000n), o(2000n)] }],
+  },
+  {
+    name: 'T1 helper in an else-if chain',
+    seeded: 'R4-1f: a condition folded past the budget makes another branch unreachable',
+    scan: true,
+    src: T5(
+      `function f(int a) {
+  if (a == 1) { require(out[1].value == 1000); }
+  else if (big(0)) { require(out[1].value == 2000); }
+  else if (big(2)) { require(out[1].value == 3000); }
+  else { require(out[1].value == 4000); }
+  require(out[2].tokenCategory == 0x);
+}`,
+      '',
+      H5,
+    ),
+    fn: 'f',
+    args: [0n],
+    inputs: [S, MF],
+    outputs: [o(1000n), o(4000n), o(1000n)],
+    variants: [
+      { args: [0n], inputs: [S, MF], outputs: [o(6000n), o(2000n), o(1000n)] },
+      { args: [0n], inputs: [S, MF], outputs: [o(600n), o(3000n), o(6000n)] },
+      { args: [1n], inputs: [S, MF], outputs: [o(600n), o(1000n), o(6000n)] },
+    ],
+  },
+  {
+    name: 'T2 helper in loop conditions',
+    seeded: 'R4-1e: a helper in a negated loop condition cut by the budget',
+    scan: true,
+    src: T5(
+      `function f() {
+  int i = 0;
+  while (!done(i)) { require(out[i].value == 1000); i = i + 1; }
+  int j = 0;
+  do { require(out[j].tokenCategory == 0x); j = j + 1; } while (!done(j));
+  for (int k = 0; k < cnt(); k++) { require(out[k].tokenAmount == 0); }
+  require(OL >= 3);
+}`,
+      '',
+      H5,
+    ),
+    fn: 'f',
+    inputs: [S, MF],
+    outputs: [o(1000n), o(1000n), o(700n)],
+  },
+  {
+    name: 'T3 helper in an index, a count, an argument',
+    scan: true,
+    src: T5(
+      `function f(int a) {
+  require(out[idx(1)].value == 2000);
+  require(OL == cnt());
+  require(out[idx(idx(a))].tokenCategory == 0x);
+  chk(idx(0), 1000 + cnt() - 3);
+  require(out[deep1(1)].value == 3000);
+  if (OL > cnt() - 1) { require(out[cnt() - 1].tokenAmount == 0); }
+}`,
+      '',
+      H5,
+    ),
+    fn: 'f',
+    args: [0n],
+    inputs: [S, MF],
+    outputs: [o(1000n), o(2000n), o(3000n)],
+    variants: [{ args: [1n], inputs: [S, MF], outputs: [o(1000n), o(2000n), o(3000n)] }],
+    exempt: [['out[2].tokenAmount', 'the function requires 3 outputs, so the condition 3 > 2 always holds']],
+  },
+  {
+    name: 'T4 helper cut inside loop bodies',
+    scan: true,
+    src: T5(
+      `function f(int n) {
+  for (int i = 0; i < 3; i++) { chk(i, 1000 + idx(i)); }
+  for (int j = 0; j < OL; j++) { require(out[idx(j)].tokenCategory == 0x);
+    if (big(j)) { require(out[j].lockingBytecode == in[AI].lockingBytecode); } }
+  require(n >= 0);
+}`,
+      '',
+      H5,
+    ),
+    fn: 'f',
+    args: [0n],
+    inputs: [S, MF],
+    outputs: [o(1000n), o(1001n), o(1002n)],
+    variants: [{ args: [0n], inputs: [S, MF], outputs: [o(1000n), o(1001n), o(1002n), o(6000n, 'self')] }],
+  },
+  {
+    name: 'T5 recursion and a deep chain',
+    seeded: 'X16: a recursive helper used in a check',
+    scan: true,
+    src: T5(
+      `function f(int n) {
+  require(out[0].value == down(n) + 1000);
+  require(out[deep1(0)].value == 2000);
+  require(n >= 0); require(n <= 3);
+}`,
+      '',
+      `${H5}\nfunction down(int v) returns (int) { int r = 0; if (v > 0) { r = down(v - 1); } return r; }`,
+    ),
+    fn: 'f',
+    args: [0n],
+    inputs: [S, MF],
+    outputs: [o(1000n), o(2000n)],
+    variants: [{ args: [2n], inputs: [S, MF], outputs: [o(1000n), o(2000n)] }],
   },
 ];

@@ -65,6 +65,12 @@ describe('cashcheck command line', () => {
     for (const budget of ['abc', '0', '-5', '1.5', '2000000']) {
       expect(run(['summary', fixture('shapes/multi.cash'), '--budget', budget]).code).toEqual(1);
     }
+    expect(run(['summary', fixture('shapes/multi.cash'), '--max-call-depth', 'x']).code).toEqual(1);
+    expect(run(['summary', fixture('shapes/multi.cash'), '--max-unroll', '5000']).code).toEqual(1);
+    const limited = JSON.parse(
+      run(['summary', fixture('shapes/multi.cash'), '--json', '--max-call-depth', '2', '--max-unroll', '3']).out,
+    );
+    expect(limited.provenance).toMatchObject({ maxCallDepth: 2, maxUnroll: 3 });
     const low = run(['summary', fixture('shapes/helpers.cash'), '--budget', '2']);
     expect(low.code).toEqual(0);
     expect(low.out).toMatch(/ANALYSIS BUDGET EXCEEDED/);

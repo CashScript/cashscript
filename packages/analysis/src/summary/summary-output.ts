@@ -52,6 +52,7 @@ import {
   some,
   startKeyGeneration,
   SymValue,
+  walk,
 } from './values.js';
 
 // A value as text and as a term, rendered with the function's alias table
@@ -105,6 +106,7 @@ function provenanceOf(unit: SourceUnit, compilerOptions: CompilerOptionsUsed, li
 function toFunctionSummary(analysis: FunctionAnalysis, compilerOptions: CompilerOptionsUsed): FunctionSummary {
   const rc: RenderContext = { pin: analysis.pin, aliases: new AliasTable(reservedNames(analysis)) };
   const r: Renderer = { text: (v) => render(v, rc), term: (v) => toTerm(v, rc) };
+  registerContractNames(analysis, rc);
   const c = analysis.constraints;
   const { accounting } = analysis;
   const outputs = positions(analysis, 'out', rc, r);
@@ -146,6 +148,36 @@ function toFunctionSummary(analysis: FunctionAnalysis, compilerOptions: Compiler
   };
   Object.assign(summary, definitionsOf(rc));
   return summary;
+}
+
+// A value named both by a local of the function and by a local of a helper it calls is shown with the function's
+// name: those names are registered first
+function registerContractNames(analysis: FunctionAnalysis, rc: RenderContext): void {
+  const seen = new Set<SymValue>();
+  for (const c of analysis.constraints) {
+    if (c.category === 'notAnalysed') continue;
+    for (const v of [...c.guards, ...constraintValuesOf(c)]) {
+      walk(v, (x) => void (x.alias && !x.aliasInHelper && rc.aliases!.use(x)), seen);
+    }
+  }
+}
+
+function constraintValuesOf(c: Constraint): SymValue[] {
+  switch (c.category) {
+    case 'field':
+      return [c.subject.idx, ...valuesOf(c), ...(c.when ? [c.when] : [])];
+    case 'count':
+    case 'activeIndex':
+    case 'timeCheck':
+      return [c.rhs];
+    case 'signature':
+      return [c.key, c.signature, ...(c.message ? [c.message] : [])];
+    case 'relation':
+    case 'other':
+      return [c.expression];
+    default:
+      return [];
+  }
 }
 
 // Names an alias may not take: parameters, constants and loop variables keep theirs

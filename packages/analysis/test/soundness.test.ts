@@ -620,3 +620,71 @@ describe('fourth review: output that could mislead', () => {
     }
   });
 });
+
+describe('fifth review', () => {
+  it('X17: a check in flight when the clock runs out is not recorded', () => {
+    const code = `function h(int x) returns (int) { int r = x; r = r + 1; return r; }
+      contract T() { function f() { require(tx.outputs[0].value == 5 && h(1) > 0); require(tx.outputs[1].value == 7); } }`;
+    // reads: the deadline, the first require, then the statements of h: the clock runs out at h's second statement
+    let reads = 0;
+    const spy = vi.spyOn(Date, 'now').mockImplementation(() => (++reads <= 3 ? 0 : 1e15));
+    try {
+      const f = summarizeString(code).functions[0];
+      expect(f.budgetExceeded).toBe(true);
+      const all = f.outputs.flatMap((p) => p.fields.flatMap((x) => x.entries));
+      expect(all.filter((e) => e.status === 'constrained')).toEqual([]);
+      expect(f.notAnalysed.map((n) => n.source.text)).toEqual([
+        'require(tx.outputs[0].value == 5 && h(1) > 0);',
+        'require(tx.outputs[1].value == 7);',
+      ]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('X19: a key compared with a constant only under a condition is an argument', () => {
+    const f = summarise(
+      `function f(sig s, pubkey pk, bool flag) { if (flag) { require(hash160(pk) == pkh); } require(checkSig(s, pk)); }`,
+      {},
+      'bytes20 pkh',
+    );
+    expect(f.signatures[0].keyOrigin).toEqual('argument');
+  });
+
+  it('X01, X03: a division by zero and an out-of-range split are not folded', () => {
+    const f = summarise('function f(int a) { int z = 0; require(tx.outputs[0].value == 1000 + 7 / z); }');
+    expect(constrained(output(f, '0'), 'value')[0]).toMatchObject({ value: '1000 + (7 / 0)' });
+    const g = summarise(`function f() { bytes d = 0x0102;
+      if (d.split(5)[0].length == 2) { require(tx.outputs[0].value == 1); } else { require(tx.outputs[0].value == 2); } }`);
+    expect(g.unreachable).toEqual([]);
+  });
+
+  it('X18: a check in a loop whose bound is unknown is not analysed', () => {
+    const code = `function n() returns (int) { return 3; }
+      contract T() { function f() {
+        for (int i = 0; i < n(); i = i + 1) { require(tx.outputs[i].value == 7); }
+        require(tx.outputs[3].value == 9); } }`;
+    const f = summarizeString(code, { maxCallDepth: 0 }).functions[0];
+    expect(f.notAnalysed.map((n) => n.source.text)).toEqual(['require(tx.outputs[i].value == 7);']);
+    expect(f.notAnalysed[0].reason).toMatch(/depth/);
+    expect(f.outputs.map((p) => p.index)).toEqual([{ kind: 'fixed', index: 3 }]);
+  });
+
+  it('R4-1b: a branch whose condition runs out of budget counts as one control path', () => {
+    const code = `function h(int x) returns (int) { int r = x; r = r + 1; r = r + 1; return r; }
+      contract T() { function f(int a) {
+        if (h(a) > 3) { require(tx.outputs[0].value == 1); } else { require(tx.outputs[0].value == 2); } } }`;
+    const f = summarizeString(code, { analysisBudget: 3 }).functions[0];
+    expect(f.budgetExceeded).toBe(true);
+    expect(f.controlPaths).toEqual('1');
+    expect(summarizeString(code).functions[0].controlPaths).toEqual('2');
+  });
+
+  it("names a value after the contract's own local, not a helper's", () => {
+    const f = summarizeString(`function chk(int v) { int r = v; require(tx.outputs[0].value == r); }
+      contract T() { function f() { int amount = tx.inputs[0].value - 1000; chk(amount);
+        require(tx.outputs[1].value == amount); } }`).functions[0];
+    expect(Object.keys(f.definitions)).toEqual(['amount']);
+    expect(constrained(output(f, '0'), 'value')[0]).toMatchObject({ value: 'amount' });
+  });
+});

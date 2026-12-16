@@ -7,7 +7,7 @@
 //
 // The copy is made next to the package (packages/.analysis-mutants), so that the tests that read repository
 // contracts find them, and is removed afterwards.
-import { spawnSync } from 'node:child_process';
+import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,7 +21,7 @@ const TIME_LIMIT_MS = 10 * 60 * 1000;
 prepareCopy();
 const results = [];
 try {
-  for (const mutant of mutants.filter((m) => !only.length || only.includes(m.id))) results.push(run(mutant));
+  for (const mutant of mutants.filter((m) => !only.length || only.includes(m.id))) results.push(await run(mutant));
 } finally {
   fs.rmSync(work, { recursive: true, force: true });
 }
@@ -36,7 +36,7 @@ function prepareCopy() {
   fs.symlinkSync(path.join(packageDir, 'node_modules'), path.join(work, 'node_modules'), 'junction');
 }
 
-function run(mutant) {
+async function run(mutant) {
   restoreSources();
   for (const edit of mutant.edits) {
     const file = path.join(work, 'src/summary', edit.file);
@@ -46,15 +46,34 @@ function run(mutant) {
   }
   const vitest = path.join(work, 'node_modules/vitest/vitest.mjs');
   const env = { ...process.env, CI: '1', NO_COLOR: '1' };
-  // a mutant that makes the suite hang is killed by the time limit
-  const result = spawnSync(process.execPath, [vitest, 'run'], { cwd: work, encoding: 'utf8', env, timeout: TIME_LIMIT_MS });
-  const output = `${result.stdout}${result.stderr}`;
-  const failing = [...new Set([...output.matchAll(/FAIL\s+test\/([\w.-]+)\.test\.ts/g)].map((m) => m[1]))];
-  if (result.error) failing.push('timed out');
-  const status = result.status === 0 && !result.error ? 'survived' : 'killed';
+  const result = await runSuite(vitest, env);
+  const failing = [...new Set([...result.output.matchAll(/FAIL\s+test\/([\w.-]+)\.test\.ts/g)].map((m) => m[1]))];
+  if (result.timedOut) failing.push('timed out');
+  const status = result.code === 0 && !result.timedOut ? 'survived' : 'killed';
   const failingText = failing.length ? `  [${failing.join(', ')}]` : '';
   console.log(`${status === 'killed' ? 'killed  ' : 'SURVIVED'} ${mutant.id.padEnd(6)} ${mutant.name}${failingText}`);
   return { mutant, status, detail: failing.join(', ') };
+}
+
+// Runs the suite; a mutant that makes it hang is stopped at the time limit, with every process it started (the test
+// workers too, which would otherwise keep running)
+function runSuite(vitest, env) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [vitest, 'run'], { cwd: work, env });
+    let output = '';
+    child.stdout.on('data', (d) => (output += d));
+    child.stderr.on('data', (d) => (output += d));
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      if (process.platform === 'win32') execSync(`taskkill /pid ${child.pid} /T /F`, { stdio: 'ignore' });
+      else child.kill('SIGKILL');
+    }, TIME_LIMIT_MS);
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      resolve({ code, output, timedOut });
+    });
+  });
 }
 
 function restoreSources() {

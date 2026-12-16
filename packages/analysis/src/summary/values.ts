@@ -52,7 +52,8 @@ export type SymNode =
   | { t: 'splitTuple'; e: SymValue; at: SymValue }
   | { t: 'valueTuple'; vals: SymValue[] };
 
-export type SymValue = SymNode & { alias?: string };
+// `alias`: the local the value was assigned to, for rendering; `aliasInHelper`: that local is a helper's
+export type SymValue = SymNode & { alias?: string; aliasInHelper?: boolean };
 
 export const COMPARISONS = new Set(['==', '!=', '<', '<=', '>', '>=']);
 export const NEGATED: Record<string, string> = { '==': '!=', '!=': '==', '<': '>=', '<=': '>', '>': '<=', '>=': '<' };
@@ -310,12 +311,12 @@ export function negate(c: SymValue): SymValue {
 
 // A local keeps its name for rendering, unless the value is trivial to read anyway
 const TRIVIAL = new Set(['int', 'bytes', 'bool', 'str', 'const', 'param', 'activeIndex', 'nullary', 'intro']);
-export function withAlias(v: SymValue, name: string): SymValue {
+export function withAlias(v: SymValue, name: string, inHelper = false): SymValue {
   if (TRIVIAL.has(v.t) || ['loopVariable', 'loopResult', 'opaque', 'splitTuple', 'valueTuple'].includes(v.t)) return v;
-  if (v.alias === name) return v;
+  if (v.alias === name && Boolean(v.aliasInHelper) === inHelper) return v;
   // `i = i - 1` inside a loop: keep the expression, a self-referential name would not read
   if (some(v, (x) => (x.t === 'loopVariable' || x.t === 'loopResult') && x.name === name)) return v;
-  return { ...v, alias: name };
+  return { ...v, alias: name, aliasInHelper: inHelper || undefined };
 }
 
 // ------------------------------------------------------------------ canonical keys

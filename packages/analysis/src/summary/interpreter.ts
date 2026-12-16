@@ -258,10 +258,10 @@ export class Interpreter {
   }
 
   private executeStatement(s: StatementNode): bigint {
-    if (s instanceof VariableDefinitionNode) this.declare(s.name, withAlias(this.evaluate(s.expression), s.name));
+    if (s instanceof VariableDefinitionNode) this.declare(s.name, this.named(this.evaluate(s.expression), s.name));
     else if (s instanceof TupleAssignmentNode) this.executeTupleAssignment(s);
     else if (s instanceof AssignNode)
-      this.assign(s.identifier.name, withAlias(this.evaluate(s.expression), s.identifier.name));
+      this.assign(s.identifier.name, this.named(this.evaluate(s.expression), s.identifier.name));
     else if (s instanceof TimeOpNode) this.addFact(s, 'timeCheck', this.evaluate(s.expression), s.timeOp);
     else if (s instanceof RequireNode) this.addFact(s, 'require', this.evaluate(s.expression));
     else if (s instanceof FunctionCallStatementNode) this.evaluate(s.functionCall);
@@ -274,11 +274,17 @@ export class Interpreter {
     return 1n;
   }
 
+  // a value named after the local it is assigned to; a helper's locals are marked, so the summary can prefer the
+  // contract's own names
+  private named(v: SymValue, name: string): SymValue {
+    return withAlias(v, name, this.callChain.length > 0);
+  }
+
   private executeTupleAssignment(s: TupleAssignmentNode): void {
     const tuple = this.evaluate(s.tuple);
     s.targets.forEach((target, i) => {
       const name = target.identifier.name;
-      const value = withAlias(tupleElement(tuple, i, this.text(s)), name);
+      const value = this.named(tupleElement(tuple, i, this.text(s)), name);
       if (target.isReassignment) this.assign(name, value);
       else this.declare(name, value);
     });
@@ -333,7 +339,8 @@ export class Interpreter {
     this.scopes = before.map((scope) => new Map(scope));
     const elsePaths = this.underGuard(negate(condition), () => this.executeBlock(s.elseBlock));
     const afterElse = this.scopes;
-    this.scopes = before.map((scope, i) => mergeScope(scope, afterThen[i], afterElse[i], condition));
+    const inHelper = this.callChain.length > 0;
+    this.scopes = before.map((scope, i) => mergeScope(scope, afterThen[i], afterElse[i], condition, inHelper));
     return thenPaths + elsePaths;
   }
 
@@ -516,12 +523,13 @@ function mergeScope(
   afterThen: Map<string, SymValue>,
   afterElse: Map<string, SymValue>,
   condition: SymValue,
+  inHelper: boolean,
 ): Map<string, SymValue> {
   const merged = new Map<string, SymValue>();
   for (const name of before.keys()) {
     const a = afterThen.get(name)!;
     const b = afterElse.get(name)!;
-    merged.set(name, a === b ? a : withAlias(ifThenElse(condition, a, b), name));
+    merged.set(name, a === b ? a : withAlias(ifThenElse(condition, a, b), name, inHelper));
   }
   return merged;
 }

@@ -20,6 +20,9 @@ interface SummaryCliOptions {
   skipEnforceFunctionParameterTypes?: boolean;
   skipEnforceLocktimeGuard?: boolean;
   budget?: number;
+  maxCallDepth?: number;
+  maxUnroll?: number;
+  timeLimit?: number;
 }
 
 /**
@@ -48,6 +51,13 @@ export function runCli(argv: string[], output: CliOutput = processOutput): numbe
     )
     .option('-L, --skip-enforce-locktime-guard', 'as the cashc option: no locktime guard is injected')
     .option('--budget <units>', 'analysis work budget per function: an integer from 1 to 1000000 (default 20000)', budget)
+    .option('--max-call-depth <calls>', 'how deep helper calls are followed: 0 to 100 (default 10)', integer)
+    .option(
+      '--max-unroll <iterations>',
+      'how many iterations a loop with a constant bound is unrolled: 0 to 1024 (default 64)',
+      integer,
+    )
+    .option('--time-limit <ms>', 'wall-clock guard per function in milliseconds (default 60000)', integer)
     .action((file: string, opts: SummaryCliOptions) => {
       try {
         output.out(runSummary(file, opts));
@@ -73,11 +83,20 @@ function runSummary(file: string, opts: SummaryCliOptions): string {
     enforceFunctionParameterTypes: !opts.skipEnforceFunctionParameterTypes,
     enforceLocktimeGuard: !opts.skipEnforceLocktimeGuard,
     analysisBudget: opts.budget,
+    maxCallDepth: opts.maxCallDepth,
+    maxUnroll: opts.maxUnroll,
+    timeLimitMs: opts.timeLimit,
   });
   return opts.json ? `${JSON.stringify(summary, null, 2)}\n` : renderSummaryText(summary);
 }
 
 class UsageError extends Error {}
+
+// A whole number; its range is checked by the analysis (InvalidOptionError, exit code 1)
+function integer(value: string): number {
+  if (!/^\d+$/.test(value)) throw new InvalidArgumentError('a whole number');
+  return Number(value);
+}
 
 function budget(value: string): number {
   const n = Number(value);
