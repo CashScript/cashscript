@@ -472,7 +472,7 @@ contract Mecenas(bytes20 recipient, bytes20 funder, int pledge, int period) {
 ```
 
 :::caution
-This is the historical 0.7.0 version of the example. It allows multiple contract UTXOs to be combined in a single transaction, where one set of outputs satisfies all of them. Use the current version on the [Examples page](/docs/language/examples#lichos-mecenas), which requires `tx.inputs.length == 1`.
+This historical version allows multiple contract UTXOs to be spent with one set of outputs. Use the [current version](/docs/language/examples#lichos-mecenas), which requires `tx.inputs.length == 1`.
 :::
 
 ## v0.5 to v0.6

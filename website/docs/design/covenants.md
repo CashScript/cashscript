@@ -65,7 +65,7 @@ contract Escrow(bytes20 arbiter, bytes20 buyer, bytes20 seller) {
 The contract starts by doing some checks to make sure the transaction is signed by the arbiter. Next up it requires that the escrow UTXO is the only input, and checks that its full value (`tx.inputs[this.activeInputIndex].value`) is sent to the first output by accessing `tx.outputs[0].value`. Finally it checks that the receiver of that money is either the buyer or the seller using `LockingBytecodeP2PKH` and `tx.outputs[0].lockingBytecode`. Note that we use a hardcoded fee as it is difficult to calculate the exact transaction fee inside the smart contract.
 
 :::caution
-A covenant checks the outputs from the point of view of one input. Without the `tx.inputs.length == 1` check, two escrow UTXOs of the same value could be spent in one transaction and both would be satisfied by the same first output, leaving the value of the second one to the arbiter. Whenever a contract compares an output at a fixed index against its own input, limit the number of inputs. A contract that needs exactly one output per input can instead use the output at `this.activeInputIndex`, so that every input checks an output of its own.
+Without the `tx.inputs.length == 1` check, two escrow UTXOs of the same value could be spent together and both be satisfied by the same output, leaving the value of the second one to the arbiter. A contract that checks an output at a fixed index should limit the number of inputs.
 :::
 
 ### Restricting P2SH recipients

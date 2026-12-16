@@ -140,7 +140,7 @@ contract DexContract(bytes20 poolOwnerPkh) {
 ```
 
 :::caution
-Each pool UTXO must hold fungible tokens. For a UTXO at the contract address without fungible tokens the target K is zero, so anyone can withdraw its BCH. NFTs on a pool UTXO are not preserved either.
+A UTXO at the contract address without fungible tokens has a target K of zero, so anyone can withdraw its BCH.
 :::
 
 Compared to the manually written and hand-optimized opcodes version of the contract, the CashScript compiled bytecode has just 5 extra opcodes overhead (7 extra bytes). Furthermore, even contracts with hand-optimized bytecode can still be used with the CashScript SDK, [find out more in the optimization guide](/docs/design/optimization#advanced-hand-optimizing-bytecode).

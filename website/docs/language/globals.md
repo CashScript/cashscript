@@ -274,7 +274,7 @@ require(1 bitcoin == 1e8);
 The units `seconds`, `minutes`, `hours`, `days` and `weeks` can be used to denote time.
 
 :::caution
-Time units are plain multipliers that convert to a number of seconds, and time locks do not take a number of seconds. `tx.time` is compared against a block height or a UNIX timestamp, so `require(tx.time >= 2 hours)` checks for block height 7200. `this.age` is compared against a number of blocks (at most 65535) or, with the BIP68 type flag set, a number of 512-second units, so `require(this.age >= 30 days)` does not enforce 30 days. Write relative time locks as a number of blocks, where one day is about 144 blocks, or encode 512-second units by hand as `4194304 + units`.
+Time units convert to a number of seconds, which is not what time locks take: `require(tx.time >= 2 hours)` checks for block height 7200, and `require(this.age >= 30 days)` does not enforce 30 days. Write time locks as a number of blocks, about 144 per day.
 :::
 
 :::caution
