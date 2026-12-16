@@ -20,7 +20,7 @@ const provider = new MockNetworkProvider();
 
 // Instantiate a new contract using the compiled artifact and network provider
 // AND providing the constructor parameters:
-// { sender: alicePk, recipient: bobPk, timeout: 1000000 } - timeout is a past block
+// { sender: alicePk, recipient: bobPk, timeout: 100000 } - timeout is a past block
 const contract = new Contract(artifact, [alicePub, bobPub, 100000n], { provider });
 
 // Add a mock UTXO to the mock network provider

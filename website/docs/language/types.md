@@ -70,7 +70,7 @@ Operators:
 
 Members:
 
-- `length`: Number of characters in the string.
+- `length`: Number of bytes in the UTF-8 encoded string.
 - `split(int)`: Splits the string at the specified index and returns a tuple with the two resulting strings.
 - `slice(int,int)`: Returns a substring from the start index up to (but excluding) the end index.
 - `reverse()`: Reverses the string.
@@ -145,10 +145,10 @@ Operators:
 - `!=` (inequality)
 
 ## Array
-Arrays are not assignable and can only be used with the `checkMultisig` function using the following syntax:
+Arrays are not assignable. They can only be passed as array literals to the `checkMultiSig` function and to `new LockingBytecodeNullData`, using the following syntax:
 
 ```solidity
-checkMultisig([sig1, sig2], [pk1, pk2, pk3]);
+require(checkMultiSig([sig1, sig2], [pk1, pk2, pk3]));
 ```
 
 ## Tuple

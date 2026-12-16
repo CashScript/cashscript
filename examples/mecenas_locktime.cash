@@ -1,7 +1,7 @@
 pragma cashscript ^0.14.0;
 
-// This is an experimental contract for a streaming Mecenas experience
-// Completely untested, just a concept
+// A streaming version of the Mecenas contract, which keeps the block height of the
+// previous claim in the commitment of a mutable NFT (see the covenants guide)
 //
 // Mutable NFT Commitment contract state
 // bytes8 blockHeightPreviousPledge
@@ -9,14 +9,23 @@ contract StreamingMecenas(
     bytes20 recipient,
     bytes20 funder,
     int pledgePerBlock,
+    bytes32 stateCategory,
 ) {
-    function receive() {
+    function receive(pubkey pk, sig s) {
+        // Only the recipient can claim, so nobody else can spend the stream on miner fees
+        require(hash160(pk) == recipient);
+        require(checkSig(s, pk));
+
         // Check that the first output sends to the recipient
         bytes25 recipientLockingBytecode = new LockingBytecodeP2PKH(recipient);
         require(tx.outputs[0].lockingBytecode == recipientLockingBytecode);
 
-        // Read the block height of the previous pledge, kept in the NFT commitment
+        // Only a UTXO holding the mutable state NFT is part of the stream. Anyone can send
+        // other UTXOs (with or without an NFT of their own) to this address
         require(tx.inputs.length == 1);
+        require(tx.inputs[0].tokenCategory == stateCategory + 0x01);
+
+        // Read the block height of the previous pledge, kept in the NFT commitment
         int blockHeightPreviousPledge = int(tx.inputs[0].nftCommitment);
 
         // Check that time has passed and that time locks are enabled
@@ -33,7 +42,7 @@ contract StreamingMecenas(
 
         // If there is not enough left for *another* block after this one,
         // we send the remainder to the recipient. Otherwise we send the
-        // remainder to the recipient and the change back to the contract
+        // pledge to the recipient and the change back to the contract
         if (changeValue <= pledgePerBlock + minerFee) {
             require(tx.outputs[0].value == currentValue - minerFee);
         } else {
@@ -41,8 +50,10 @@ contract StreamingMecenas(
             require(tx.outputs[0].value == pledge);
             require(tx.outputs[1].value == changeValue);
 
-            // Send the change value back to the same smart contract locking bytecode
+            // Send the change value back to the same smart contract locking bytecode,
+            // together with the state NFT (same category and mutable capability)
             require(tx.outputs[1].lockingBytecode == tx.inputs[0].lockingBytecode);
+            require(tx.outputs[1].tokenCategory == tx.inputs[0].tokenCategory);
 
             // Update the block height of the previous pledge, kept in the NFT commitment
             require(tx.outputs[1].nftCommitment == toPaddedBytes(tx.locktime, 8));

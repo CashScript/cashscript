@@ -43,6 +43,10 @@ contract Escrow(bytes20 arbiter, bytes20 buyer, bytes20 seller) {
         require(hash160(pk) == arbiter);
         require(checkSig(s, pk));
 
+        // Require that there is only a single contract input to prevent
+        // multiple contract UTXOs being settled with a single output
+        require(tx.inputs.length == 1);
+
         // Check that the correct amount is sent
         int minerFee = 1000; // hardcoded fee
         int amount = tx.inputs[this.activeInputIndex].value - minerFee;
@@ -58,7 +62,11 @@ contract Escrow(bytes20 arbiter, bytes20 buyer, bytes20 seller) {
 }
 ```
 
-The contract starts by doing some checks to make sure the transaction is signed by the arbiter. Next up it checks that the full contract balance (`tx.inputs[this.activeInputIndex].value`) is sent to the first output by accessing `tx.outputs[0].value`. Finally it checks that the receiver of that money is either the buyer or the seller using `LockingBytecodeP2PKH` and `tx.outputs[0].lockingBytecode`. Note that we use a hardcoded fee as it is difficult to calculate the exact transaction fee inside the smart contract.
+The contract starts by doing some checks to make sure the transaction is signed by the arbiter. Next up it requires that the escrow UTXO is the only input, and checks that its full value (`tx.inputs[this.activeInputIndex].value`) is sent to the first output by accessing `tx.outputs[0].value`. Finally it checks that the receiver of that money is either the buyer or the seller using `LockingBytecodeP2PKH` and `tx.outputs[0].lockingBytecode`. Note that we use a hardcoded fee as it is difficult to calculate the exact transaction fee inside the smart contract.
+
+:::caution
+A covenant checks the outputs from the point of view of one input. Without the `tx.inputs.length == 1` check, two escrow UTXOs of the same value could be spent in one transaction and both would be satisfied by the same first output, leaving the value of the second one to the arbiter. Whenever a contract compares an output at a fixed index against its own input, limit the number of inputs. A contract that needs exactly one output per input can instead use the output at `this.activeInputIndex`, so that every input checks an output of its own.
+:::
 
 ### Restricting P2SH recipients
 Besides sending money to `P2PKH` addresses, it is also possible to send money to a smart contract (`P2SH`) address. A smart contract address can be used in the same way as a `P2PKH` address (if the script hash is known beforehand), and it can also be used to make sure that money has to be sent back to the current smart contract.
@@ -68,7 +76,8 @@ This is especially effective when used together with time constraints. An exampl
 ```solidity
 contract LastWill(bytes20 inheritor, bytes20 cold, bytes20 hot) {
     function inherit(pubkey pk, sig s) {
-        require(this.age >= 180 days);
+        // 180 days, as a number of blocks (144 blocks per day)
+        require(this.age >= 25920);
         require(hash160(pk) == inheritor);
         require(checkSig(s, pk));
     }
@@ -82,6 +91,10 @@ contract LastWill(bytes20 inheritor, bytes20 cold, bytes20 hot) {
         require(hash160(pk) == hot);
         require(checkSig(s, pk));
 
+        // Require that there is only a single contract input to prevent
+        // multiple contract UTXOs being refreshed into a single output
+        require(tx.inputs.length == 1);
+
         // Check that the correct amount is sent
         int minerFee = 1000; // hardcoded fee
         int amount = tx.inputs[this.activeInputIndex].value - minerFee;
@@ -94,7 +107,7 @@ contract LastWill(bytes20 inheritor, bytes20 cold, bytes20 hot) {
 }
 ```
 
-This contract has three functions, but only the `refresh()` function uses a covenant. Again it performs necessary checks to verify that the transaction is signed by the owner, after which it checks that the entire contract balance is sent. It then uses `tx.inputs[this.activeInputIndex].lockingBytecode` to access its own locking bytecode, which can be used as the locking bytecode of this output. Sending the full value back to the same contract effectively resets the `this.age` counter, so the owner of the contract needs to do this every 180 days.
+This contract has three functions, but only the `refresh()` function uses a covenant. Again it performs necessary checks to verify that the transaction is signed by the owner, after which it requires a single input and checks that the full value of that UTXO is sent. It then uses `tx.inputs[this.activeInputIndex].lockingBytecode` to access its own locking bytecode, which can be used as the locking bytecode of this output. Sending the full value back to the same contract effectively resets the `this.age` counter, so the owner of the contract needs to do this about every 180 days. The time lock is written as a number of blocks, because `this.age` does not take a number of seconds (see [time units](/docs/language/globals#time-units)).
 
 ### Restricting P2PKH and P2SH
 The earlier examples showed sending money to only a single output of either `P2PKH` or `P2SH`. But there's nothing preventing us from writing a contract that can send to multiple outputs, including a combination of `P2PKH` and `P2SH` outputs. A good example is the *Licho's Mecenas* contract that allows you to set up recurring payments where the recipient is able to claim the same amount every month, while the remainder has to be sent back to the contract.
@@ -137,7 +150,7 @@ contract Mecenas(bytes20 recipient, bytes20 funder, int pledge, int period) {
 }
 ```
 
-This contract applies similar techniques as the previous two examples to verify the signature, although in this case it does not matter who the *signer* of the transaction is. Since the outputs are restricted with covenants, there is **no way** someone could call this function to send money **anywhere but to the correct outputs**.
+The `receive()` function applies similar techniques as the previous two examples, but it needs no signature: anyone can call it. Since the outputs are restricted with covenants, there is **no way** someone could call this function to send money **anywhere but to the correct outputs**.
 
 ## Local State
 
@@ -150,6 +163,8 @@ Covenants can also use 'simulated state', where state is kept in the contract sc
 ### Keeping local state in NFTs
 
 When we want to share local state between multiple transactions or contracts, we can use the NFT commitment field in an NFT. This state is accessible in any transaction that includes the NFT.
+
+A contract that reads its state from an NFT has to check the category and capability of that NFT. Anyone can send a UTXO to the contract address, carrying an NFT of their own or none at all, so the commitment alone proves nothing.
 
 #### Example: Streaming Mecenas
 
@@ -164,14 +179,23 @@ contract StreamingMecenas(
     bytes20 recipient,
     bytes20 funder,
     int pledgePerBlock,
+    bytes32 stateCategory,
 ) {
-    function receive() {
+    function receive(pubkey pk, sig s) {
+        // Only the recipient can claim, so nobody else can spend the stream on miner fees
+        require(hash160(pk) == recipient);
+        require(checkSig(s, pk));
+
         // Check that the first output sends to the recipient
         bytes25 recipientLockingBytecode = new LockingBytecodeP2PKH(recipient);
         require(tx.outputs[0].lockingBytecode == recipientLockingBytecode);
 
-        // Read the block height of the previous pledge, kept in the NFT commitment
+        // Only a UTXO holding the mutable state NFT is part of the stream. Anyone can send
+        // other UTXOs (with or without an NFT of their own) to this address
         require(tx.inputs.length == 1);
+        require(tx.inputs[0].tokenCategory == stateCategory + 0x01);
+
+        // Read the block height of the previous pledge, kept in the NFT commitment
         int blockHeightPreviousPledge = int(tx.inputs[0].nftCommitment);
 
         // Check that time has passed and that time locks are enabled
@@ -188,7 +212,7 @@ contract StreamingMecenas(
 
         // If there is not enough left for *another* block after this one,
         // we send the remainder to the recipient. Otherwise we send the
-        // remainder to the recipient and the change back to the contract
+        // pledge to the recipient and the change back to the contract
         if (changeValue <= pledgePerBlock + minerFee) {
             require(tx.outputs[0].value == currentValue - minerFee);
         } else {
@@ -196,8 +220,10 @@ contract StreamingMecenas(
             require(tx.outputs[0].value == pledge);
             require(tx.outputs[1].value == changeValue);
 
-            // Send the change value back to the same smart contract locking bytecode
+            // Send the change value back to the same smart contract locking bytecode,
+            // together with the state NFT (same category and mutable capability)
             require(tx.outputs[1].lockingBytecode == tx.inputs[0].lockingBytecode);
+            require(tx.outputs[1].tokenCategory == tx.inputs[0].tokenCategory);
 
             // Update the block height of the previous pledge, kept in the NFT commitment
             require(tx.outputs[1].nftCommitment == toPaddedBytes(tx.locktime, 8));
@@ -211,7 +237,9 @@ contract StreamingMecenas(
 }
 ```
 
-Instead of having a pledge per 30 day period, we define a pledge per block. At any point in time we can calculate how much money the recipient has earned. Then the covenant **enforces that this amount is withdrawn from the contract**. The remainder is sent to a new stream that **starts at the end of the previous one**. The locktime used for the last withdrawal from the covenant is kept in the local state to calculate the amount of money the recipient has earned over the passed time. This process of changing the local state in the NFT associated with the smart contract UTXO can be applied to the new stream until the money in the stream runs out.
+Instead of having a pledge per 30 day period, we define a pledge per block. At any point in time we can calculate how much money the recipient has earned. Then the covenant **enforces that this amount is withdrawn from the contract**. The remainder is sent to a new stream that **starts at the end of the previous one**, together with the state NFT. The locktime used for the last withdrawal from the covenant is kept in the local state to calculate the amount of money the recipient has earned over the passed time. This process of changing the local state in the NFT associated with the smart contract UTXO can be applied to the new stream until the money in the stream runs out.
+
+Two things differ from the regular Mecenas contract. The stream is funded by sending BCH to the contract together with a mutable NFT of the `stateCategory`, with the starting block height as its 8-byte commitment. The `stateCategory` is passed to the constructor with its [byte order swapped](/docs/design/cashtokens#tokencategory-encoding). And `receive()` requires a signature of the recipient: every claim pays a miner fee out of the stream, so if anyone could claim, anyone could spend the stream on fees by claiming every block.
 
 :::tip
 We use `tx.locktime` to introspect the value of the timelock, and to write the value to the contract local state: the NFT commitment field.
@@ -234,9 +262,9 @@ VM numbers follow Script Number format (A.K.A. CSCriptNum), to convert VM number
 
 ### Issuing NFTs as receipts
 
-A covenant that manages funds (BCH + fungible tokens of a certain category) which are pooled together from different people often wants to enable its participants to also exit the covenants with their funds. It would be incredibly hard to continuously update a data structure to keep track of which address contributed how much in the local state of the contract. A much better solution is to issue receipts each time funds are added to the pool! This way the contract does not have a 'global view' of who owns what at any time, but it can validate the receipts when invoking a withdrawal.
+A covenant that manages funds which are pooled together from different people often wants to enable its participants to also exit the covenants with their funds. It would be incredibly hard to continuously update a data structure to keep track of which address contributed how much in the local state of the contract. A much better solution is to issue receipts each time funds are added to the pool! This way the contract does not have a 'global view' of who owns what at any time, but it can validate the receipts when invoking a withdrawal.
 
-Technically this happens by minting a new NFT, with in the commitment field the amount of satoshis or fungible tokens that were contributed to the pool, and sending this to the address of the contributor.
+Technically this happens by minting a new NFT, with in the commitment field the amount of satoshis that were contributed to the pool, and sending this to the address of the contributor.
 
 :::tip
 Minting NFT receipts allows the contract to offload state to an NFT held by a user. By default, these receipts are easily transferable and tradable because they are generic NFTs.
@@ -247,50 +275,36 @@ Let's take a look at an example contract called `PooledFunds` which has two cont
 
 ```solidity
 // Immutable NFT Commitment User-Receipt
-// bytes1 actionIdentifier
-// bytes8 amountSatsAdded | amountTokensAdded
+// bytes8 amountSatsAdded
 
-contract PooledFunds(
-) {
-    function addFunds(
-    ) {
-        // Require the covenant contract always lives at index zero with a minting NFT
+contract PooledFunds() {
+    function addFunds() {
+        // Require the covenant contract always lives at index zero with a minting NFT,
+        // and that only its BCH balance changes
         require(this.activeInputIndex == 0);
         require(tx.outputs[0].lockingBytecode == tx.inputs[0].lockingBytecode);
         require(tx.outputs[0].tokenCategory == tx.inputs[0].tokenCategory);
+        require(tx.outputs[0].nftCommitment == tx.inputs[0].nftCommitment);
+        require(tx.outputs[0].tokenAmount == tx.inputs[0].tokenAmount);
 
-        // Now it is convenient to calculate the amount added to the pool of funds
+        // Calculate the amount added to the pool of funds, and place a minimum on it
         int amountSatsAdded = tx.outputs[0].value - tx.inputs[0].value;
-        int amountTokensAdded = tx.outputs[0].tokenAmount - tx.inputs[0].tokenAmount;
+        require(amountSatsAdded > 10000);
 
-        // Require either BCH or fungible tokens to contributed, not both at once
-        require(amountSatsAdded == 0 || amountTokensAdded == 0);
-
-        // Determine whether BCH or fungible tokens were contributed to the pool
-        bytes receiptCommitment = 0x;
-        if (amountTokensAdded > 0) {
-            // Require 1000 sats to pay for future withdrawal fee
-            require(amountSatsAdded == 1000);
-            receiptCommitment = 0x01 + toPaddedBytes(amountTokensAdded, 8);
-        } else {
-            // Place a minimum on the amount of funds that can be added
-            // Implicitly requires tx.outputs[0].value > tx.inputs[0].value
-            require(amountSatsAdded > 10000);
-            receiptCommitment = 0x00 + toPaddedBytes(amountSatsAdded, 8);
-        }
-
-        // Require there to be at most three outputs so no additional NFTs can be minted
-        require(tx.outputs.length <= 3);
-
-        // 2nd output contains NFT receipt for the funds added to the pool
-        // Get the tokenCategory of the minting NFT without the minting capability added
-        bytes tokenCategoryReceipt = tx.inputs[0].tokenCategory.split(32)[0];
+        // 2nd output contains the NFT receipt for the funds added to the pool
+        // Get the tokenCategory of the minting NFT without the minting capability added,
+        // which is the tokenCategory of an immutable NFT
+        bytes32 tokenCategoryReceipt = tx.inputs[0].tokenCategory.split(32)[0];
         require(tx.outputs[1].tokenCategory == tokenCategoryReceipt);
+        require(tx.outputs[1].tokenAmount == 0);
 
         // The receipt NFT is sent back to the same address of the first user's input
         // The NFT commitment of the receipt contains what was added to the pool
         require(tx.outputs[1].lockingBytecode == tx.inputs[1].lockingBytecode);
-        require(tx.outputs[1].nftCommitment == receiptCommitment);
+        require(tx.outputs[1].nftCommitment == toPaddedBytes(amountSatsAdded, 8));
+
+        // Require there to be at most three outputs so no additional NFTs can be minted
+        require(tx.outputs.length <= 3);
 
         // A 3rd output for change is allowed
         if (tx.outputs.length == 3) {
@@ -298,45 +312,43 @@ contract PooledFunds(
             require(tx.outputs[2].tokenCategory == 0x);
         }
     }
-    function withdrawFunds(
-    ) {
-        // Require the covenant contract always lives at index zero with a minting NFT
+
+    function withdrawFunds() {
+        // Require the covenant contract always lives at index zero with a minting NFT,
+        // and that only its BCH balance changes
         require(this.activeInputIndex == 0);
         require(tx.outputs[0].lockingBytecode == tx.inputs[0].lockingBytecode);
         require(tx.outputs[0].tokenCategory == tx.inputs[0].tokenCategory);
+        require(tx.outputs[0].nftCommitment == tx.inputs[0].nftCommitment);
+        require(tx.outputs[0].tokenAmount == tx.inputs[0].tokenAmount);
 
-        // Accept NFT of the correct category as input index1
-        // Validate by checking the tokenCategory without capability
-    	bytes tokenCategoryReceipt = tx.inputs[0].tokenCategory.split(32)[0];
+        // Accept an NFT receipt of the correct category as input index 1
+        // Validate by checking the tokenCategory without capability, and the length of the commitment
+        // (fungible tokens of the category have the same tokenCategory, but no commitment)
+        bytes32 tokenCategoryReceipt = tx.inputs[0].tokenCategory.split(32)[0];
         require(tx.inputs[1].tokenCategory == tokenCategoryReceipt);
+        require(tx.inputs[1].nftCommitment.length == 8);
 
         // Read the amount that was contributed to the pool from the NFT commitment
-        bytes nftCommitmentData = tx.inputs[1].nftCommitment;
-        bytes actionIdentifier, bytes amountToWithdrawBytes = nftCommitmentData.split(1);
-        int amountToWithdraw = int(amountToWithdrawBytes);
+        int amountToWithdraw = int(tx.inputs[1].nftCommitment);
 
-        if (actionIdentifier == 0x01) {
-            // Require the pool's token balance to decrease with the amount initially contributed
-            require(tx.outputs[0].tokenAmount == tx.inputs[0].tokenAmount - amountToWithdraw);
-        } else {
-            // Require the pool's BCH balance to decrease with the amount initially contributed
-            require(tx.outputs[0].value == tx.inputs[0].value - amountToWithdraw);
-        }
+        // Require the pool's BCH balance to decrease with the amount initially contributed
+        require(tx.outputs[0].value == tx.inputs[0].value - amountToWithdraw);
 
         // Require there are exactly two outputs so no additional NFTs can be minted
         require(tx.outputs.length == 2);
 
-        // Require the amount to withdraw minus fee is sent to the same address of the first user's input
+        // Require the amount to withdraw minus fee is sent to the address that held the receipt
         require(tx.outputs[1].lockingBytecode == tx.inputs[1].lockingBytecode);
         require(tx.outputs[1].value == amountToWithdraw - 1000);
 
-        // require that the receipt NFT is burned
+        // Require that the receipt NFT is burned
         require(tx.outputs[1].tokenCategory == 0x);
     }
 }
 ```
 
-All outputs of the `PooledFunds` contract need to be carefully controlled in the contract code so no additional NFTs can be minted in other outputs, as this would allow 'fake' receipts to be created. The user receipt NFTs only differ from the covenant's minting NFT in that there is no minting capability added to the token's categoryID when calling `.tokenCategory`. At withdrawal, the receipt needs to be validated, and then the NFT commitment data is read to understand the contents of the receipt. In the current contract the receipt NFT also needs to be burned (simply not re-created in the outputs) ensuring the same receipt cannot be used to withdraw twice.
+All outputs of the `PooledFunds` contract need to be carefully controlled in the contract code so no additional NFTs can be minted in other outputs, as this would allow 'fake' receipts to be created. The recreated pool output is pinned on all of its fields except the `value`, which is the one thing each function is meant to change. Both functions read the pool's minting NFT, so BCH sent to the contract address without it cannot be spent. The user receipt NFTs only differ from the covenant's minting NFT in that there is no minting capability added to the token's categoryID when calling `.tokenCategory`. At withdrawal, the receipt needs to be validated by its category and by the length of its commitment, since fungible tokens of the same category have the same `tokenCategory` as an immutable NFT. Then the NFT commitment data is read to understand the contents of the receipt. In the current contract the receipt NFT also needs to be burned (simply not re-created in the outputs) ensuring the same receipt cannot be used to withdraw twice.
 
 :::caution
 With contracts holding minting NFTs, all outputs need to be carefully controlled in the covenant contract code, so no additional (minting) NFTs can un-intentionally be created in other outputs.

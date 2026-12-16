@@ -471,6 +471,10 @@ contract Mecenas(bytes20 recipient, bytes20 funder, int pledge, int period) {
 }
 ```
 
+:::caution
+This is the historical 0.7.0 version of the example. It allows multiple contract UTXOs to be combined in a single transaction, where one set of outputs satisfies all of them. Use the current version on the [Examples page](/docs/language/examples#lichos-mecenas), which requires `tx.inputs.length == 1`.
+:::
+
 ## v0.5 to v0.6
 ### cashc compiler
 The exports for library usage of `cashc` have been updated. All utility-type exports have been moved to the `@cashscript/utils` package, but they are still accessible from the `utils` export from `cashc`. Note that the recommended use of `cashc` is still the CLI, not the NPM package.

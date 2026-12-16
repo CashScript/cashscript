@@ -38,7 +38,7 @@ The obvious way to recognise another contract is by its locking bytecode: instan
 - Anyone can send funds to a contract address, so a matching locking bytecode does not prove that the input is the *instance* you deployed. A fake copy of your treasury with an empty balance has exactly the same locking bytecode as the real one.
 - It cannot express mutual dependencies. If contract A embeds B's bytecode and B embeds A's, each address depends on the other and neither can be computed.
 
-Token categories solve both problems. A token category can only be created in a [genesis transaction](/docs/guides/deployment#token-ids-and-vout0-utxos), and new NFTs of that category can only be created by a minting NFT. Nobody can forge a token of your category, so **holding a token of the category proves membership of the system**. And since the category ID is known before any contract is instantiated, every contract can take it as a constructor argument without creating a dependency cycle.
+Token categories solve both problems. A token category can only be created in a [genesis transaction](/docs/guides/deployment#token-ids-and-vout0-utxos), and new NFTs of that category can only be created by a minting NFT. Nobody can forge a token of your category, so **holding an NFT of the category, with the expected capability and commitment, proves membership of the system**. And since the category ID is known before any contract is instantiated, every contract can take it as a constructor argument without creating a dependency cycle.
 
 ### Tracking NFTs
 
@@ -50,7 +50,7 @@ The NFT a contract UTXO carries to identify itself is called its **tracking NFT*
 | Capability | What the contract is allowed to do: `minting` for contracts that create new tokens, `mutable` for contracts that update their state, `none` for contracts whose identity and state never change. |
 | Commitment | Which contract this is within the system (an identifier), its state, or both. |
 
-The `tokenCategory` introspection value [includes the capability](/docs/design/cashtokens#tokencategory-contains-the-nft-capability), so a single comparison authenticates the category and the capability at once:
+The `tokenCategory` introspection value [includes the capability](/docs/design/cashtokens#tokencategory-contains-the-nft-capability), so a single comparison authenticates the category and the capability at once. A comparison against the bare 32-byte category matches an immutable NFT, but it also matches a UTXO that only holds fungible tokens of that category, so an immutable NFT is authenticated together with its commitment:
 
 ```solidity
 // The treasury: a mutable NFT of the system category
@@ -75,6 +75,7 @@ function isRecreatedUnchanged(int index) returns (bool) {
     require(tx.outputs[index].lockingBytecode == tx.inputs[index].lockingBytecode);
     require(tx.outputs[index].tokenCategory == tx.inputs[index].tokenCategory);
     require(tx.outputs[index].nftCommitment == tx.inputs[index].nftCommitment);
+    require(tx.outputs[index].tokenAmount == tx.inputs[index].tokenAmount);
     return tx.outputs[index].value == tx.inputs[index].value;
 }
 ```
@@ -103,14 +104,18 @@ contract Treasury() {
         // Input 1 must be a function contract: an immutable NFT of the treasury's own category
         bytes32 category = tx.inputs[0].tokenCategory.split(32)[0];
         require(tx.inputs[1].tokenCategory == category);
+
+        // Fungible tokens of the category read as the same 32 bytes as an immutable NFT, so also
+        // require the one-byte function identifier that only a function contract NFT carries
+        require(tx.inputs[1].nftCommitment.length == 1);
     }
 }
 ```
 
-Everything else, including the value and the state of the recreated treasury, is left to the function contract. The treasury can trust it because only the genesis transaction created immutable NFTs of this category, and the treasury's own NFT is `mutable` rather than `minting`, so no further ones can ever be created.
+Everything else, including the value and the state of the recreated treasury, is left to the function contract. The treasury can trust it because only the genesis transaction created immutable NFTs of this category, and the treasury's own NFT is `mutable` rather than `minting`, so no further ones can ever be created. It also requires the one-byte commitment of a function contract, so fungible tokens of the category do not qualify. The example assumes the treasury itself holds no fungible tokens.
 
 :::caution
-The treasury accepts *any* immutable NFT of its category as a function contract. This only holds up if every immutable NFT of the category is a trusted contract. Never hand out immutable NFTs of the system category to users as receipts or role tokens, unless they carry a distinguishable commitment that the top-level covenant explicitly rejects. Giving user-facing tokens a category of their own is the simpler option.
+The treasury accepts *any* immutable NFT of its category with a one-byte commitment as a function contract. This only holds up if every immutable NFT of the category is a trusted contract. Never hand out immutable NFTs of the system category to users as receipts or role tokens, unless they carry a distinguishable commitment that the top-level covenant explicitly rejects. Giving user-facing tokens a category of their own is the simpler option.
 :::
 
 ### The Function Contracts
@@ -151,9 +156,12 @@ contract Withdraw(bytes32 category, bytes32 adminCategory, int maxWithdrawal) {
         require(tx.inputs[0].tokenCategory == category + 0x01);
         require(isRecreatedUnchanged(1));
 
-        // Authenticate the caller: input 2 holds the admin role token, and it is not burned
+        // Authenticate the caller: input 2 holds the admin role token (an immutable NFT of the
+        // admin category with commitment 0x01), and it is not burned
         require(tx.inputs[2].tokenCategory == adminCategory);
+        require(tx.inputs[2].nftCommitment == 0x01);
         require(tx.outputs[2].tokenCategory == adminCategory);
+        require(tx.outputs[2].nftCommitment == 0x01);
 
         // The rule this function enforces: withdraw at most maxWithdrawal per transaction...
         int withdrawn = tx.inputs[0].value - tx.outputs[0].value;
@@ -210,7 +218,9 @@ const treasuryUtxo = treasuryUtxos.find(utxo => utxo.token?.category === categor
 const withdrawUtxo = withdrawUtxos.find(
   utxo => utxo.token?.category === category && utxo.token?.nft?.commitment === '02',
 );
-const adminUtxo = adminUtxos.find(utxo => utxo.token?.category === adminCategory);
+const adminUtxo = adminUtxos.find(
+  utxo => utxo.token?.category === adminCategory && utxo.token?.nft?.commitment === '01',
+);
 
 // Compute the new treasury state
 const amount = 50_000n;
@@ -233,9 +243,9 @@ const txBuilder = new TransactionBuilder({ provider })
 
 ## Role Tokens
 
-The `Withdraw` contract does not check a signature. It checks that the transaction spends an NFT of the `adminCategory`: a **role token**. Whoever holds that NFT is the administrator. Compared to a hardcoded public key, this has several advantages:
+The `Withdraw` contract does not check a signature. It checks that the transaction spends an NFT of the `adminCategory` with commitment `0x01`: a **role token**. Whoever holds that NFT is the administrator. Compared to a hardcoded public key, this has several advantages:
 
-- **Cheaper and simpler.** A category comparison costs a few bytes and no signature check, and there is no signature to be tricked into covering the wrong outputs.
+- **Cheaper and simpler.** A category and commitment comparison costs a few bytes and no signature check, and there is no signature to be tricked into covering the wrong outputs.
 - **Transferable and revocable.** The role can be handed over by sending the NFT, and given up by burning it, without touching the contracts that check it.
 - **Composable.** The NFT can be held by another contract. A 2-of-3 multisig, a timelock or a governance contract can hold the admin token, and the treasury's function contracts never need to know. Jedex uses this to let a separate covenant manage the liquidity provider's admin token.
 
@@ -258,6 +268,8 @@ contract PriceOracle(pubkey oraclePk) {
         require(this.activeInputIndex == 0);
         require(tx.outputs[0].lockingBytecode == tx.inputs[0].lockingBytecode);
         require(tx.outputs[0].tokenCategory == tx.inputs[0].tokenCategory);
+        require(tx.outputs[0].value == tx.inputs[0].value);
+        require(tx.outputs[0].tokenAmount == tx.inputs[0].tokenAmount);
 
         // Only accept newer messages signed by the oracle
         require(checkDataSig(oracleSig, message, oraclePk));
@@ -284,6 +296,8 @@ require(tx.inputs[2].tokenCategory == oracleCategory + 0x01);
 int price = int(tx.inputs[2].nftCommitment.split(4)[1]);
 ```
 
+The signed message is not bound to a feed: every `PriceOracle` instance with the same `oraclePk` accepts it. Use one oracle key per feed, or include a feed identifier in the message and check it.
+
 The oracle needs no knowledge of the contracts that read it. This is how ParyonUSD's price contract feeds every loan function, and it is the same mechanism that lets the `Withdraw` function read and update the treasury's state.
 
 ## Token Sidecars
@@ -300,14 +314,21 @@ contract TokenSidecar() {
         require(tx.inputs[this.activeInputIndex].outpointTransactionHash == tx.inputs[parentIndex].outpointTransactionHash);
         require(tx.inputs[this.activeInputIndex].outpointIndex == tx.inputs[parentIndex].outpointIndex + 1);
 
-        // Follow the parent: recreate this sidecar right after it, with its tokens
+        // The pair only stays coupled if the parent is recreated right before this sidecar
+        require(tx.outputs[parentIndex].lockingBytecode == tx.inputs[parentIndex].lockingBytecode);
+        require(tx.outputs[parentIndex].tokenCategory == tx.inputs[parentIndex].tokenCategory);
+
+        // Follow the parent: recreate this sidecar right after it, holding the same token category.
+        // The token amount is left to the parent's function contracts, which must constrain it
         require(tx.outputs[this.activeInputIndex].lockingBytecode == tx.inputs[this.activeInputIndex].lockingBytecode);
         require(tx.outputs[this.activeInputIndex].tokenCategory == tx.inputs[this.activeInputIndex].tokenCategory);
+        require(tx.outputs[this.activeInputIndex].nftCommitment == tx.inputs[this.activeInputIndex].nftCommitment);
+        require(tx.outputs[this.activeInputIndex].value == tx.inputs[this.activeInputIndex].value);
     }
 }
 ```
 
-The parent performs the mirror image of the outpoint check on the input after it, so neither can be spent without the other.
+The parent performs the mirror image of the outpoint check on the input after it, so neither can be spent without the other. This sidecar requires its parent to be recreated, which fits a parent that always persists. For a parent that can be closed, such as a loan, the sidecar should instead be recreated only when its parent is, as ParyonUSD's loan sidecar does.
 
 ## Child Covenants
 
@@ -331,7 +352,7 @@ Authenticating by category rather than by bytecode makes it possible to *upgrade
 
 ## Design Checklist
 
-- Every contract authenticates its neighbours by `tokenCategory` (which includes the capability) and, where relevant, by `nftCommitment`. Locking bytecode checks are an addition, not a replacement.
+- Every contract authenticates its neighbours by `tokenCategory` (which includes the capability). An immutable NFT is also authenticated by its `nftCommitment`, since the bare category matches fungible-only UTXOs as well. Locking bytecode checks are an addition, not a replacement.
 - Every contract that should persist enforces its own recreation: `lockingBytecode`, `tokenCategory`, `nftCommitment`, `value` and, for categories with fungible tokens, `tokenAmount`.
 - Every token in the system category has exactly one meaning. A user-facing token either has a different commitment prefix that every contract rejects, or a category of its own.
 - Contracts with a `minting` NFT account for every output, so no unexpected NFTs of the system category can be created.

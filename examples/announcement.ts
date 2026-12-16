@@ -1,13 +1,12 @@
-import { Contract, Output, randomUtxo, TransactionBuilder } from 'cashscript';
+import { Contract, MockNetworkProvider, Output, randomUtxo, TransactionBuilder } from 'cashscript';
 import { compileFile } from 'cashc';
 import { stringify } from '@bitauth/libauth';
 import { URL } from 'url';
-import { MockNetworkProvider } from 'cashscript/dist';
 
 // Compile the Announcement contract to an artifact object
 const artifact = compileFile(new URL('announcement.cash', import.meta.url));
 
-// Initialise a network provider for network operations on MAINNET
+// Use the p2sh20 contract type
 const contractType = 'p2sh20';
 
 // Once you're ready to send transactions on a real network (like chipnet or mainnet), use the ElectrumNetworkProvider
@@ -51,7 +50,7 @@ const transactionBuilder = new TransactionBuilder({ provider });
 
 transactionBuilder.addInput(contractInputUtxo, contract.unlock.announce());
 transactionBuilder.addOpReturnOutput(['0x6d02', str]);
-if (changeAmount > 1000n) transactionBuilder.addOutput(contractChangeOutput);
+if (changeAmount >= minerFee) transactionBuilder.addOutput(contractChangeOutput);
 
 const tx = await transactionBuilder.send();
 
