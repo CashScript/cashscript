@@ -826,6 +826,13 @@ export const fixtures: Fixture[] = [
           'announce',
           [],
           new BlockNode([
+            new RequireNode(
+              new BinaryOpNode(
+                new NullaryOpNode(NullaryOperator.INPUT_COUNT),
+                BinaryOperator.EQ,
+                new IntLiteralNode(1n),
+              ),
+            ),
             new VariableDefinitionNode(
               new BytesType(),
               [],
