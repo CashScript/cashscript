@@ -88,6 +88,7 @@
         "hodl",
         "hodling",
         "htlc",
+        "ifdup",
         "incentivise",
         "INPUTBYTECODE",
         "INPUTINDEX",
@@ -239,6 +240,7 @@
         "c0ffee",
         "cashcompiler",
         "cashninjas",
+        "cashtoo",
         "chaingraph",
         "cherian",
         "CSCriptNum",
@@ -263,6 +265,7 @@
         "outputnulldata",
         "outputp",
         "pako",
+        "paryon",
         "paryonusd",
         "paytaca",
         "popd",
@@ -316,6 +319,7 @@
         // Do not spellcheck vendor code
         "**/node_modules/**",
         "**/supporters.tsx",
+        "benchmarks/compiler/fixtures/**",
     ],
     "ignoreRegExpList": [
         "bitcoincash:.*",

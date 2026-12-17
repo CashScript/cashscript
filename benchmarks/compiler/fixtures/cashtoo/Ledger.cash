@@ -1,0 +1,126 @@
+pragma cashscript >=0.14.0;
+
+bytes constant TAG_UPDATE = 0x01;
+bytes constant TAG_SETTLE = 0x02;
+
+// Precondition: genesis created exactly one mutable NFT of the category and
+// no fungibles. Its only possible descendant is pinned here, so no survivor.
+function verifyStateTermination(bytes tokenCategory) {
+    if (tx.inputs[this.activeInputIndex].tokenCategory == tokenCategory) {
+        require(tx.outputs[this.activeInputIndex].tokenCategory == tokenCategory,
+                "Close or Settle: channel NFT not terminated.");
+        require(tx.outputs[this.activeInputIndex].lockingBytecode == 0x6a, // OP_RETURN
+                "Close or Settle: channel NFT not terminated.");
+        require(tx.outputs[this.activeInputIndex].value == 0,
+                "Close or Settle: channel NFT not terminated.");
+    }
+}
+
+function parseStateCommitment(bytes stateCommitment) returns (int, bytes32) {
+    bytes counter, bytes digest = stateCommitment.split(4);
+    return int(counter), unsafe_bytes32(digest);
+}
+
+// Rebuilds a preimage over the consumed input prefix [0..m) and the produced
+// output prefix [0..n). The bounds in Settle imply m > i and n > i (this
+// ledger's input and its burn carry tokens, so neither can be the tokenless
+// uncovered slot): the input position is pinned in the contract, and the
+// signer can balance the shape from the preimage alone:
+//   sum(outputs[0..n)) == sum(input values[0..m)) - agreed pot-fee.
+// Every token-bearing input and output is covered, so in a batch each
+// signer's check sees every pot.
+function settlementHash(bytes ledgerTokenCategory, int counter, int m, int n) returns (bytes32) {
+    bytes pre = TAG_SETTLE + ledgerTokenCategory
+              + toPaddedBytes(counter, 4) + toPaddedBytes(m, 4) + toPaddedBytes(n, 4);
+
+    // input prefix: value + category; the category identifies the channel and
+    // its script, so committing the script would add bytes for no gain
+    for (int j = 0; j < m; j++) {
+        pre = pre + (toPaddedBytes(tx.inputs[j].value, 9)
+                  + toPaddedBytes(tx.inputs[j].tokenCategory.length, 4) + tx.inputs[j].tokenCategory);
+    }
+
+    for (int k = 0; k < n; k++) {
+        pre = pre + (toPaddedBytes(tx.outputs[k].value, 9)
+                  + toPaddedBytes(tx.outputs[k].tokenCategory.length, 4) + tx.outputs[k].tokenCategory
+                  + toPaddedBytes(tx.outputs[k].nftCommitment.length, 4) + tx.outputs[k].nftCommitment
+                  + toPaddedBytes(tx.outputs[k].tokenAmount, 9)
+                  + toPaddedBytes(tx.outputs[k].lockingBytecode.length, 4) + tx.outputs[k].lockingBytecode);
+    }
+    return sha256(pre);
+}
+
+contract Ledger(
+    bytes33 ledgerTokenCategory, // 33 bytes, mutable capability appended
+    int delay,                   // raw OP_CSV operand: 1..65535 blocks
+    pubkey pubkeyA,
+    pubkey pubkeyB
+) {
+    function Update(
+        int nextCounter,         // signer: refuse < 1 or > 2147483647
+        bytes32 nextDigest,
+        datasig sigA,
+        datasig sigB
+    ) {
+        require(tx.inputs[this.activeInputIndex].tokenCategory == ledgerTokenCategory,
+                "Update: identity mismatch, use Close to recover");
+
+        int counter, bytes32 unused digest =
+            parseStateCommitment(tx.inputs[this.activeInputIndex].nftCommitment);
+        require(nextCounter > counter, "Update: commitment must advance");
+
+        bytes4 nextCounterSerialized = toPaddedBytes(nextCounter, 4);
+        require(tx.outputs[this.activeInputIndex].nftCommitment ==
+                nextCounterSerialized + nextDigest, "Update: commitment mismatch");
+
+        require(tx.outputs[this.activeInputIndex].lockingBytecode ==
+                tx.inputs[this.activeInputIndex].lockingBytecode, "Update: channel self-preservation");
+        require(tx.outputs[this.activeInputIndex].tokenCategory ==
+                tx.inputs[this.activeInputIndex].tokenCategory, "Update: channel self-preservation");
+        require(tx.outputs[this.activeInputIndex].value ==
+                tx.inputs[this.activeInputIndex].value, "Update: channel self-preservation");
+
+        // predecessor absent on purpose: enables binding onto any earlier state
+        bytes message = TAG_UPDATE + ledgerTokenCategory + nextCounterSerialized + nextDigest;
+        require(checkDataSig(sigA, message, pubkeyA), "Update: bad signature A");
+        require(checkDataSig(sigB, message, pubkeyB), "Update: bad signature B");
+    }
+
+    // padding buys operation-cost budget for large shapes
+    function Settle(bytes unused padding, int m, int n) {
+        require(tx.inputs[this.activeInputIndex].tokenCategory == ledgerTokenCategory,
+                "Settle: identity mismatch, use Close to recover");
+
+        // m > i and n > i are implied by the bounds below: this ledger's input
+        // (identity check) and its burn (termination check) carry a token, so
+        // neither can be the one tokenless uncovered slot. Do not remove the
+        // identity, termination or tokenless checks without restoring these.
+        console.log("Settle note: m and n must each be greater than this input's index");
+
+        require(tx.inputs.length <= m + 1, "Settle: too many inputs");
+        require(tx.outputs.length <= n + 1, "Settle: too many outputs");
+        if (tx.inputs.length == m + 1) {
+            require(tx.inputs[m].tokenCategory == 0x, "Settle: fee input must be tokenless");
+        }
+        if (tx.outputs.length == n + 1) {
+            require(tx.outputs[n].tokenCategory == 0x, "Settle: change output must be tokenless");
+        }
+
+        verifyStateTermination(ledgerTokenCategory);
+
+        int counter, bytes32 digest =
+            parseStateCommitment(tx.inputs[this.activeInputIndex].nftCommitment);
+        require(settlementHash(ledgerTokenCategory, counter, m, n) == digest,
+                "Settle: shape does not match commitment");
+
+        require(this.age >= delay, "Settle: grace period not expired");
+    }
+
+    function Close(sig sigA, sig sigB) {
+        // No identity check: also sweeps airdrops sent to the contract address.
+        verifyStateTermination(ledgerTokenCategory);
+
+        require(checkSig(sigA, pubkeyA), "Close: bad signature A");
+        require(checkSig(sigB, pubkeyB), "Close: bad signature B");
+    }
+}

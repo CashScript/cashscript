@@ -4,6 +4,8 @@
   "type": "module",
   "packageManager": "pnpm@12.25.1",
   "devDependencies": {
+    "@bitauth/libauth": "^3.1.0-next.8",
+    "@paryonusd/contracts": "1.1.0",
     "@types/node": "^24.19.4",
     "cspell": "^10.7.0",
     "oxfmt": "0.81.0",
@@ -15,10 +17,11 @@
   },
   "scripts": {
     "test": "pnpm -r --filter './packages/*' run test",
-    "lint": "pnpm -r --filter './packages/*' run lint",
+    "lint": "pnpm -r --filter './packages/*' run lint && oxlint benchmarks/compiler",
     "typecheck": "tsc --noEmit",
-    "format": "oxfmt \"packages/*/*.ts\" \"packages/*/src/**/*.ts\" \"packages/*/test/**/*.ts\"",
-    "format:check": "oxfmt --check \"packages/*/*.ts\" \"packages/*/src/**/*.ts\" \"packages/*/test/**/*.ts\"",
+    "format": "oxfmt \"packages/*/*.ts\" \"packages/*/src/**/*.ts\" \"packages/*/test/**/*.ts\" \"benchmarks/compiler/*.ts\"",
+    "format:check": "oxfmt --check \"packages/*/*.ts\" \"packages/*/src/**/*.ts\" \"packages/*/test/**/*.ts\" \"benchmarks/compiler/*.ts\"",
+    "bench:compiler": "tsx benchmarks/compiler/run.ts",
     "examples": "tsx examples/p2pkh.ts && tsx examples/transfer_with_timeout.ts && tsx examples/hodl_vault.ts",
     "postinstall": "pnpm build",
     "spellcheck": "cspell lint '**' --no-progress --must-find-files",
