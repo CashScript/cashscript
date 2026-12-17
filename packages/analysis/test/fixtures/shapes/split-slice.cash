@@ -1,0 +1,14 @@
+// split, slice, tuple destructuring and casts on introspection values
+contract SplitSlice(bytes32 category) {
+    function spend() {
+        bytes32 id, bytes capability = tx.inputs[0].tokenCategory.split(32);
+        require(id == category);
+        require(capability == 0x01);
+        bytes state = tx.inputs[0].nftCommitment;
+        bytes1 tag, bytes rest = state.split(1);
+        require(tag == 0x07);
+        int counter = int(rest.slice(0, 4));
+        require(int(tx.outputs[0].nftCommitment.slice(1, 5)) == counter + 1);
+        require(tx.outputs[0].nftCommitment.length == 5);
+    }
+}

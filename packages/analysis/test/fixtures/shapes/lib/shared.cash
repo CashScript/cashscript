@@ -1,0 +1,6 @@
+int constant DUST = 1000;
+bytes1 constant MUTABLE = 0x01;
+
+function keepsState(int index) {
+    require(tx.outputs[index].nftCommitment == tx.inputs[index].nftCommitment);
+}

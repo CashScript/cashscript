@@ -1,0 +1,7 @@
+// input 1 is identified by its category and its commitment
+contract RoleCommitment(bytes32 adminCategory) {
+    function spend() {
+        require(tx.inputs[1].tokenCategory == adminCategory);
+        require(tx.inputs[1].nftCommitment == 0x01);
+    }
+}

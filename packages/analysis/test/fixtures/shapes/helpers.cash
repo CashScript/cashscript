@@ -1,0 +1,16 @@
+// Helper functions with requires, one returning a bool used inside require
+function requireNoToken(int index) {
+    require(tx.outputs[index].tokenCategory == 0x);
+}
+
+function recreated(int index) returns (bool) {
+    require(tx.outputs[index].lockingBytecode == tx.inputs[index].lockingBytecode);
+    return tx.outputs[index].value == tx.inputs[index].value;
+}
+
+contract Helpers() {
+    function spend() {
+        requireNoToken(1);
+        require(recreated(this.activeInputIndex));
+    }
+}

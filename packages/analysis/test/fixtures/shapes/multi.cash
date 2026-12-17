@@ -1,0 +1,19 @@
+// Several functions in one contract
+contract Multi(pubkey owner, bytes20 heir) {
+    function spend(sig s) {
+        require(checkSig(s, owner));
+    }
+
+    function inherit(pubkey pk, sig s) {
+        require(this.age >= 1000);
+        require(hash160(pk) == heir);
+        require(checkSig(s, pk));
+    }
+
+    function refresh(sig s) {
+        require(checkSig(s, owner));
+        require(tx.inputs.length == 1);
+        require(tx.outputs[0].lockingBytecode == tx.inputs[0].lockingBytecode);
+        require(tx.outputs[0].value == tx.inputs[0].value - 500);
+    }
+}

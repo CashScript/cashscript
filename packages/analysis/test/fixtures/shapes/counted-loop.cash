@@ -1,0 +1,16 @@
+// A counted loop over the outputs from a fixed index, and an unrolled constant loop
+contract CountedLoop(bytes32 category) {
+    function spend() {
+        int i = 2;
+        while (i < tx.outputs.length) {
+            require(tx.outputs[i].tokenCategory != category + 0x02);
+            i = i + 1;
+        }
+        int j = 0;
+        while (j < 2) {
+            require(tx.outputs[j].value >= 1000);
+            j = j + 1;
+        }
+        require(tx.outputs.length <= 6);
+    }
+}

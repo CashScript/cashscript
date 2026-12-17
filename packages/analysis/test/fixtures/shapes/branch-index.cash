@@ -1,0 +1,12 @@
+// An output index assigned in a branch
+contract BranchIndex(bytes20 owner) {
+    function spend(bool closing) {
+        int changeIndex = 1;
+        if (closing) {
+            changeIndex = 0;
+        } else {
+            require(tx.outputs[0].lockingBytecode == tx.inputs[this.activeInputIndex].lockingBytecode);
+        }
+        require(tx.outputs[changeIndex].lockingBytecode == new LockingBytecodeP2PKH(owner));
+    }
+}

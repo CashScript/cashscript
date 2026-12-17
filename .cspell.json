@@ -36,6 +36,7 @@
         "cashaddress",
         "cashc",
         "cashlibs",
+        "cashcheck",
         "cashscript",
         "cashtokens",
         "castable",
@@ -193,6 +194,7 @@
         "startup",
         "standardness",
         "tagline",
+        "taskkill",
         "teardown",
         "tendo",
         "timeout",
@@ -313,6 +315,7 @@
         "**/build/**",
         "**/.docusaurus/**",
         "**/grammar/**",
+        "**/__snapshots__/**",
         // Do not spellcheck vendor code
         "**/node_modules/**",
         "**/supporters.tsx",

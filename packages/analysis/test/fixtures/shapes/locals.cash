@@ -1,0 +1,13 @@
+// Locals: constant and copy propagation, reassignment
+contract Locals(bytes32 category) {
+    function spend() {
+        int index = 2;
+        int fee = 1000;
+        int amount = tx.inputs[0].value - fee;
+        require(tx.outputs[index].value == amount);
+        bytes outputCategory = tx.outputs[index].tokenCategory;
+        require(outputCategory == category);
+        index = index + 1;
+        require(tx.outputs[index].tokenCategory == 0x);
+    }
+}

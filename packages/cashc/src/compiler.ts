@@ -70,6 +70,44 @@ export const compileString: (code: string, compilerOptions?: CompileStringOption
  */
 export const compileFile: (codeFile: PathLike, compilerOptions?: CompileOptions) => Artifact = compileFileInternal;
 
+/**
+ * The checked AST of a contract, its source code, and the sources of every file it imports, keyed by logical
+ * import path.
+ */
+export interface CheckedSource {
+  ast: Ast;
+  code: string;
+  sources: Record<string, string>;
+}
+
+/**
+ * Run the compiler front end on a CashScript source string: parse, resolve imports, fold global constants,
+ * build the symbol table, type check, run the semantic checks and inject the locktime guard where the compiler
+ * options ask for it. No code is generated.
+ *
+ * @param code - The CashScript source code to check.
+ * @param compilerOptions - The same options as {@link compileString}.
+ * @returns The checked AST and the imported sources.
+ * @throws The same errors as {@link compileString} for code that does not compile.
+ */
+export function parseAndCheckString(code: string, compilerOptions: CompileStringOptions = {}): CheckedSource {
+  const { files, ...remainingOptions } = compilerOptions;
+  return checkCode(code, createMemoryResolver(files ?? {}), remainingOptions);
+}
+
+/**
+ * Run the compiler front end on a `.cash` file, resolving imports from the filesystem as {@link compileFile} does.
+ *
+ * @param codeFile - The path to the `.cash` source file.
+ * @param compilerOptions - The same options as {@link compileFile}.
+ * @returns The checked AST and the imported sources.
+ * @throws The same errors as {@link compileFile} for code that does not compile.
+ */
+export function parseAndCheckFile(codeFile: PathLike, compilerOptions: CompileOptions = {}): CheckedSource {
+  const { code, resolver } = readCodeFile(codeFile);
+  return checkCode(code, resolver, compilerOptions);
+}
+
 export interface InternalCompilerOptions extends CompilerOptions {
   disableInlining?: boolean;
 }
@@ -87,10 +125,14 @@ export function compileFileInternal(
   codeFile: PathLike,
   compilerOptions: CompileOptions & InternalCompilerOptions = {},
 ): Artifact {
+  const { code, resolver } = readCodeFile(codeFile);
+  return compileCode(code, resolver, compilerOptions);
+}
+
+function readCodeFile(codeFile: PathLike): { code: string; resolver: ImportResolver } {
   const filePath = codeFile instanceof URL ? fileURLToPath(codeFile) : codeFile.toString();
   const code = fs.readFileSync(filePath, { encoding: 'utf-8' });
-  const resolver = createDiskResolver(path.dirname(filePath));
-  return compileCode(code, resolver, compilerOptions);
+  return { code, resolver: createDiskResolver(path.dirname(filePath)) };
 }
 
 function compileCode(
@@ -98,35 +140,15 @@ function compileCode(
   resolver: ImportResolver,
   compilerOptions: CompileOptions & InternalCompilerOptions,
 ): Artifact {
-  const { errorListener, warningListener, disableInlining } = compilerOptions;
+  const { disableInlining } = compilerOptions;
   const mergedCompilerOptions = mergeCompilerOptions(compilerOptions);
 
-  checkVersionConstraints(parsePragmas(code));
-
-  // Lexing + parsing
-  let ast = parseCode(code, errorListener);
-
-  const sources = resolveDependencies(ast, resolver, errorListener);
-  if (!ast.contract) throw new MissingContractError();
-
-  const constructorParamLength = ast.contract.parameters.length;
-
-  // Semantic analysis
-  ast = ast.accept(new FoldGlobalConstantsTraversal()) as Ast;
-
-  ast = ast.accept(new SymbolTableTraversal()) as Ast;
-  ast = ast.accept(new UnusedCodeWarningsTraversal(warningListener ?? defaultWarningListener)) as Ast;
-
-  ast = ast.accept(new TypeCheckTraversal()) as Ast;
-  ast = ast.accept(new EnsureFunctionsSafeTraversal()) as Ast;
-  ast = ast.accept(new EnsureFinalRequireTraversal()) as Ast;
-  if (mergedCompilerOptions.enforceLocktimeGuard) {
-    ast = ast.accept(new InjectLocktimeGuardTraversal()) as Ast;
-  }
+  const { ast: checkedAst, sources } = checkCode(code, resolver, compilerOptions);
+  const constructorParamLength = checkedAst.contract!.parameters.length;
 
   // Turn global constants into synthetic zero-argument functions, so they can share reachability analysis,
   // inlining, and VM function-ID assignment with user-defined functions
-  ast = ast.accept(new LowerGlobalConstantsTraversal()) as Ast;
+  let ast = checkedAst.accept(new LowerGlobalConstantsTraversal()) as Ast;
 
   // Dead-code elimination: drop global functions that are never invoked before code generation
   ast = ast.accept(new DeadCodeEliminationTraversal()) as Ast;
@@ -159,6 +181,37 @@ function compileCode(
   const fingerprint = computeBytecodeFingerprintWithConstructorArgs(optimisationResult.script, constructorParamLength);
 
   return generateArtifact(ast, optimisationResult.script, code, debug, mergedCompilerOptions, fingerprint);
+}
+
+// The front end, shared by compilation and external analyses. It ends with the locktime guard injection because the
+// guard is a check the compiled contract enforces; what follows (lowering constants, dead-code elimination) only
+// reshapes the AST for code generation.
+function checkCode(code: string, resolver: ImportResolver, compilerOptions: CompileOptions): CheckedSource {
+  const { errorListener, warningListener } = compilerOptions;
+  const mergedCompilerOptions = mergeCompilerOptions(compilerOptions);
+
+  checkVersionConstraints(parsePragmas(code));
+
+  // Lexing + parsing
+  let ast = parseCode(code, errorListener);
+
+  const sources = resolveDependencies(ast, resolver, errorListener);
+  if (!ast.contract) throw new MissingContractError();
+
+  // Semantic analysis
+  ast = ast.accept(new FoldGlobalConstantsTraversal()) as Ast;
+
+  ast = ast.accept(new SymbolTableTraversal()) as Ast;
+  ast = ast.accept(new UnusedCodeWarningsTraversal(warningListener ?? defaultWarningListener)) as Ast;
+
+  ast = ast.accept(new TypeCheckTraversal()) as Ast;
+  ast = ast.accept(new EnsureFunctionsSafeTraversal()) as Ast;
+  ast = ast.accept(new EnsureFinalRequireTraversal()) as Ast;
+  if (mergedCompilerOptions.enforceLocktimeGuard) {
+    ast = ast.accept(new InjectLocktimeGuardTraversal()) as Ast;
+  }
+
+  return { ast, code, sources };
 }
 
 // Record only known options and fall back to defaults when an option is explicitly passed as undefined

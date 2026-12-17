@@ -1,0 +1,13 @@
+// A loop whose trip count depends on the transaction's data: its checks are not analysed
+contract DataLoop(bytes32 category) {
+    function spend() {
+        require(this.activeInputIndex == 0);
+        int i = tx.inputs.length;
+        while (tx.inputs[i - 1].tokenCategory == category) {
+            i = i - 1;
+            require(tx.outputs[i].lockingBytecode == tx.inputs[i].lockingBytecode);
+        }
+        require(i < tx.inputs.length);
+        require(tx.outputs[0].lockingBytecode == tx.inputs[0].lockingBytecode);
+    }
+}
