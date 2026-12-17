@@ -78,7 +78,7 @@ Below is a short list of the use cases which are the most important to know abou
 - **Token-unlocked covenants** - this concept has also been called "pay-to-nft"
 - **Redeemable NFTs** - `immutable` nfts can carry state as a receipt which can be returned later for payout
 - **Coupled covenants/logic offloading** - which we would call sidecar functions
-- **Spin-off covenants** - the idea that contract create regular helper contracts to perform some task
+- **Spin-off covenants** - contracts that create helper contracts to perform a task
 
 ## CashTokens Gotchas
 There are a few important "gotchas" to be aware of when developing with CashTokens in smart contracts for the first time. We'll separate them on gotchas on the contract side, and gotchas on the transaction building side.

@@ -18,7 +18,7 @@ The "happy case" scenario is currently the standard lifecycle for transactions o
 The adversarial case is where 3rd parties intentionally double spend unconfirmed transactions in the contract system with the goal to extract value or to disrupt the experience for normal users.
 
 :::caution
-In an adversarial environment where double spends occur, user-created transactions interacting with public are not certain to be confirmed. This means waiting for block confirmations is required to be sure the transaction isn't cancelled.
+In an adversarial environment where double spends occur, user-created transactions interacting with public covenants are not certain to be confirmed. This means waiting for block confirmations is required to be sure the transaction isn't cancelled.
 :::
 
 There are 2 categories to consider for adversarial double spends:

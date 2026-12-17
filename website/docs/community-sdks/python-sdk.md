@@ -64,15 +64,13 @@ tx_details = await transaction_builder.send()
 
 ## Feature parity with the TypeScript SDK
 
-The Python SDK and the TypeScript SDK are developed independently and have independent versioning, so APIs and available functionality may drift between the two. The sections below call out the most notable gaps at the time of writing, but for anything beyond the basic flow you should always consult the [Python SDK documentation][readthedocs] rather than assuming parity with the TypeScript SDK.
+Because the Python SDK is developed and versioned independently, its API can differ from the TypeScript SDK. It covers the core `Contract`, `TransactionBuilder`, `NetworkProvider`, and `SignatureTemplate` APIs, but currently omits a few features:
 
-The Python SDK covers the core `Contract`, `TransactionBuilder`, `NetworkProvider` and `SignatureTemplate` APIs, but a few features from the TypeScript SDK are not (yet) available:
+- **`debug()`** — local transaction evaluation and debugging
+- **`get_bitauth_uri()`** — generating a [BitAuth IDE][bitauth-ide] URI
+- **`generate_wc_transaction_object()`** — generating WalletConnect signing payloads
 
-- **`debug()`**: the TypeScript SDK can locally evaluate and debug transactions via a `debug()` API. The Python SDK does not currently provide an equivalent.
-- **`get_bitauth_uri()`**: the TypeScript SDK can generate a [BitAuth IDE][bitauth-ide] URI via `getBitauthUri()`. The Python SDK does not currently provide this helper.
-- **`generate_wc_transaction_object()`**: the TypeScript SDK can generate a WalletConnect signing payload. The Python SDK does not currently provide this feature.
-
-See the [Python SDK Transaction Builder guide][transaction-builder-guide] in the Python SDK repository for the full details on each of these sections.
+Consult the [Python SDK documentation][readthedocs] (and its [Transaction Builder guide][transaction-builder-guide]) for up-to-date details.
 
 ## Documentation
 

@@ -61,6 +61,10 @@ signatureTemplate.publicKey: Uint8Array
 
 The configured sighash type is exposed as a property. Note that the BCH fork ID flag is always applied on top of this value when signing, since it is required by BCH consensus. Its possible values are covered under ['Advanced Usage'](/docs/sdk/signature-templates#sighashtype).
 
+```ts
+signatureTemplate.sighashType: SighashType
+```
+
 ### signatureAlgorithm
 
 The configured signature algorithm is exposed as a property. Its possible values are covered under ['Advanced Usage'](/docs/sdk/signature-templates#signaturealgorithm).
@@ -135,7 +139,7 @@ export enum SighashType {
 | `SIGHASH_ALL` | `0x01` | all inputs and **all** outputs | sign the exact transaction |
 | `SIGHASH_NONE` | `0x02` | all inputs, but **no** outputs | let the outputs be decided after signing |
 | `SIGHASH_SINGLE` | `0x03` | all inputs, and only the **one** output at the same index as the signed input | pair a single input to a single output |
-| `SIGHASH_UTXOS` | `0x20` | *(modifier)* additionally commits to the full contents of the UTXOs being spent | recommended for all contracts — see below |
+| `SIGHASH_UTXOS` | `0x20` | *(modifier)* additionally commits to the full contents of the UTXOs being spent | recommended for all contracts |
 | `SIGHASH_ANYONECANPAY` | `0x80` | *(modifier)* only the **current** input, allowing other inputs to be added | crowdfunding-style transactions where anyone can add an input |
 
 #### Example
@@ -166,7 +170,7 @@ const wif = 'L4vmKsStbQaCvaKPnCzdRArZgdAxTqVx8vjMGLW5nHtWdRguiRi1';
 
 const sighashType = SighashType.SIGHASH_ALL | SighashType.SIGHASH_UTXOS
 const signatureAlgorithm = SignatureAlgorithm.SCHNORR
-const signatureTemplate = new SignatureTemplate(wif, sighashType,signatureAlgorithm);
+const signatureTemplate = new SignatureTemplate(wif, sighashType, signatureAlgorithm);
 
 const configuredSignatureAlgorithm = signatureTemplate.signatureAlgorithm
 ```

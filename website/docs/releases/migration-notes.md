@@ -8,7 +8,7 @@ title: Migration Notes
 
 #### SignatureTemplate
 
-The `getHashType()`, `getPublicKey()` and `getSignatureAlgorithm()` are now simple `sighashType`, `publicKey` and `signatureAlgorithm` properties.
+The `getHashType()`, `getPublicKey()` and `getSignatureAlgorithm()` methods are now simple `sighashType`, `publicKey` and `signatureAlgorithm` properties.
 
 ```ts
 // before
@@ -58,7 +58,7 @@ const utxo = { txid, vout, satoshis };
 const utxo = { txid, vout, satoshis, lockingBytecode };
 ```
 
-Since the spent UTXO's `lockingBytecode` is now the source of truth for the locking script, the `generateLockingBytecode()` method was removed from the `Unlocker` interface. If you implement custom unlockers, remove the `generateLockingBytecode()` method from your implementation.
+`generateLockingBytecode()` was removed from the `Unlocker` interface since `TransactionBuilder` now reads the locking script from each UTXO's `lockingBytecode`. Remove this method from any custom unlockers.
 
 #### MockNetworkProvider transaction validation
 
@@ -120,17 +120,13 @@ If you want to keep the old behaviour (without added opcodes), you can use the `
 
 #### Function parameter type enforcement
 
-Function parameter types are now strictly enforced by default. Previously, no length checks were performed on bounded bytes types like `bytes20` and `bytes32` and no value checks were performed on boolean values. That meant that you could pass arguments to functions that were not of the correct type, which could lead to runtime vulnerabilities.
+Function parameter types are now enforced at runtime by default: bounded bytes parameters (e.g. `bytes20`, `bytes32`) check their byte length, and `bool` parameters convert numeric inputs to a boolean (failing on non-numeric inputs).
 
-We made this the new compiler default because it is more secure and more explicit. If you want to opt out of this behaviour, you can set the `enforceFunctionParameterTypes` option to `false` in the compiler options when compiling programmatically, or use the `--skip-enforce-function-parameter-types` flag when using the CLI.
-
-Now, the compiler adds extra opcodes to the script to enforce the correct types. If you pass a byte string of an incorrect length to a function that expects e.g. a `bytes20`, the transaction will fail. If you pass in a numeric non-boolean value to a function that expects a `bool`, it will be converted to a boolean value using the `OP_0NOTEQUAL` opcode. If you pass in a non-numeric value to a function that expects a `bool`, the transaction will fail.
-
-We added no extra checks for `int` values, because any numeric operations on a non-numeric value will automatically fail the entire transaction.
+To opt out, pass `enforceFunctionParameterTypes: false` to the compiler or use the `--skip-enforce-function-parameter-types` CLI flag.
 
 #### Locktime guard enforcement
 
-The `enforceLocktimeGuard` option has been added to the compiler options. This option controls whether the compiler should inject a `require(tx.time >= tx.locktime)` check when `tx.locktime` is used without a `require(tx.time >= ...)` check in scope. By default, this is enabled. If you want to opt out of this behaviour, you can set the `enforceLocktimeGuard` option to `false` in the compiler options when compiling programmatically, or use the `--skip-enforce-locktime-guard` flag when using the CLI.
+When a function reads `tx.locktime` without a `require(tx.time >= ...)` check in scope, the compiler now injects `require(tx.time >= tx.locktime)` by default so `nLockTime` is guaranteed to be enforced. To opt out, pass `enforceLocktimeGuard: false` or use the `--skip-enforce-locktime-guard` CLI flag.
 
 ### CashScript SDK
 

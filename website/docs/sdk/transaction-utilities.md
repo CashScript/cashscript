@@ -47,7 +47,7 @@ const { utxos, totalAmount } = gatherFungibleTokenUtxos(utxos, tokenCategory, 10
 calculateDust(output: Omit<Output, 'amount'> & { amount?: bigint }): bigint
 ```
 
-Returns the minimum standard satoshi amount (dust threshold) required for an output. Because the satoshi amount is always encoded as 8 bytes, `amount` is optional.
+Returns the minimum standard satoshi amount (dust threshold) required for an output (`amount` is optional).
 
 #### Example
 ```ts
@@ -58,7 +58,7 @@ const minSats = calculateDust({ to: aliceTokenAddress, token: { category, amount
 
 ## Chaining & Inspecting Encoded Transactions
 
-When chaining transactions before broadcast, or working with raw transactions returned by `TransactionBuilder.build()`, `NetworkProvider.getRawTransaction()`, or an external wallet (such as WalletConnect), you can derive the transaction ID and spendable outputs directly from the encoded transaction.
+Derive the transaction ID and spendable outputs directly from an encoded transaction (e.g. from `TransactionBuilder.build()`, `NetworkProvider.getRawTransaction()`, or an external wallet) without waiting for broadcast.
 
 ### toTxid()
 ```ts
@@ -89,7 +89,7 @@ const tx2Builder = new TransactionBuilder({ provider })
 
 ## Encoding & Decoding Fixed-Size Integers
 
-Smart contracts commonly pack integer state into fixed-width byte fields (such as NFT commitments or signed oracle messages) using CashScript casts like `bytes4(value)` or `bytes8(value)`. These helpers from `@cashscript/utils` (also available via `utils` from `cashscript`) encode and decode `bigint` values using the same little-endian sign-magnitude VM number format, padded to an exact byte length.
+Smart contracts commonly pack integer state into fixed-width byte fields (such as NFT commitments or signed oracle messages) using [`toPaddedBytes()`](/docs/language/functions#topaddedbytes). These helpers from `@cashscript/utils` (also available via `utils` from `cashscript`) encode and decode `bigint` values using the same little-endian sign-magnitude VM number format, padded to an exact byte length.
 
 ### encodeIntAsFixedBytes()
 ```ts
@@ -103,7 +103,7 @@ Encodes a `bigint` as a fixed-width VM number padded to `byteLength` bytes. Thro
 decodeIntFromFixedBytes(encodedInt: Uint8Array, byteLength?: number): bigint
 ```
 
-Decodes a fixed-width VM number `Uint8Array` back into a `bigint` without requiring minimal encoding (unlike `decodeInt()`, which rejects padded values). When `byteLength` is provided, throws if `encodedInt.length !== byteLength`.
+Decodes a fixed-width VM number `Uint8Array` back into a `bigint`, allowing non-minimal padding. When `byteLength` is provided, throws if `encodedInt.length !== byteLength`.
 
 #### Example
 ```ts
