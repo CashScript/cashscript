@@ -159,24 +159,17 @@ export function implicitlyCastable(actual?: Type, expected?: Type): boolean {
   return actual === expected;
 }
 
-function resultingTypeForArrayElements(left: Type | undefined, right: Type | undefined): Type | undefined {
-  if (!left || !right) return undefined;
-
+// The type that both types can be implicitly cast to, or undefined if the types are incompatible
+export function commonType(left?: Type, right?: Type): Type | undefined {
   if (implicitlyCastable(left, right)) return right;
   if (implicitlyCastable(right, left)) return left;
-  if (left instanceof BytesType && right instanceof BytesType) {
-    return new BytesType();
-  }
+  if (left instanceof BytesType && right instanceof BytesType) return new BytesType();
   return undefined;
 }
 
 export function arrayType(types: Type[]): Type | undefined {
-  if (types.length === 0) return undefined;
-  let resType: Type | undefined = types[0];
-  types.forEach((t) => {
-    resType = resultingTypeForArrayElements(resType, t) as Type;
-  });
-  return resType;
+  // The first element is also compared with itself, so that a single invalid element (e.g. void) is rejected
+  return types.reduce<Type | undefined>((result, type) => commonType(result, type), types[0]);
 }
 
 export function implicitlyCastableSignature(actual: Type[], expected: Type[]): boolean {

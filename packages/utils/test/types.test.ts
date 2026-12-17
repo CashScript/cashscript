@@ -1,4 +1,13 @@
-import { ArrayType, BytesType, explicitlyCastable, parseType, PrimitiveType, TupleType } from '../src/index.js';
+import {
+  ArrayType,
+  arrayType,
+  BytesType,
+  commonType,
+  explicitlyCastable,
+  parseType,
+  PrimitiveType,
+  TupleType,
+} from '../src/index.js';
 
 describe('type utilities', () => {
   describe('explicitlyCastable()', () => {
@@ -29,9 +38,44 @@ describe('type utilities', () => {
 
   describe.skip('TODO: implicitlyCastable()', () => {});
 
-  describe.skip('TODO: resultingType()', () => {});
+  describe('commonType()', () => {
+    it('returns the type itself for equal types', () => {
+      expect(commonType(PrimitiveType.INT, PrimitiveType.INT)).toEqual(PrimitiveType.INT);
+      expect(commonType(new BytesType(4), new BytesType(4))).toEqual(new BytesType(4));
+    });
 
-  describe.skip('TODO: arrayType()', () => {});
+    it('returns the type that the other type can be implicitly cast to', () => {
+      expect(commonType(PrimitiveType.PUBKEY, new BytesType())).toEqual(new BytesType());
+      expect(commonType(new BytesType(), new BytesType(4))).toEqual(new BytesType());
+    });
+
+    it('returns unbounded bytes for bounded bytes types of different sizes', () => {
+      expect(commonType(new BytesType(4), new BytesType(8))).toEqual(new BytesType());
+    });
+
+    it('returns undefined for incompatible or missing types', () => {
+      expect(commonType(PrimitiveType.INT, PrimitiveType.BOOL)).toBeUndefined();
+      expect(commonType(PrimitiveType.PUBKEY, new BytesType(33))).toBeUndefined();
+      expect(commonType(PrimitiveType.VOID, PrimitiveType.VOID)).toBeUndefined();
+      expect(commonType(undefined, PrimitiveType.INT)).toBeUndefined();
+    });
+  });
+
+  describe('arrayType()', () => {
+    it('returns the common type of all elements', () => {
+      expect(arrayType([PrimitiveType.INT, PrimitiveType.INT])).toEqual(PrimitiveType.INT);
+      expect(arrayType([new BytesType(4), new BytesType(8), new BytesType(4)])).toEqual(new BytesType());
+    });
+
+    it('returns undefined for empty arrays', () => {
+      expect(arrayType([])).toBeUndefined();
+    });
+
+    it('returns undefined for incompatible or invalid elements', () => {
+      expect(arrayType([PrimitiveType.INT, PrimitiveType.STRING])).toBeUndefined();
+      expect(arrayType([PrimitiveType.VOID])).toBeUndefined();
+    });
+  });
 
   describe.skip('TODO: implicitlyCastableSignature()', () => {});
 
