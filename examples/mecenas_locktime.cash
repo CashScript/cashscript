@@ -18,8 +18,7 @@ contract StreamingMecenas(
         bytes25 recipientLockingBytecode = new LockingBytecodeP2PKH(recipient);
         require(tx.outputs[0].lockingBytecode == recipientLockingBytecode);
 
-        // Only a UTXO holding the mutable state NFT is part of the stream. Anyone can send
-        // other UTXOs (with or without an NFT of their own) to this address
+        // Require a single input holding the mutable state NFT
         require(tx.inputs.length == 1);
         require(tx.inputs[0].tokenCategory == stateCategory + 0x01);
 

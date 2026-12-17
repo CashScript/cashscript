@@ -73,7 +73,7 @@ Because the arguments are provided by the user when spending from the contract, 
 Function parameters are passed in the reversed order of their declaration, but may be reordered by the compiler when enforcing function parameter types. This can be important when debugging, optimizing or when creating transactions manually.
 :::
 
-By default the compiler enforces the byte length of bounded bytes parameters such as `bytes20` and `bytes32`, and converts `bool` parameters to a real boolean value. Other parameter types (`int`, `string`, unbounded `bytes`, `pubkey`, `sig` and `datasig`) are **not** checked at the contract level: for those the type information is only used by the SDK to check the arguments during transaction building. See the [`enforceFunctionParameterTypes`](/docs/compiler#enforcefunctionparametertypes) compiler option.
+By default, the compiler enforces the length of bounded bytes parameters (e.g. `bytes20`, `bytes32`) and converts `bool` parameters to a boolean. Other types (`int`, `string`, `bytes`, `pubkey`, `sig`, `datasig`) are only checked by the SDK during transaction building. See [`enforceFunctionParameterTypes`](/docs/compiler#enforcefunctionparametertypes).
 
 ## User-defined functions
 Reusable functions are declared at the **top level** of a `.cash` file, outside the contract. The compiler chooses between inlining their bodies and sharing them with the BCH VM's native function opcodes (`OP_DEFINE`/`OP_INVOKE`), based on the resulting bytecode size. Single-use functions are inlined; recursive functions remain shared definitions.
@@ -162,7 +162,7 @@ This first version of user-defined functions is intentionally limited in scope:
 - A contract function cannot end with a call to a void function, it must still end with a `require` statement itself.
 
 :::note
-Recursive and mutually recursive functions are allowed and compile fine. At runtime the VM control stack is limited to 100 entries, shared between recursion depth and nested `if` and loop blocks, so excessively deep recursion will fail when the contract gets spent. In practice the operation cost limit is often reached before that.
+Recursive and mutually recursive functions are supported. At runtime, recursion depth shares the 100-entry VM control stack with nested `if`/loop blocks, though the operation cost limit is often hit first.
 :::
 
 ## Global constants
@@ -291,7 +291,7 @@ contract Versioned(bytes unused reserved) {
 ```
 
 ### Variable assignment
-After their initial declaration, any variable can be reassigned later on. CashScript supports regular assignment with `=`, the compound assignment operators `+=` and `-=`, and the increment and decrement operators `++` and `--`. The `+=` operator also works as concatenation on `bytes` and `string` variables. The `-=`, `++` and `--` operators are only valid on `int` variables.
+Variables can be reassigned with `=`, `+=`, `-=`, `++`, and `--`. `+=` works on `int` as well as `bytes` and `string` (concatenation); `-=`, `++`, and `--` are `int`-only.
 
 #### Example
 ```solidity
@@ -347,7 +347,6 @@ pragma cashscript ^0.14.0;
 contract NoTokensAllowed() {
     function spend() {
         // Loop over all inputs (variable length), and make sure that none of them contain tokens
-        // Note: this contract only illustrates the loop, it places no restriction on who can spend it
         for (int inputIndex = 0; inputIndex < tx.inputs.length; inputIndex++) {
             require(tx.inputs[inputIndex].tokenCategory == 0x);
         }
@@ -370,7 +369,6 @@ contract PartialFill(int minPayout) {
 
         // Sum output values until the minimum payout is met. The number of outputs
         // needed depends on the values themselves, so it's not known up-front.
-        // Note: this contract only illustrates the loop, it does not restrict who receives the outputs
         while (totalPaid < minPayout) {
             totalPaid = totalPaid + tx.outputs[i].value;
             i = i + 1;
@@ -395,7 +393,6 @@ contract HashChainLock(bytes32 hashLock) {
 
         // Hash at least once before checking. Using a while loop would let anyone
         // unlock the contract by passing hashLock itself as the preimage.
-        // Note: the number of iterations is limited by the VM's hashing and operation cost limits
         do {
             current = hash256(current);
         } while (current != hashLock);

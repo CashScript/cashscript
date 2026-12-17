@@ -24,7 +24,7 @@ To access the value of the `nLocktime` field for assignment, use the `tx.locktim
 Because of the way time locks work, **a corresponding time lock needs to be added to the transaction**. This can be done with the CashScript SDK by calling [`setLocktime()`][setLocktime()] on the `TransactionBuilder` instance.
 
 ### this.age
-`this.age` is used to create a *relative* time lock on a UTXO. The value of `this.age` can either represent a number of blocks, or a number of *chunks*, which are 512 seconds. A plain number is a number of blocks (at most 65535), while a value with the BIP68 type flag (bit 22) set is a number of chunks. The input's `nSequence` has to use the same type.
+`this.age` creates a *relative* time lock on a UTXO: a plain number represents blocks (up to 65535), while setting the BIP68 type flag (bit 22) represents 512-second *chunks*. The input's `nSequence` must use the same type.
 
 `this.age` corresponds to the `nSequence` field of the current evaluated *UTXO* using the `OP_CHECKSEQUENCEVERIFY` opcode. Because of this `this.age` can only be used in the following way:
 
@@ -36,7 +36,7 @@ require(this.age >= <expression>);
 To access the value of the `nSequence` field for variable assignment, use the [`sequenceNumber` introspection variable](#txinputsisequencenumber).
 :::
 
-Because of the way time locks work, **a corresponding time lock needs to be added to the transaction**. This can be done in the CashScript SDK through [`addInput()`][addInput()] by passing the `sequence` as optional argument. The `sequence` value is used as the raw `nSequence` field of the input: a plain number means a number of blocks, and setting the BIP68 type flag (bit 22) means units of 512 seconds. The default sequence (`0xfffffffe`) disables relative time locks, so a `sequence` has to be passed explicitly.
+Because of the way time locks work, **a corresponding `sequence` must be passed explicitly** via [`addInput()`][addInput()] (the default `0xfffffffe` disables relative time locks). It maps directly to the input's raw `nSequence`: plain numbers for blocks, or with bit 22 set for 512-second chunks.
 
 ## Introspection variables
 Introspection functionality is used to create *covenant* contracts. Covenants are a technique used to put constraints on spending the money inside a smart contract. The main use case of this is limiting the addresses where money can be sent and the amount sent. To explore the possible uses of covenants inside smart contracts, read the [CashScript Covenants Guide][covenants-guide].
@@ -274,11 +274,9 @@ require(1 bitcoin == 1e8);
 The units `seconds`, `minutes`, `hours`, `days` and `weeks` can be used to denote time.
 
 :::caution
-Time units convert to a number of seconds, which is not what time locks take: `require(tx.time >= 2 hours)` checks for block height 7200, and `require(this.age >= 30 days)` does not enforce 30 days. Write time locks as a number of blocks, about 144 per day.
-:::
+Time units convert to seconds, not what time locks take: `require(tx.time >= 2 hours)` checks block height 7200, and `require(this.age >= 30 days)` does not enforce 30 days. Write time locks in blocks (~144 per day).
 
-:::caution
-Be careful when using these units in precise calendar calculations though, because not every year equals 365 days and not even every minute has 60 seconds because of [leap seconds](https://en.wikipedia.org/wiki/Leap_second).
+Also note these units are fixed multiples and do not account for leap years or [leap seconds](https://en.wikipedia.org/wiki/Leap_second).
 :::
 
 #### Example

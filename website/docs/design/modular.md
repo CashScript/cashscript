@@ -50,7 +50,7 @@ The NFT a contract UTXO carries to identify itself is called its **tracking NFT*
 | Capability | What the contract is allowed to do: `minting` for contracts that create new tokens, `mutable` for contracts that update their state, `none` for contracts whose identity and state never change. |
 | Commitment | Which contract this is within the system (an identifier), its state, or both. |
 
-The `tokenCategory` introspection value [includes the capability](/docs/design/cashtokens#tokencategory-contains-the-nft-capability), so a single comparison authenticates the category and the capability at once. A comparison against the bare 32-byte category matches an immutable NFT, but it also matches a UTXO that only holds fungible tokens of that category, so an immutable NFT is authenticated together with its commitment:
+Because `tokenCategory` [includes the capability](/docs/design/cashtokens#tokencategory-contains-the-nft-capability), one comparison checks both category and capability. For an immutable NFT, the bare 32-byte category also matches fungible-only UTXOs, so check its commitment too:
 
 ```solidity
 // The treasury: a mutable NFT of the system category
@@ -112,10 +112,10 @@ contract Treasury() {
 }
 ```
 
-Everything else, including the value and the state of the recreated treasury, is left to the function contract. The treasury can trust it because only the genesis transaction created immutable NFTs of this category, and the treasury's own NFT is `mutable` rather than `minting`, so no further ones can ever be created. It also requires the one-byte commitment of a function contract, so fungible tokens of the category do not qualify. The example assumes the treasury itself holds no fungible tokens.
+The function contract controls the treasury's new value and state. The treasury trusts it because immutable NFTs of this category are only created at genesis (the treasury holds a `mutable` NFT, not `minting`), and the one-byte commitment check excludes fungible tokens.
 
 :::caution
-The treasury accepts *any* immutable NFT of its category with a one-byte commitment as a function contract. This only holds up if every immutable NFT of the category is a trusted contract. Never hand out immutable NFTs of the system category to users as receipts or role tokens, unless they carry a distinguishable commitment that the top-level covenant explicitly rejects. Giving user-facing tokens a category of their own is the simpler option.
+The treasury accepts *any* immutable NFT of its category with a one-byte commitment as a function contract. Do not hand out user receipts or role tokens in the system category unless their commitments are explicitly rejected; giving user-facing tokens their own category is simpler.
 :::
 
 ### The Function Contracts
@@ -296,7 +296,7 @@ require(tx.inputs[2].tokenCategory == oracleCategory + 0x01);
 int price = int(tx.inputs[2].nftCommitment.split(4)[1]);
 ```
 
-The signed message is not bound to a feed: every `PriceOracle` instance with the same `oraclePk` accepts it. Use one oracle key per feed, or include a feed identifier in the message and check it.
+Since the signed message is not bound to a feed, use a separate `oraclePk` per feed or include a feed identifier in the message.
 
 The oracle needs no knowledge of the contracts that read it. This is how ParyonUSD's price contract feeds every loan function, and it is the same mechanism that lets the `Withdraw` function read and update the treasury's state.
 
@@ -328,7 +328,7 @@ contract TokenSidecar() {
 }
 ```
 
-The parent performs the mirror image of the outpoint check on the input after it, so neither can be spent without the other. This sidecar requires its parent to be recreated, which fits a parent that always persists. For a parent that can be closed, such as a loan, the sidecar should instead be recreated only when its parent is, as ParyonUSD's loan sidecar does.
+The parent performs the mirror outpoint check on the following input, so neither can be spent alone. This version requires the parent to persist; for parents that can close (like a ParyonUSD loan), recreate the sidecar only when the parent is recreated.
 
 ## Child Covenants
 
@@ -352,7 +352,7 @@ Authenticating by category rather than by bytecode makes it possible to *upgrade
 
 ## Design Checklist
 
-- Every contract authenticates its neighbours by `tokenCategory` (which includes the capability). An immutable NFT is also authenticated by its `nftCommitment`, since the bare category matches fungible-only UTXOs as well. Locking bytecode checks are an addition, not a replacement.
+- Authenticate neighbours by `tokenCategory` (and `nftCommitment` for immutable NFTs, since bare categories also match fungible-only UTXOs). Locking bytecode checks are an addition, not a replacement.
 - Every contract that should persist enforces its own recreation: `lockingBytecode`, `tokenCategory`, `nftCommitment`, `value` and, for categories with fungible tokens, `tokenAmount`.
 - Every token in the system category has exactly one meaning. A user-facing token either has a different commitment prefix that every contract rejects, or a category of its own.
 - Contracts with a `minting` NFT account for every output, so no unexpected NFTs of the system category can be created.
