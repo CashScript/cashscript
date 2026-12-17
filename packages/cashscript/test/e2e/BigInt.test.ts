@@ -33,6 +33,7 @@ describe('BigInt', () => {
         .addInputs(utxos, bigintContract.unlock.proofOfBigInt(MAX_INT64, 10n))
         .addOutput({ to, amount })
         .addOutput({ to, amount: changeAmount })
+        .build()
         .send();
 
       // then
@@ -54,6 +55,7 @@ describe('BigInt', () => {
         .addInputs(utxos, bigintContract.unlock.proofOfBigInt(MAX_INT64 * 2n, MAX_INT64 + 2n))
         .addOutput({ to, amount })
         .addOutput({ to, amount: changeAmount })
+        .build()
         .send();
 
       // then

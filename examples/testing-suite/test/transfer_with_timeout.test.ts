@@ -20,7 +20,8 @@ describe('test example contract functions', () => {
     const tx = new TransactionBuilder({ provider })
       .addInput(contractUtxo, contract.unlock.timeout(new SignatureTemplate(alicePriv)))
       .addOutput({ to, amount })
-      .setLocktime(blockHeight);
+      .setLocktime(blockHeight)
+      .build();
 
     // then
     expect(tx).not.toFailRequire();

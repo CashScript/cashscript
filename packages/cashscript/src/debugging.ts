@@ -36,7 +36,7 @@ export type DebugResults = DebugResult[];
 export const debugTransaction = (
   transaction: TransactionBch,
   sourceOutputs: LibauthOutput[],
-  inputs: UnlockableUtxo[],
+  inputs: readonly UnlockableUtxo[],
   vm: VM,
   getErrorBitauthUri: () => string,
 ): DebugResults => {

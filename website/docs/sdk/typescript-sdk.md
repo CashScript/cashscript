@@ -27,13 +27,13 @@ The CashScript SDK consists of 4 classes, together they form one cohesive struct
 The documentation also follows the structure of these 4 classes:
 
 - the `Contract` class
-- the `TransactionBuilder` class
+- the `TransactionBuilder` (and `BuiltTransaction`) classes
 - the `NetworkProvider` class
 - the `SignatureTemplate` class
 
 ## SDK usage
 
-The usage of the 4 classes in your code is as follows: before using the SDK you create one or multiple contract artifacts compiled by `cashc`. Then to start using the SDK, you instantiate a `NetworkProvider`, which you then provide to instantiate a `Contract` from an `Artifact`. Once you have a `Contract` instance, you can use it in the `TransactionBuilder`. During transaction building you might need to generate a signature, in which case you would instantiate a `SignatureTemplate`.
+The usage of these classes in your code is as follows: before using the SDK you create one or multiple contract artifacts compiled by `cashc`. Then to start using the SDK, you instantiate a `NetworkProvider`, which you then provide to instantiate a `Contract` from an `Artifact`. Once you have a `Contract` instance, you assemble a draft transaction with `TransactionBuilder` (using `SignatureTemplate` whenever a signature is needed) and call `.build()` to obtain an immutable `BuiltTransaction` that you can inspect, debug, or broadcast with `.send()`.
 
 For a more complete example of the SDK flow, refer to the [SDK Example](./examples.md).
 

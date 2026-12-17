@@ -3,20 +3,20 @@ import { expectNoPrivateKeysInTemplate, expectSameDebugOutcomeAsTemplate } from 
 
 describe('Libauth Template generation tests (multi-contract)', () => {
   it.each(fixtures)('should generate a valid libauth template with private keys for $name', async (fixture) => {
-    const builder = await fixture.transaction;
-    const generatedTemplate = builder.getLibauthTemplate({ includePrivateKeys: true });
+    const tx = (await fixture.transaction).build();
+    const generatedTemplate = tx.getLibauthTemplate({ includePrivateKeys: true });
     // console.warn(JSON.stringify(generatedTemplate, null, 2));
-    // console.warn(builder.getBitauthUri({ includePrivateKeys: true }));
+    // console.warn(tx.getBitauthUri({ includePrivateKeys: true }));
     expect(generatedTemplate).toEqual(fixture.template);
   });
 
   it.each(fixtures)('should omit private keys from libauth template by default for $name', async (fixture) => {
-    const builder = await fixture.transaction;
-    const generatedTemplate = builder.getLibauthTemplate();
+    const tx = (await fixture.transaction).build();
+    const generatedTemplate = tx.getLibauthTemplate();
     expectNoPrivateKeysInTemplate(generatedTemplate);
   });
 
   it.each(fixtures)('should match template debug outcome when debugging directly for $name', async (fixture) => {
-    expectSameDebugOutcomeAsTemplate(await fixture.transaction);
+    expectSameDebugOutcomeAsTemplate((await fixture.transaction).build());
   });
 });

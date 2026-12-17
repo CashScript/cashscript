@@ -63,6 +63,7 @@ describe('Multi Contract', () => {
         .addInput(p2pkhInstance2Utxos[0], p2pkhInstance2.unlock.spend(carolPub, carolSignatureTemplate))
         .addInput(bobAddressUtxos[0], bobSignatureTemplate.unlockP2PKH())
         .addOutput({ to, amount })
+        .build()
         .send();
 
       // then
@@ -86,7 +87,8 @@ describe('Multi Contract', () => {
         .addInput(p2pkhInstance1Utxos[0], p2pkhInstance1.unlock.spend(bobPub, bobSignatureTemplate))
         .addInput(p2pkhInstance2Utxos[0], p2pkhInstance2.unlock.spend(bobPub, carolSignatureTemplate))
         .addInput(bobAddressUtxos[0], bobSignatureTemplate.unlockP2PKH())
-        .addOutput({ to, amount });
+        .addOutput({ to, amount })
+        .build();
 
       console.log(transaction.getBitauthUri());
 
@@ -114,6 +116,7 @@ describe('Multi Contract', () => {
         .addInput(p2pkhInstance2Utxos[0], p2pkhInstance2.unlock.spend(bobPub, carolSignatureTemplate))
         .addInput(bobAddressUtxos[0], bobSignatureTemplate.unlockP2PKH())
         .addOutput({ to, amount })
+        .build()
         .send();
 
       // then
@@ -146,6 +149,7 @@ describe('Multi Contract', () => {
         .addInput(p2pkhInstance2Utxos[0], p2pkhInstance2.unlock.spend(carolPub, carolSignatureTemplate))
         .addInput(bobAddressUtxos[0], bobSignatureTemplate.unlockP2PKH())
         .addOutput({ to, amount })
+        .build()
         .send();
 
       // then
@@ -180,6 +184,7 @@ describe('Multi Contract', () => {
         .addInput(twtContractUtxos[0], twtContract.unlock.transfer(bobSignatureTemplate))
         .addInput(bobAddressUtxos[0], bobSignatureTemplate.unlockP2PKH())
         .addOutput({ to, amount })
+        .build()
         .send();
 
       // then
@@ -203,7 +208,8 @@ describe('Multi Contract', () => {
         .addInput(p2pkhContractUtxos[0], p2pkhContract.unlock.spend(bobPub, bobSignatureTemplate))
         .addInput(twtContractUtxos[0], twtContract.unlock.transfer(bobSignatureTemplate))
         .addInput(bobAddressUtxos[0], bobSignatureTemplate.unlockP2PKH())
-        .addOutput({ to, amount });
+        .addOutput({ to, amount })
+        .build();
 
       console.log(transaction.getBitauthUri());
 
@@ -233,6 +239,7 @@ describe('Multi Contract', () => {
         .addInput(bobAddressUtxos[0], bobSignatureTemplate.unlockP2PKH())
         .addOutput({ to, amount })
         .setLocktime(100_000)
+        .build()
         .send();
 
       // then
@@ -265,6 +272,7 @@ describe('Multi Contract', () => {
         .addInput(correctContractUtxo, correctContract.unlock.spend(alicePub, aliceSignatureTemplate))
         .addOutput({ to: siblingIntrospectionContract.address, amount: siblingIntrospectionUtxo.satoshis })
         .addOutput({ to: correctContract.address, amount: correctContractUtxo.satoshis - 2000n })
+        .build()
         .send();
 
       // then
@@ -284,6 +292,7 @@ describe('Multi Contract', () => {
         .addInput(incorrectContractUtxo, incorrectContract.unlock.spend(bobPub, bobSignatureTemplate))
         .addOutput({ to: siblingIntrospectionContract.address, amount: siblingIntrospectionUtxo.satoshis })
         .addOutput({ to: incorrectContract.address, amount: incorrectContractUtxo.satoshis - 2000n })
+        .build()
         .send();
 
       // then

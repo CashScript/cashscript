@@ -165,16 +165,17 @@ const contractMockUtxo = provider.addUtxo(contract.address, randomUtxo());
 // Create the signatureTemplate for bob to sign the contract input
 const bobSignatureTemplate = new SignatureTemplate(bobPriv)
 
-// Start building the transaction
-const transferDetails = await new TransactionBuilder({ provider })
+// Build and send the transaction
+const tx = await new TransactionBuilder({ provider })
   .addInput(contractMockUtxo, contract.unlock.transfer(bobSignatureTemplate))
   .addOutput({
     to: 'bchtest:qrhea03074073ff3zv9whh0nggxc7k03ssn4kt8v36',
     amount: 10000n
   })
+  .build()
   .send();
 
-console.log(transferDetails);
+console.log(tx.txid);
 ```
 
 Congrats 🎉! You've successfully created a transaction spending from a Bitcoin Cash smart contract!

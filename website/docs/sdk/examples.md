@@ -170,16 +170,17 @@ const selectedContractUtxo = contractUtxos[0]
 const aliceSignatureTemplate = new SignatureTemplate(alicePriv)
 
 // Spend from the vault
-const transferDetails = await new TransactionBuilder({ provider })
+const tx = await new TransactionBuilder({ provider })
   .addInput(selectedContractUtxo, contract.unlock.spend(aliceSignatureTemplate, oracleSignature, oracleMessage))
   .addOutput({
     to: contract.address,
     amount: 1000n
   })
   .setLocktime(currentBlockHeight)
+  .build()
   .send();
 
-console.log(transferDetails);
+console.log(tx.txid);
 ```
 
 [mainnetjs]: https://mainnet.cash/

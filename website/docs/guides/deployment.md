@@ -88,8 +88,8 @@ async function createVout0(
   txBuilder.addInput(selectedUtxo, template.unlockP2PKH());
   txBuilder.addOutput({ to: address, amount });
 
-  const txDetails = await txBuilder.send();
-  return { satoshis: amount, txid: txDetails.txid, vout: 0 };
+  const tx = await txBuilder.build().send();
+  return tx.outputsAsUtxos[0];
 }
 ```
 
@@ -135,7 +135,7 @@ txBuilder.addOutput({
 // Add more outputs as needed.
 txBuilder.addBchChangeOutputIfNeeded({ to: changeAddress, feeRate: 1.0 });
 
-const txDetails = await txBuilder.send();
+const tx = await txBuilder.build().send();
 ```
 
 ### Initial State

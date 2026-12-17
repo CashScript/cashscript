@@ -54,6 +54,6 @@ transactionBuilder.addInput(contractInputUtxo, contract.unlock.spend(alicePub, a
 transactionBuilder.addOutput(output);
 if (changeAmount > 1000n) transactionBuilder.addOutput(changeOutput);
 
-const tx = await transactionBuilder.send();
+const tx = await transactionBuilder.build().send();
 
 console.log('transaction details:', stringify(tx));

@@ -177,11 +177,6 @@ export const VmTarget = {
 
 export type VmTarget = (typeof VmTarget)[keyof typeof VmTarget];
 
-export interface TransactionDetails extends Transaction {
-  txid: string;
-  hex: string;
-}
-
 export interface ContractOptions<TContractType extends ContractType = ContractType> {
   provider: NetworkProvider;
   contractType?: TContractType;

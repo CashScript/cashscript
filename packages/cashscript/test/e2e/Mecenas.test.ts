@@ -36,6 +36,7 @@ describe('Mecenas', () => {
         .addInput(contractUtxos[1], mecenas.unlock.receive())
         .addOutput({ to: recipient, amount: pledgeAmount })
         .addOutput({ to: mecenas.address, amount: changeAmount })
+        .build()
         .send();
 
       // then
@@ -58,6 +59,7 @@ describe('Mecenas', () => {
         .addInput(contractUtxo, mecenas.unlock.receive())
         .addOutput({ to: recipient, amount: pledgeAmount })
         .addOutput({ to: mecenas.address, amount: changeAmount })
+        .build()
         .send();
 
       // then
@@ -80,6 +82,7 @@ describe('Mecenas', () => {
         .addInput(contractUtxo, mecenas.unlock.receive())
         .addOutput({ to: recipient, amount: pledgeAmount })
         .addOutput({ to: mecenas.address, amount: changeAmount })
+        .build()
         .send();
 
       // then
@@ -105,6 +108,7 @@ describe('Mecenas', () => {
         .addOutput({ to: recipient, amount: pledgeAmount })
         .addOutput({ to: recipient, amount: pledgeAmount })
         .addOutput({ to: mecenas.address, amount: changeAmount })
+        .build()
         .send();
 
       // then
@@ -130,6 +134,7 @@ describe('Mecenas', () => {
         .addInput(contractUtxo, mecenas.unlock.receive())
         .addOutput({ to: recipient, amount: pledgeAmount })
         .addOutput({ to: mecenas.address, amount: incorrectChangeAmount })
+        .build()
         .send();
 
       // then
@@ -152,6 +157,7 @@ describe('Mecenas', () => {
         .addInput(contractUtxo, mecenas.unlock.receive())
         .addOutput({ to: recipient, amount: pledgeAmount })
         .addOutput({ to: mecenas.address, amount: changeAmount })
+        .build()
         .send();
 
       // then

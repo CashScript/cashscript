@@ -66,6 +66,6 @@ transactionBuilder.addInput(contractInputUtxo, contract.unlock.spend(aliceTempla
 transactionBuilder.addOutput(output);
 if (changeAmount > 1000n) transactionBuilder.addOutput(changeOutput);
 
-const tx = await transactionBuilder.send();
+const tx = await transactionBuilder.build().send();
 
 console.log(stringify(tx));

@@ -34,6 +34,7 @@ describe('Announcement', () => {
         .addOutput(createOpReturnOutput(['0x6d02', str]))
         .addOutput({ to: announcement.address, amount: changeAmount })
         .addOutput({ to: aliceAddress, amount: changeAmount })
+        .build()
         .send();
 
       // then
@@ -54,6 +55,7 @@ describe('Announcement', () => {
       const txPromise = new TransactionBuilder({ provider })
         .addInput(contractUtxo, announcement.unlock.announce())
         .addOutput({ to, amount })
+        .build()
         .send();
 
       // then
@@ -73,6 +75,7 @@ describe('Announcement', () => {
       const txPromise = new TransactionBuilder({ provider })
         .addInput(contractUtxo, announcement.unlock.announce())
         .addOutput(createOpReturnOutput(['0x6d02', str]))
+        .build()
         .send();
 
       // then
@@ -95,6 +98,7 @@ describe('Announcement', () => {
         .addInput(contractUtxo, announcement.unlock.announce())
         .addOutput(createOpReturnOutput(['0x6d02', str]))
         .addOutput({ to: announcement.address, amount: incorrectChangeAmount })
+        .build()
         .send();
 
       // then
@@ -116,6 +120,7 @@ describe('Announcement', () => {
         .addInput(contractUtxo, announcement.unlock.announce())
         .addOutput(createOpReturnOutput(['0x6d02', str]))
         .addOutput({ to: aliceAddress, amount: changeAmount })
+        .build()
         .send();
 
       // then
@@ -139,6 +144,7 @@ describe('Announcement', () => {
         .addInput(contractUtxo, announcement.unlock.announce())
         .addOutput(createOpReturnOutput(['0x6d02', str]))
         .addOutput({ to: announcement.address, amount: changeAmount })
+        .build()
         .send();
 
       // then
