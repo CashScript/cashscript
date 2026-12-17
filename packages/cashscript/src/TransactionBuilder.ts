@@ -19,6 +19,7 @@ import {
   isContractUnlocker,
   isP2PKHUnlocker,
   isPlaceholderUnlocker,
+  isStandardUnlockableUtxo,
   BchChangeOutputOptions,
   TokenChangeOutputOptions,
   BitauthTemplateOptions,
@@ -38,6 +39,7 @@ import {
 import {
   FailedTransactionError,
   InsufficientFundsError,
+  InvalidUnlockingBytecodeError,
   TransactionFeeTooHighError,
   TransactionFeePerByteTooHighError,
   TransactionFeePerByteTooLowError,
@@ -392,6 +394,7 @@ export class TransactionBuilder {
     );
 
     inputScripts.forEach((script, i) => {
+      if (!(script instanceof Uint8Array)) throw new InvalidUnlockingBytecodeError(i);
       if (!skipChecks) this.checkUnlockingBytecodeSize(script);
       transaction.inputs[i].unlockingBytecode = script;
     });
@@ -550,6 +553,11 @@ export class TransactionBuilder {
 
   // Building the link must not replace the error it is attached to
   private getBitauthUriWithFallback(libauthTransaction?: LibauthTransaction): string {
+    // Avoid catching the expected getLibauthTemplate() error as a generic generation failure
+    if (this.inputs.some((input) => !isStandardUnlockableUtxo(input))) {
+      return 'not available for transactions that contain custom or placeholder unlockers';
+    }
+
     try {
       const template = libauthTransaction ? getLibauthTemplate(this, libauthTransaction) : this.getLibauthTemplate();
       return getBitauthUri(template);
