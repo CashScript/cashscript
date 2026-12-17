@@ -58,7 +58,7 @@ const minSats = calculateDust({ to: aliceTokenAddress, token: { category, amount
 
 ## Chaining & Inspecting Encoded Transactions
 
-When chaining transactions before broadcast, or working with raw transactions returned by `TransactionBuilder.build()`, `NetworkProvider.getRawTransaction()`, or an external wallet (such as WalletConnect), you can derive the transaction ID and spendable outputs directly from the encoded transaction.
+For transactions built with `TransactionBuilder`, the returned [`BuiltTransaction`](/docs/sdk/transaction-builder#builttransaction) already exposes `tx.txid` and `tx.outputsAsUtxos` directly. When working with raw encoded transactions originating outside `TransactionBuilder` — such as from `NetworkProvider.getRawTransaction()` or an externally signed WalletConnect transaction — you can derive the transaction ID and spendable outputs using `toTxid()` and `getOutputsAsUtxos()`.
 
 ### toTxid()
 ```ts
@@ -78,13 +78,15 @@ Extracts the spendable outputs of an encoded transaction as `SpendableUtxo` obje
 ```ts
 import { TransactionBuilder, toTxid, getOutputsAsUtxos } from 'cashscript';
 
-const tx1Hex = tx1Builder.build();
-const tx1Id = toTxid(tx1Hex);
-const [nextUtxo] = getOutputsAsUtxos(tx1Hex);
+// Raw hex from a provider or WalletConnect wallet
+const rawTxHex = await provider.getRawTransaction(someTxid);
+const txid = toTxid(rawTxHex);
+const [utxo] = getOutputsAsUtxos(rawTxHex);
 
-const tx2Builder = new TransactionBuilder({ provider })
-  .addInput(nextUtxo, aliceUnlocker)
-  .addOutput({ to: bobAddress, amount: 7_000n });
+const nextTx = new TransactionBuilder({ provider })
+  .addInput(utxo, aliceUnlocker)
+  .addOutput({ to: bobAddress, amount: 7_000n })
+  .build();
 ```
 
 ## Encoding & Decoding Fixed-Size Integers

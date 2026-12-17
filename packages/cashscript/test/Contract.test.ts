@@ -199,7 +199,8 @@ describe('Contract', () => {
 
       const transaction = new TransactionBuilder({ provider })
         .addInput(utxo, p2sInstance.unlock.spend(alicePub, new SignatureTemplate(alicePriv)))
-        .addOutput({ to: aliceAddress, amount: 1_000n });
+        .addOutput({ to: aliceAddress, amount: 1_000n })
+        .build();
 
       await expect(transaction.send()).resolves.toBeDefined();
     });
@@ -217,7 +218,7 @@ describe('Contract', () => {
         .addInput(utxo, unlocker)
         .addOutput({ to: aliceAddress, amount: 1000n });
 
-      const transaction = decodeTransactionUnsafe(hexToBin(transactionBuilder.build()));
+      const transaction = decodeTransactionUnsafe(hexToBin(transactionBuilder.build().hex));
       const sourceOutputs = generateLibauthSourceOutputs(transactionBuilder.inputs);
 
       expect(unlocker.generateUnlockingBytecode({ transaction, sourceOutputs, inputIndex: 0 })).toEqual(

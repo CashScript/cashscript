@@ -1,4 +1,3 @@
-import { binToHex } from '@bitauth/libauth';
 import {
   Contract,
   SignatureTemplate,
@@ -41,6 +40,7 @@ describe('P2PKH-no-tokens', () => {
         .addInputs(utxos, p2pkhContract.unlock.spend(alicePub, new SignatureTemplate(bobPriv)))
         .addOutput({ to, amount })
         .addOutput({ to, amount: changeAmount })
+        .build()
         .send();
 
       // then
@@ -62,6 +62,7 @@ describe('P2PKH-no-tokens', () => {
         .addInputs(utxos, p2pkhContract.unlock.spend(bobPub, new SignatureTemplate(alicePriv)))
         .addOutput({ to, amount })
         .addOutput({ to, amount: changeAmount })
+        .build()
         .send();
 
       // then
@@ -83,6 +84,7 @@ describe('P2PKH-no-tokens', () => {
         .addInputs(utxos, p2pkhContract.unlock.spend(bobPub, new SignatureTemplate(bobPriv)))
         .addOutput({ to, amount })
         .addOutput({ to, amount: changeAmount })
+        .build()
         .send();
 
       // then
@@ -99,14 +101,15 @@ describe('P2PKH-no-tokens', () => {
       const failureAmount = total + 1n;
 
       // when
-      const txPromise = new TransactionBuilder({ provider })
-        .addInputs(utxos, p2pkhContract.unlock.spend(bobPub, new SignatureTemplate(bobPriv)))
-        .addOutput({ to, amount: failureAmount })
-        .addOutput({ to, amount: changeAmount })
-        .send();
+      const buildTx = (): unknown =>
+        new TransactionBuilder({ provider })
+          .addInputs(utxos, p2pkhContract.unlock.spend(bobPub, new SignatureTemplate(bobPriv)))
+          .addOutput({ to, amount: failureAmount })
+          .addOutput({ to, amount: changeAmount })
+          .build();
 
       // then
-      await expect(txPromise).rejects.toThrow(TransactionFeePerByteTooLowError);
+      expect(buildTx).toThrow(TransactionFeePerByteTooLowError);
     });
 
     it('should succeed when providing UTXOs to .addInputs', async () => {
@@ -120,14 +123,13 @@ describe('P2PKH-no-tokens', () => {
         .addInputs(utxos, p2pkhContract.unlock.spend(bobPub, new SignatureTemplate(bobPriv)))
         .addOutput({ to, amount })
         .addOutput({ to, amount: changeAmount })
+        .build()
         .send();
 
       // then
       expect.hasAssertions();
       tx.inputs.forEach((input) => {
-        expect(
-          utxos.find((utxo) => utxo.txid === binToHex(input.outpointTransactionHash) && utxo.vout === input.outpointIndex),
-        ).toBeTruthy();
+        expect(utxos.find((utxo) => utxo.txid === input.txid && utxo.vout === input.vout)).toBeTruthy();
       });
     });
 
@@ -145,6 +147,7 @@ describe('P2PKH-no-tokens', () => {
         .addOutput({ to: outputs[0].to, amount: outputs[0].amount })
         .addOutput({ to: outputs[1].to, amount: outputs[1].amount })
         .addOutput({ to: aliceAddress, amount: changeAmount })
+        .build()
         .send();
 
       // then
@@ -165,6 +168,7 @@ describe('P2PKH-no-tokens', () => {
         .addInputs(utxos, p2pkhContract.unlock.spend(bobPub, new SignatureTemplate(bobPriv)))
         .addOutputs(outputs)
         .addOutput({ to: aliceAddress, amount: changeAmount })
+        .build()
         .send();
 
       // then
@@ -185,6 +189,7 @@ describe('P2PKH-no-tokens', () => {
         .addOutput({ to, amount })
         .addOutput(createOpReturnOutput(opReturnData))
         .addOutput({ to: aliceAddress, amount: changeAmount })
+        .build()
         .send();
 
       // then
@@ -210,6 +215,7 @@ describe('P2PKH-no-tokens', () => {
         .addInput(bobUtxos[1], bobSignatureTemplate.unlockP2PKH())
         .addOutput({ to, amount })
         .addOutput({ to, amount })
+        .build()
         .send();
 
       // then

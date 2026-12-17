@@ -39,7 +39,8 @@ describe('Multi-Contract-Debugging tests', () => {
           .addOutput({
             to: sameNameDifferentPathContract.address,
             amount: sameNameDifferentPathContractUtxo.satoshis - 2000n,
-          });
+          })
+          .build();
 
         expect(tx).toLog(
           '[Input #0] SiblingIntrospection.cash:6 outputBytecode: 0xaa2092e16594dd458916b3aa6cae4bf41352d1b3b39658698e8cddbeedd687efec7587\n[Input #0] SiblingIntrospection.cash:10 inputBytecode: 0xaa2092e16594dd458916b3aa6cae4bf41352d1b3b39658698e8cddbeedd687efec7587\n[Input #1] SameNameDifferentPath.cash:5 a is 0',
@@ -54,7 +55,8 @@ describe('Multi-Contract-Debugging tests', () => {
           .addOutput({
             to: siblingIntrospectionContract.address,
             amount: sameNameDifferentPathContractUtxo.satoshis - 2000n,
-          });
+          })
+          .build();
 
         expect(tx).toLog(
           '[Input #0] SiblingIntrospection.cash:6 outputBytecode: 0xaa20d510df1721debb0d678d8e424b5f64f04f820005f017cb4731f7be94cd63755787',
@@ -83,7 +85,8 @@ describe('Multi-Contract-Debugging tests', () => {
         .addOutput({
           to: sameNameDifferentPathContract2.address,
           amount: sameNameDifferentPathContract2Utxo.satoshis,
-        });
+        })
+        .build();
 
       expect(tx).toLog('[Input #0] SameNameDifferentPath.cash:5 a is 0\n[Input #1] SameNameDifferentPath.cash:8 a is not 0');
     });
@@ -111,7 +114,8 @@ describe('Multi-Contract-Debugging tests', () => {
         .addInput(p2pkhContractUtxos[0], p2pkhContract.unlock.spend(bobPub, bobSignatureTemplate))
         .addInput(bigIntContractUtxos[0], bigintContract.unlock.proofOfBigInt(MAX_INT64 + 1n, 1n))
         .addInput(bobAddressUtxos[0], bobSignatureTemplate.unlockP2PKH())
-        .addOutput({ to, amount });
+        .addOutput({ to, amount })
+        .build();
 
       await expect(transaction).not.toFailRequire();
     });
@@ -138,7 +142,8 @@ describe('Multi-Contract-Debugging tests', () => {
         .addInput(p2pkhContractUtxos[0], p2pkhContract.unlock.spend(alicePub, bobSignatureTemplate))
         .addInput(bigIntContractUtxos[0], bigintContract.unlock.proofOfBigInt(MAX_INT64 + 1n, 1n))
         .addInput(bobAddressUtxos[0], bobSignatureTemplate.unlockP2PKH())
-        .addOutput({ to, amount });
+        .addOutput({ to, amount })
+        .build();
 
       console.warn(transaction.getBitauthUri());
 
@@ -166,7 +171,8 @@ describe('Multi-Contract-Debugging tests', () => {
         .addInput(p2pkhContractUtxos[0], p2pkhContract.unlock.spend(bobPub, bobSignatureTemplate))
         .addInput(bigIntContractUtxos[0], bigintContract.unlock.proofOfBigInt(1n, 1n))
         .addInput(bobAddressUtxos[0], bobSignatureTemplate.unlockP2PKH())
-        .addOutput({ to, amount });
+        .addOutput({ to, amount })
+        .build();
 
       console.warn(transaction.getBitauthUri());
 
@@ -196,7 +202,8 @@ describe('Multi-Contract-Debugging tests', () => {
         .addInput(p2pkhContractUtxos[0], p2pkhContract.unlock.spend(bobPub, Uint8Array.from(Array(0))))
         .addInput(bigIntContractUtxos[0], bigintContract.unlock.proofOfBigInt(MAX_INT64 + 1n, -1n))
         .addInput(bobAddressUtxos[0], bobSignatureTemplate.unlockP2PKH())
-        .addOutput({ to, amount });
+        .addOutput({ to, amount })
+        .build();
 
       console.warn(transaction.getBitauthUri());
 
@@ -226,7 +233,8 @@ describe('Multi-Contract-Debugging tests', () => {
         .addInput(p2pkhContractUtxos[0], p2pkhContract.unlock.spend(bobPub, bobSignatureTemplate))
         .addInput(bigIntContractUtxos[0], bigintContract.unlock.proofOfBigInt(MAX_INT64 + 1n, -1n))
         .addInput(bobAddressUtxos[0], bobSignatureTemplate.unlockP2PKH())
-        .addOutput({ to, amount });
+        .addOutput({ to, amount })
+        .build();
 
       console.warn(transaction.getBitauthUri());
 
@@ -251,7 +259,8 @@ describe('Multi-Contract-Debugging tests', () => {
           .addInput(siblingIntrospectionUtxo, siblingIntrospectionContract.unlock.spend())
           .addInput(correctContractUtxo, correctContract.unlock.spend(alicePub, new SignatureTemplate(alicePriv)))
           .addOutput({ to: siblingIntrospectionContract.address, amount: siblingIntrospectionUtxo.satoshis })
-          .addOutput({ to: correctContract.address, amount: correctContractUtxo.satoshis - 2000n });
+          .addOutput({ to: correctContract.address, amount: correctContractUtxo.satoshis - 2000n })
+          .build();
 
         expect(tx).not.toFailRequire();
       });
@@ -261,7 +270,8 @@ describe('Multi-Contract-Debugging tests', () => {
           .addInput(siblingIntrospectionUtxo, siblingIntrospectionContract.unlock.spend())
           .addInput(incorrectContractUtxo, incorrectContract.unlock.spend(bobPub, bobSignatureTemplate))
           .addOutput({ to: siblingIntrospectionContract.address, amount: siblingIntrospectionUtxo.satoshis })
-          .addOutput({ to: correctContract.address, amount: incorrectContractUtxo.satoshis - 2000n });
+          .addOutput({ to: correctContract.address, amount: incorrectContractUtxo.satoshis - 2000n })
+          .build();
 
         expect(tx).toFailRequireWith(
           'SiblingIntrospection.cash:11 Require statement failed at input 0 in contract SiblingIntrospection.cash at line 11 with the following message: input bytecode should match.',
@@ -276,7 +286,8 @@ describe('Multi-Contract-Debugging tests', () => {
           .addInput(siblingIntrospectionUtxo, siblingIntrospectionContract.unlock.spend())
           .addInput(correctContractUtxo, correctContract.unlock.spend(alicePub, new SignatureTemplate(alicePriv)))
           .addOutput({ to: siblingIntrospectionContract.address, amount: siblingIntrospectionUtxo.satoshis })
-          .addOutput({ to: incorrectContract.address, amount: correctContractUtxo.satoshis - 2000n });
+          .addOutput({ to: incorrectContract.address, amount: correctContractUtxo.satoshis - 2000n })
+          .build();
 
         expect(tx).toFailRequireWith(
           'SiblingIntrospection.cash:7 Require statement failed at input 0 in contract SiblingIntrospection.cash at line 7 with the following message: output bytecode should match.',
@@ -299,7 +310,8 @@ describe('Multi-Contract-Debugging tests', () => {
       const transaction1 = new TransactionBuilder({ provider })
         .addInput(nameCollisionUtxo, nameCollision.unlock.name_collision(0n))
         .addInput(functionNameCollisionUtxo, functionNameCollision.unlock.name_collision(0n))
-        .addOutput({ to: nameCollision.address, amount: 10000n });
+        .addOutput({ to: nameCollision.address, amount: 10000n })
+        .build();
 
       expect(transaction1).toFailRequireWith(
         'FunctionNameCollision.cash:4 Require statement failed at input 1 in contract FunctionNameCollision.cash at line 4 with the following message: b should be 1.',
@@ -308,7 +320,8 @@ describe('Multi-Contract-Debugging tests', () => {
       const transaction2 = new TransactionBuilder({ provider })
         .addInput(nameCollisionUtxo, nameCollision.unlock.name_collision(1n))
         .addInput(functionNameCollisionUtxo, functionNameCollision.unlock.name_collision(1n))
-        .addOutput({ to: nameCollision.address, amount: 10000n });
+        .addOutput({ to: nameCollision.address, amount: 10000n })
+        .build();
 
       expect(transaction2).toFailRequireWith(
         'NameCollision.cash:5 Require statement failed at input 0 in contract NameCollision.cash at line 5 with the following message: b should be 0.',
@@ -325,7 +338,8 @@ describe('Multi-Contract-Debugging tests', () => {
       const transaction1 = new TransactionBuilder({ provider })
         .addInput(contract1Utxo, p2pkhContract1.unlock.function_1(0n))
         .addInput(contract2Utxo, p2pkhContract2.unlock.function_1(0n))
-        .addOutput({ to: p2pkhContract1.address, amount: 10000n });
+        .addOutput({ to: p2pkhContract1.address, amount: 10000n })
+        .build();
 
       expect(transaction1).toFailRequireWith(
         'SameNameDifferentPath.cash:9 Require statement failed at input 1 in contract SameNameDifferentPath.cash at line 9 with the following message: b should not be 0.',
@@ -334,7 +348,8 @@ describe('Multi-Contract-Debugging tests', () => {
       const transaction2 = new TransactionBuilder({ provider })
         .addInput(contract1Utxo, p2pkhContract1.unlock.function_1(1n))
         .addInput(contract2Utxo, p2pkhContract2.unlock.function_1(1n))
-        .addOutput({ to: p2pkhContract1.address, amount: 10000n });
+        .addOutput({ to: p2pkhContract1.address, amount: 10000n })
+        .build();
 
       expect(transaction2).toFailRequireWith(
         'SameNameDifferentPath.cash:6 Require statement failed at input 0 in contract SameNameDifferentPath.cash at line 6 with the following message: b should be 0.',
@@ -351,7 +366,8 @@ describe('Multi-Contract-Debugging tests', () => {
       const transaction = new TransactionBuilder({ provider })
         .addInput(fooUtxo, fooContract.unlock.spend(1n))
         .addInput(fooBarUtxo, fooBarContract.unlock.spend(3n))
-        .addOutput({ to: fooContract.address, amount: 10000n });
+        .addOutput({ to: fooContract.address, amount: 10000n })
+        .build();
 
       expect(transaction).toFailRequireWith(
         'FooBar.cash:5 Require statement failed at input 1 in contract FooBar.cash at line 5 with the following message: y must be two.',
@@ -369,7 +385,8 @@ describe('Multi-Contract-Debugging tests', () => {
       const transaction = new TransactionBuilder({ provider })
         .addInput(nameCollisionUtxo, nameCollision.unlock.name_collision(0n))
         .addInput(contractNameCollisionUtxo, contractNameCollision.unlock.name_collision(0n))
-        .addOutput({ to: nameCollision.address, amount: 10000n });
+        .addOutput({ to: nameCollision.address, amount: 10000n })
+        .build();
 
       expect(transaction).toFailRequireWith(
         'NameCollision.cash:4 Require statement failed at input 1 in contract NameCollision.cash at line 4 with the following message: b should be 1.',
@@ -395,9 +412,9 @@ describe('Multi-Contract-Debugging tests', () => {
         transaction.addInput(utxo, unlocker);
       }
 
-      transaction.addOutput({ to: contract.address, amount: 300_000n });
+      const builtTransaction = transaction.addOutput({ to: contract.address, amount: 300_000n }).build();
 
-      expect(transaction).toFailRequireWith(
+      expect(builtTransaction).toFailRequireWith(
         'P2PKH.cash:4 Require statement failed at input 33 in contract P2PKH.cash at line 4.',
       );
     });
@@ -413,7 +430,8 @@ describe('Multi-Contract-Debugging tests', () => {
       const transaction = new TransactionBuilder({ provider })
         .addInput(p2pkhUtxo, p2pkhContract.unlock.spend(bobPub, bobSignatureTemplate))
         .addInput(multiLineUtxo, multiLineContract.unlock.test_multiline_non_require_error())
-        .addOutput({ to: p2pkhContract.address, amount: 1000n });
+        .addOutput({ to: p2pkhContract.address, amount: 1000n })
+        .build();
 
       expect(() => transaction.debug()).toThrow(
         'Test.cash:43 Error in transaction at input 1 in contract Test.cash at line 43.',

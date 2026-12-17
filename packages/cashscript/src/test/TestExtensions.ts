@@ -10,9 +10,19 @@ interface Debuggable {
 type TestFramework = typeof vi;
 const testFramework: TestFramework = (globalThis as any).vi ?? (globalThis as any).jest;
 
+function assertDebuggable(transaction: unknown): asserts transaction is Debuggable {
+  if (!transaction || typeof (transaction as Debuggable).debug !== 'function') {
+    throw new TypeError(
+      'Expected a BuiltTransaction with a debug() method. Call .build() on your TransactionBuilder before passing it to expect().',
+    );
+  }
+}
+
 // Extend Vitest or Jest with the custom matchers
 expect.extend({
   toLog(transaction: Debuggable, match?: RegExp | string) {
+    assertDebuggable(transaction);
+
     const loggerSpy = testFramework.spyOn(console, 'log');
 
     // Clear any previous calls (if spy reused accidentally)
@@ -54,6 +64,8 @@ expect.extend({
     return { message, pass: true };
   },
   toFailRequire(transaction: Debuggable) {
+    assertDebuggable(transaction);
+
     try {
       transaction.debug();
       const message = (): string => 'Contract function did not fail a require statement.';
@@ -65,6 +77,8 @@ expect.extend({
     }
   },
   toFailRequireWith(transaction: Debuggable, match: RegExp | string) {
+    assertDebuggable(transaction);
+
     try {
       transaction.debug();
       const matcherHint = this.utils.matcherHint('.toFailRequireWith', undefined, match.toString(), { isNot: this.isNot });

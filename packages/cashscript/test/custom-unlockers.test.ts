@@ -47,7 +47,7 @@ describe('Custom unlockers', () => {
       .addOutput({ to: aliceAddress, amount: 50_000n })
       .addBchChangeOutputIfNeeded({ to: aliceAddress, feeRate: 1 });
 
-    await expect(transaction.send()).resolves.toBeDefined();
+    await expect(transaction.build().send()).resolves.toBeDefined();
     expect(transaction.calculateTransactionFee().feeSatsPerByte).toBe(1);
   });
 
@@ -61,7 +61,7 @@ describe('Custom unlockers', () => {
         .addOutput({ to: aliceAddress, amount: 50_000n + BigInt(i) })
         .addBchChangeOutputIfNeeded({ to: aliceAddress, feeRate: 1 });
 
-      expect(() => transaction.debug()).not.toThrow();
+      expect(() => transaction.build().debug()).not.toThrow();
     }
   });
 
@@ -71,19 +71,19 @@ describe('Custom unlockers', () => {
     const transaction = new TransactionBuilder({ provider })
       .addInput(addP2pkUtxo(), createP2pkUnlocker(new SignatureTemplate(alicePriv)))
       .addInput(addP2pkUtxo(), invalidUnlocker)
-      .addOutput({ to: aliceAddress, amount: 150_000n });
+      .addOutput({ to: aliceAddress, amount: 150_000n })
+      .build();
 
     expect(() => transaction.debug()).toThrow(/^Error in transaction at input 1\.\nReason: .*signature/);
     expect(() => transaction.debug()).toThrow(expect.objectContaining({ inputIndex: 1 }));
-    expect(() => transaction.debug()).toThrow(
-      'Bitauth URI: not available for transactions that contain custom or placeholder unlockers',
-    );
+    expect(() => transaction.debug()).toThrow('Bitauth URI: not available for transactions that contain custom unlockers');
   });
 
   it('should throw a descriptive error when generating a Bitauth template', () => {
     const transaction = new TransactionBuilder({ provider })
       .addInput(addP2pkUtxo(), createP2pkUnlocker(new SignatureTemplate(alicePriv)))
-      .addOutput({ to: aliceAddress, amount: 50_000n });
+      .addOutput({ to: aliceAddress, amount: 50_000n })
+      .build();
 
     const expectedError = 'Cannot generate a Bitauth template for a transaction that contains custom unlockers';
     expect(() => transaction.getBitauthUri()).toThrow(expectedError);

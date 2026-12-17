@@ -57,7 +57,7 @@ transactionBuilder.addInput(contractInputUtxo, contract.unlock.transfer(new Sign
 transactionBuilder.addOutput(output);
 if (changeAmount > 1000n) transactionBuilder.addOutput(changeOutput);
 
-const transferTx = await transactionBuilder.send();
+const transferTx = await transactionBuilder.build().send();
 
 console.log('transfer transaction details:', stringify(transferTx));
 
@@ -85,6 +85,6 @@ transactionBuilder2.addInput(contractInputUtxo2, contract.unlock.timeout(new Sig
 transactionBuilder2.addOutput(output);
 if (changeAmount2 > 1000n) transactionBuilder2.addOutput(changeOutput2);
 
-const timeoutTx = await transactionBuilder2.send();
+const timeoutTx = await transactionBuilder2.build().send();
 
 console.log('timeout transaction details:', stringify(timeoutTx));

@@ -52,6 +52,6 @@ transactionBuilder.addInput(contractInputUtxo, contract.unlock.announce());
 transactionBuilder.addOpReturnOutput(['0x6d02', str]);
 if (changeAmount >= minerFee) transactionBuilder.addOutput(contractChangeOutput);
 
-const tx = await transactionBuilder.send();
+const tx = await transactionBuilder.build().send();
 
 console.log('transaction details:', stringify(tx));

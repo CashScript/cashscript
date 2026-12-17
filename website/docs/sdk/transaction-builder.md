@@ -2,7 +2,10 @@
 title: Transaction Builder
 ---
 
-The CashScript Transaction Builder generalizes transaction building to allow for complex transactions combining multiple different smart contracts within a single transaction or to create basic P2PKH transactions. The Transaction Builder works by adding inputs and outputs to fully specify the transaction shape.
+The CashScript Transaction Builder uses a two-stage lifecycle to build complex transactions combining multiple smart contracts or basic P2PKH inputs:
+
+1. **`TransactionBuilder` (mutable draft)** — add inputs and outputs, set locktime, calculate change, and estimate transaction size/fees.
+2. **[`BuiltTransaction`](#builttransaction) (immutable finalized transaction)** — returned by `transactionBuilder.build()`, snapshotting the signed bytes together with SDK metadata so you can inspect (`hex`, `txid`, `size`, `fee`, `outputsAsUtxos`), debug (`debug()`, `getVmResourceUsage()`, `getBitauthUri()`, `getLibauthTemplate()`), and broadcast (`send()`) the exact same signed transaction without re-signing.
 
 :::info
 Defining the inputs and outputs requires careful consideration because the difference in Bitcoin Cash value between in- and outputs is what's paid in transaction fees to the miners.
@@ -236,47 +239,16 @@ const { feeSats, feeSatsPerByte } = transactionBuilder.calculateTransactionFee()
 console.log(`Transaction fee: ${feeSats} satoshis (${feeSatsPerByte} sats/byte)`);
 ```
 
-## Completing the Transaction
-### send()
-```ts
-async transactionBuilder.send(): Promise<TransactionDetails>
-```
-
-After completing a transaction, the `send()` function can be used to send the transaction to the BCH network. An incomplete transaction cannot be sent.
-
-```ts
-interface TransactionDetails {
-  inputs: Uint8Array[];
-  locktime: number;
-  outputs: Uint8Array[];
-  version: number;
-  txid: string;
-  hex: string;
-}
-```
-
-#### Example
-```ts
-import { aliceTemplate, aliceAddress, bobAddress, contract, provider } from './somewhere.js';
-
-const contractUtxos = await contract.getUtxos();
-const aliceUtxos = await provider.getUtxos(aliceAddress);
-const maximumFeeSatoshis = 1000n;
-
-const txDetails = await new TransactionBuilder({ provider, maximumFeeSatoshis })
-  .addInput(contractUtxos[0], contract.unlock.spend(aliceTemplate, 1000n))
-  .addInput(aliceUtxos[0], aliceTemplate.unlockP2PKH())
-  .addOutput({ to: bobAddress, amount: 100_000n })
-  .addOpReturnOutput(['0x6d02', 'Hello World!'])
-  .send()
-```
+## Finalizing the Draft
 
 ### build()
 ```ts
-transactionBuilder.build(): string
+transactionBuilder.build(): BuiltTransaction
 ```
 
-After completing a transaction, the `build()` function can be used to build the entire transaction and return the signed transaction hex string. This can then be imported into other libraries or applications as necessary.
+Validates the draft (inputs, outputs, fee caps, minimum fee rate, transaction size, unlocking bytecode size, implicit fungible token burn), signs each input once, and returns an immutable [`BuiltTransaction`](#builttransaction) snapshot.
+
+`build()` rejects drafts that contain placeholder unlockers (throwing a `PlaceholderUnlockerError`); use [`generateWcTransactionObject()`](#generatewctransactionobject) for unsigned WalletConnect drafts instead. Further mutations on the `TransactionBuilder` do not affect previously built `BuiltTransaction` instances.
 
 #### Example
 ```ts
@@ -286,88 +258,14 @@ const contractUtxos = await contract.getUtxos();
 const aliceUtxos = await provider.getUtxos(aliceAddress);
 const maximumFeeSatoshis = 1000n;
 
-const txHex = new TransactionBuilder({ provider, maximumFeeSatoshis })
+const tx = new TransactionBuilder({ provider, maximumFeeSatoshis })
   .addInput(contractUtxos[0], contract.unlock.spend(aliceTemplate, 1000n))
   .addInput(aliceUtxos[0], aliceTemplate.unlockP2PKH())
   .addOutput({ to: bobAddress, amount: 100_000n })
   .addOpReturnOutput(['0x6d02', 'Hello World!'])
-  .build()
-```
+  .build();
 
-### debug()
-```ts
-transactionBuilder.debug(): Array<DebugResult>
-```
-
-If you want to debug a transaction locally instead of sending it to the network, you can call the `debug()` function on the transaction. It evaluates each input against the BCH VM and returns an array of execution traces (one per input, indexed by input index), showing any `console.log` output and throwing descriptive `require` or VM error messages if evaluation fails.
-
-### getBitauthUri()
-```ts
-transactionBuilder.getBitauthUri(options?: BitauthTemplateOptions): string
-```
-
-```ts
-interface BitauthTemplateOptions {
-  includePrivateKeys?: boolean;
-}
-```
-
-If you prefer a lower-level debugging experience, you can call the `getBitauthUri()` function on the transaction. This will return a URI that can be opened in the BitAuth IDE. This URI is also displayed in the console whenever a transaction fails.
-You can read more about debugging transactions on the [debugging page](/docs/guides/debugging).
-
-By default, contract `SignatureTemplate` arguments are exported as hardcoded signatures rather than private keys. Pass `{ includePrivateKeys: true }` if you want BitAuth IDE to re-sign the transaction as you edit bytecode.
-
-:::caution
-Do not enable `includePrivateKeys` for mainnet transactions using real private keys, as those private keys will be exposed in the BitAuth URI and transmitted to BitAuth IDE.
-:::
-
-### getVmResourceUsage()
-```ts
-transactionBuilder.getVmResourceUsage(verbose: boolean = false): Array<VmResourceUsage>
-```
-
-The `getVmResourceUsage()` function allows you to get the VM resource usage for the transaction. This can be useful for debugging and optimization. The VM resource usage is calculated for each input individually so the result is an array of `VmResourceUsage` results corresponding to each of the transaction inputs.
-
-Inputs that exceed their operation cost, hashing, or signature check budgets are still measured (up to the maximum achievable within the unlocking bytecode size limit) and reported against their real limits, so you can see how far over budget an input is and how many additional bytes of `unused` padding are needed (`requiredPaddingBytes`). Other failures (such as a failing `require` or exceeding a non-scalable VM limit) still throw as usual.
-
-```ts
-interface VmResourceUsage {
-  arithmeticCost: number;
-  definedFunctions: number;
-  hashDigestIterations: number;
-  maximumOperationCost: number;
-  maximumHashDigestIterations: number;
-  maximumSignatureCheckCount: number;
-  densityControlLength: number;
-  operationCost: number;
-  signatureCheckCount: number;
-  requiredPaddingBytes: number;
-}
-```
-
-The verbose mode also logs the VM resource usage for each input as a table to the console:
-
-```
-VM Resource usage by inputs:
-┌─────────┬─────────────────────────────────────────────────┬─────┬──────────────────────────┬───────────┬──────────┐
-│ (index) │ Contract - Function                             │ Ops │ Op Cost Budget Usage     │ SigChecks │ Hashes   │
-├─────────┼─────────────────────────────────────────────────┼─────┼──────────────────────────┼───────────┼──────────┤
-│ 0       │ 'SingleFunction - test_require_single_function' │ 7   │ '1,155 / 36,000 (3%)'    │ '0 / 1'   │ '2 / 22' │
-│ 1       │ 'ZeroHandling - test_zero_handling'             │ 13  │ '1,760 / 40,800 (4%)'    │ '0 / 1'   │ '2 / 25' │
-│ 2       │ 'P2PKH Input'                                   │ 7   │ '28,217 / 112,800 (25%)' │ '1 / 3'   │ '7 / 70' │
-└─────────┴─────────────────────────────────────────────────┴─────┴──────────────────────────┴───────────┴──────────┘
-```
-
-When one or more inputs exceed their budget, the table shows the usage above 100% and includes a `Required Padding` column:
-
-```
-VM Resource usage by inputs:
-┌─────────┬─────────────────────┬───────┬──────────────────────────────┬───────────┬──────────┬──────────────────┐
-│ (index) │ Contract - Function │ Ops   │ Op Cost Budget Usage         │ SigChecks │ Hashes   │ Required Padding │
-├─────────┼─────────────────────┼───────┼──────────────────────────────┼───────────┼──────────┼──────────────────┤
-│ 0       │ 'C - spend'         │ 46037 │ '4,828,339 / 64,800 (7451%)' │ '0 / 2'   │ '2 / 40' │ '5,962 bytes'    │
-│ 1       │ 'P2PKH Input'       │ 7     │ '28,217 / 112,800 (25%)'     │ '1 / 3'   │ '7 / 70' │ '0 bytes'        │
-└─────────┴─────────────────────┴───────┴──────────────────────────────┴───────────┴──────────┴──────────────────┘
+console.log(tx.txid, tx.fee, tx.hex);
 ```
 
 ### generateWcTransactionObject()
@@ -375,7 +273,7 @@ VM Resource usage by inputs:
 transactionBuilder.generateWcTransactionObject(options?: WcTransactionOptions): WcTransactionObject
 ```
 
-Generates a `WcTransactionObject` that can be used to sign a transaction with a WalletConnect client. It accepts an optional `WcTransactionOptions` object to customize the transaction object with custom `broadcast` and `userPrompt` properties.
+Generates a `WcTransactionObject` that can be used to sign a transaction with a WalletConnect client. Supports placeholder unlockers (`placeholderP2PKHUnlocker`) for inputs that the connected wallet will sign. It accepts an optional `WcTransactionOptions` object to customize the transaction object with custom `broadcast` and `userPrompt` properties.
 
 ```ts
 import type { TransactionCommon, Input, Output } from '@bitauth/libauth';
@@ -435,6 +333,148 @@ const wcTransactionObj = transactionBuilder.generateWcTransactionObject({
 
 // Pass wcTransactionObj to WalletConnect client (see WalletConnect guide for more details)
 const signResult = await signWcTransaction(wcTransactionObj);
+```
+
+## BuiltTransaction
+
+A `BuiltTransaction` is the immutable, signed transaction returned by `transactionBuilder.build()`. Because it snapshots the signed transaction bytes together with the SDK metadata (inputs, outputs, unlockers, source outputs, and provider), you can inspect, debug, chain, and broadcast the exact same signed transaction without re-signing.
+
+### Properties
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `hex` | `string` | Signed transaction encoded as a lowercase hex string. |
+| `txid` | `string` | Transaction ID (64-character lowercase hex, display byte order). |
+| `size` | `number` | Encoded transaction size in bytes. |
+| `fee` | `bigint` | Transaction fee in satoshis (`totalInputs - totalOutputs`). |
+| `locktime` | `number` | Absolute `nLockTime` of the transaction. |
+| `inputs` | `readonly UnlockableUtxo[]` | Frozen snapshot of the spent input UTXOs and their unlockers. |
+| `outputs` | `readonly Output[]` | Frozen snapshot of the transaction outputs. |
+| `outputsAsUtxos` | `SpendableUtxo[]` | Spendable outputs as `SpendableUtxo` objects (excluding `OP_RETURN` outputs while preserving `vout` indices). Useful for chaining transactions before broadcast. |
+| `provider` | `NetworkProvider` | Network provider used to broadcast the transaction and determine the VM target for debugging. |
+
+#### Chaining Example
+```ts
+const tx1 = builder1.build();
+const [nextUtxo] = tx1.outputsAsUtxos;
+
+const tx2 = new TransactionBuilder({ provider })
+  .addInput(nextUtxo, aliceUnlocker)
+  .addOutput({ to: bobAddress, amount: 7_000n })
+  .build();
+
+await tx1.send();
+await tx2.send();
+```
+
+### send()
+```ts
+async tx.send(): Promise<BuiltTransaction>
+```
+
+Evaluates the transaction locally with `debug()` (so failing `require` statements surface with descriptive messages before broadcast) and broadcasts `tx.hex` via the configured `NetworkProvider`. Resolves with the same `BuiltTransaction` instance.
+
+#### Example
+```ts
+import { aliceTemplate, aliceAddress, bobAddress, contract, provider } from './somewhere.js';
+
+const contractUtxos = await contract.getUtxos();
+const aliceUtxos = await provider.getUtxos(aliceAddress);
+const maximumFeeSatoshis = 1000n;
+
+// One-shot build and send
+const tx = await new TransactionBuilder({ provider, maximumFeeSatoshis })
+  .addInput(contractUtxos[0], contract.unlock.spend(aliceTemplate, 1000n))
+  .addInput(aliceUtxos[0], aliceTemplate.unlockP2PKH())
+  .addOutput({ to: bobAddress, amount: 100_000n })
+  .addOpReturnOutput(['0x6d02', 'Hello World!'])
+  .build()
+  .send();
+
+console.log(tx.txid, tx.fee);
+```
+
+### debug()
+```ts
+tx.debug(): Array<DebugResult>
+```
+
+Evaluates each input locally against the BCH VM without broadcasting and returns an array of execution traces (one per input, indexed by input index), showing any `console.log` output and throwing descriptive `require` or VM error messages if evaluation fails.
+
+### getBitauthUri()
+```ts
+tx.getBitauthUri(options?: BitauthTemplateOptions): string
+```
+
+```ts
+interface BitauthTemplateOptions {
+  includePrivateKeys?: boolean;
+}
+```
+
+If you prefer a lower-level debugging experience, you can call `getBitauthUri()` on the built transaction. This returns a URI that can be opened in the BitAuth IDE. This URI is also displayed in the console whenever a transaction fails.
+You can read more about debugging transactions on the [debugging page](/docs/guides/debugging).
+
+By default, contract `SignatureTemplate` arguments are exported as hardcoded signatures rather than private keys. Pass `{ includePrivateKeys: true }` if you want BitAuth IDE to re-sign the transaction as you edit bytecode.
+
+:::caution
+Do not enable `includePrivateKeys` for mainnet transactions using real private keys, as those private keys will be exposed in the BitAuth URI and transmitted to BitAuth IDE.
+:::
+
+### getLibauthTemplate()
+```ts
+tx.getLibauthTemplate(options?: BitauthTemplateOptions): WalletTemplate
+```
+
+Returns the libauth `WalletTemplate` describing this transaction, useful for exporting to external libauth-compatible tooling. Accepts the same `BitauthTemplateOptions` as `getBitauthUri()`.
+
+### getVmResourceUsage()
+```ts
+tx.getVmResourceUsage(verbose: boolean = false): Array<VmResourceUsage>
+```
+
+The `getVmResourceUsage()` function allows you to get the VM resource usage for the built transaction. This can be useful for debugging and optimization. The VM resource usage is calculated for each input individually so the result is an array of `VmResourceUsage` results corresponding to each of the transaction inputs.
+
+Inputs that exceed their operation cost, hashing, or signature check budgets are still measured (up to the maximum achievable within the unlocking bytecode size limit) and reported against their real limits, so you can see how far over budget an input is and how many additional bytes of `unused` padding are needed (`requiredPaddingBytes`). Other failures (such as a failing `require` or exceeding a non-scalable VM limit) still throw as usual.
+
+```ts
+interface VmResourceUsage {
+  arithmeticCost: number;
+  definedFunctions: number;
+  hashDigestIterations: number;
+  maximumOperationCost: number;
+  maximumHashDigestIterations: number;
+  maximumSignatureCheckCount: number;
+  densityControlLength: number;
+  operationCost: number;
+  signatureCheckCount: number;
+  requiredPaddingBytes: number;
+}
+```
+
+The verbose mode also logs the VM resource usage for each input as a table to the console:
+
+```
+VM Resource usage by inputs:
+┌─────────┬─────────────────────────────────────────────────┬─────┬──────────────────────────┬───────────┬──────────┐
+│ (index) │ Contract - Function                             │ Ops │ Op Cost Budget Usage     │ SigChecks │ Hashes   │
+├─────────┼─────────────────────────────────────────────────┼─────┼──────────────────────────┼───────────┼──────────┤
+│ 0       │ 'SingleFunction - test_require_single_function' │ 7   │ '1,155 / 36,000 (3%)'    │ '0 / 1'   │ '2 / 22' │
+│ 1       │ 'ZeroHandling - test_zero_handling'             │ 13  │ '1,760 / 40,800 (4%)'    │ '0 / 1'   │ '2 / 25' │
+│ 2       │ 'P2PKH Input'                                   │ 7   │ '28,217 / 112,800 (25%)' │ '1 / 3'   │ '7 / 70' │
+└─────────┴─────────────────────────────────────────────────┴─────┴──────────────────────────┴───────────┴──────────┘
+```
+
+When one or more inputs exceed their budget, the table shows the usage above 100% and includes a `Required Padding` column:
+
+```
+VM Resource usage by inputs:
+┌─────────┬─────────────────────┬───────┬──────────────────────────────┬───────────┬──────────┬──────────────────┐
+│ (index) │ Contract - Function │ Ops   │ Op Cost Budget Usage         │ SigChecks │ Hashes   │ Required Padding │
+├─────────┼─────────────────────┼───────┼──────────────────────────────┼───────────┼──────────┼──────────────────┤
+│ 0       │ 'C - spend'         │ 46037 │ '4,828,339 / 64,800 (7451%)' │ '0 / 2'   │ '2 / 40' │ '5,962 bytes'    │
+│ 1       │ 'P2PKH Input'       │ 7     │ '28,217 / 112,800 (25%)'     │ '1 / 3'   │ '7 / 70' │ '0 bytes'        │
+└─────────┴─────────────────────┴───────┴──────────────────────────────┴───────────┴──────────┴──────────────────┘
 ```
 
 ## Transaction errors

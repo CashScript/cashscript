@@ -4,6 +4,7 @@ import {
   Transaction,
   binToHex,
   createCompiler,
+  decodeTransactionUnsafe,
   walletTemplateToCompilerConfiguration,
   WalletTemplate,
 } from '@bitauth/libauth';
@@ -16,14 +17,17 @@ import { utxoComparator } from '../src/utils.js';
 import MockNetworkProvider from '../src/network/MockNetworkProvider.js';
 import NetworkProvider from '../src/network/NetworkProvider.js';
 import SignatureTemplate from '../src/SignatureTemplate.js';
+import { BuiltTransaction } from '../src/BuiltTransaction.js';
 import { TransactionBuilder } from '../src/TransactionBuilder.js';
 import { DebugResults } from '../src/debugging.js';
 import { FailedTransactionError } from '../src/Errors.js';
 import { getBitauthUri } from '../src/libauth-template/LibauthTemplate.js';
 import { createVirtualMachine } from '../src/libauth-template/virtual-machine.js';
 
-export function getTxOutputs(tx: Transaction, network: Network = defaultNetwork): Output[] {
-  return tx.outputs.map((o) => {
+export function getTxOutputs(tx: Transaction | BuiltTransaction, network: Network = defaultNetwork): Output[] {
+  const libauthTx = tx instanceof BuiltTransaction ? decodeTransactionUnsafe(hexToBin(tx.hex)) : tx;
+
+  return libauthTx.outputs.map((o) => {
     const OP_RETURN = '6a';
     const scriptHex = binToHex(o.lockingBytecode);
 
@@ -95,6 +99,7 @@ async function sendLiveAddUtxo(provider: NetworkProvider, address: string, utxo:
     .addInputs(selected, new SignatureTemplate(funderPriv).unlockP2PKH())
     .addOutput({ to: address, amount: utxo.satoshis })
     .addBchChangeOutputIfNeeded({ to: funderAddress, feeRate: 1.0 })
+    .build()
     .send();
 
   return {
@@ -148,7 +153,7 @@ export function expectNoPrivateKeysInTemplate(template: WalletTemplate): void {
 
 // Verifies that direct VM debugging produces the same traces and pass/fail outcomes as
 // evaluating every scenario compiled from the generated libauth WalletTemplate.
-export function expectSameDebugOutcomeAsTemplate(transaction: TransactionBuilder): void {
+export function expectSameDebugOutcomeAsTemplate(transaction: BuiltTransaction): void {
   const template = transaction.getLibauthTemplate();
   const templateResults = evaluateTemplateScenarios(template);
 

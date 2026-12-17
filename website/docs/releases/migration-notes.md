@@ -2,6 +2,97 @@
 title: Migration Notes
 ---
 
+## v0.14 to v0.15
+
+### CashScript SDK
+
+#### TransactionBuilder split into mutable draft and immutable BuiltTransaction
+
+`TransactionBuilder` is now strictly responsible for assembling and estimating an unfinished transaction, while `TransactionBuilder.build()` returns an immutable `BuiltTransaction` snapshot that owns all finalized transaction operations (`send()`, `debug()`, `getVmResourceUsage()`, `getBitauthUri()`, `getLibauthTemplate()`).
+
+Because `BuiltTransaction` snapshots the signed bytes alongside SDK metadata, inspecting, debugging, and broadcasting a transaction all operate on the exact same signed bytes without re-signing.
+
+```ts
+// before
+const txDetails = await new TransactionBuilder({ provider })
+  .addInput(utxo, unlocker)
+  .addOutput({ to: bobAddress, amount: 10_000n })
+  .send();
+
+// after (one-shot)
+const tx = await new TransactionBuilder({ provider })
+  .addInput(utxo, unlocker)
+  .addOutput({ to: bobAddress, amount: 10_000n })
+  .build()
+  .send();
+
+// after (inspect, debug, and broadcast the same signed transaction)
+const builtTx = builder.build();
+builtTx.debug();
+console.log(builtTx.txid, builtTx.fee, builtTx.size);
+await builtTx.send();
+```
+
+If you previously called `builder.build()` to obtain the raw transaction hex string, read `tx.hex` from the returned `BuiltTransaction` instead:
+
+```ts
+// before
+const txHex = builder.build();
+
+// after
+const tx = builder.build();
+const txHex = tx.hex;
+```
+
+Note that because `build()` is synchronous, build-time validation errors (fee caps, minimum fee rate, implicit fungible token burn, missing inputs/outputs, or placeholder unlockers) now throw synchronously when calling `builder.build()` rather than rejecting the Promise returned by `send()`. If you previously caught build-time errors with `.send().catch(...)` or `await expect(builder.send()).rejects.toThrow(...)`, catch them around `builder.build()` instead.
+
+#### send() returns BuiltTransaction instead of TransactionDetails
+
+`BuiltTransaction.send()` now broadcasts `tx.hex` and resolves directly with the `BuiltTransaction` instance, instead of polling `provider.getRawTransaction()` to return a `TransactionDetails` object. The `TransactionDetails` interface and the `send(true)` raw-hex overload have been removed.
+
+```ts
+// before
+const txDetails = await builder.send();
+console.log(txDetails.txid, txDetails.hex);
+
+const rawHex = await builder.send(true);
+
+// after
+const tx = await builder.build().send();
+console.log(tx.txid, tx.hex);
+```
+
+Note that `BuiltTransaction.inputs` and `BuiltTransaction.outputs` expose the CashScript SDK `UnlockableUtxo` and `Output` snapshots (and `BuiltTransaction.outputsAsUtxos` exposes spendable `SpendableUtxo`s directly), rather than libauth's decoded `Transaction` fields. If you need libauth's decoded transaction structure, decode `tx.hex` with `decodeTransactionUnsafe(hexToBin(tx.hex))`.
+
+#### Placeholder unlockers rejected by build()
+
+`TransactionBuilder.build()` now throws a `PlaceholderUnlockerError` if any input uses a placeholder unlocker (such as `placeholderP2PKHUnlocker()`). Use `TransactionBuilder.generateWcTransactionObject()` for unsigned WalletConnect drafts instead — `getTransactionSize()`, `calculateTransactionFee()`, and `addBchChangeOutputIfNeeded()` continue to support placeholder unlockers on the draft builder.
+
+#### Vitest / Jest matchers expect BuiltTransaction
+
+Because `debug()` moved from `TransactionBuilder` to `BuiltTransaction`, the `cashscript/vitest` and `cashscript/jest` matchers (`toLog`, `toFailRequire`, `toFailRequireWith`) now expect a `BuiltTransaction`. Call `.build()` before passing the transaction to `expect(...)`:
+
+```ts
+// before
+const transaction = new TransactionBuilder({ provider })
+  .addInput(contractUtxo, contract.unlock.spend(1000n))
+  .addOutput({ to: contract.address, amount: 10_000n });
+
+expect(transaction).toLog('passed parameter: 1000');
+expect(transaction).not.toFailRequire();
+
+// after
+const transaction = new TransactionBuilder({ provider })
+  .addInput(contractUtxo, contract.unlock.spend(1000n))
+  .addOutput({ to: contract.address, amount: 10_000n })
+  .build();
+
+expect(transaction).toLog('passed parameter: 1000');
+expect(transaction).not.toFailRequire();
+```
+
+Passing an unbuilt `TransactionBuilder` to these matchers throws a `TypeError` rather than silently treating the missing `debug()` method as a require failure.
+
 ## v0.13 to v0.14
 
 ### CashScript SDK

@@ -97,6 +97,7 @@ describe('P2PKH-tokens', () => {
         .addInput(tokenUtxo, p2pkhInstance.unlock.spend(alicePub, new SignatureTemplate(alicePriv)))
         .addOutput({ to, amount, token })
         .addOutput({ to, amount: changeAmount })
+        .build()
         .send();
 
       const txOutputs = getTxOutputs(tx);
@@ -127,6 +128,7 @@ describe('P2PKH-tokens', () => {
         .addOutput({ to, amount, token: nftUtxo1.token })
         .addOutput({ to, amount, token: nftUtxo2.token })
         .addOutput({ to, amount: changeAmount })
+        .build()
         .send();
 
       const txOutputs = getTxOutputs(tx);
@@ -152,6 +154,7 @@ describe('P2PKH-tokens', () => {
         .addInputs(nonTokenUtxosBeforeGenesis, p2pkhInstance.unlock.spend(alicePub, new SignatureTemplate(alicePriv)))
         .addOutput({ to, amount: preGenesisAmount })
         .addOutput({ to, amount: preGenesisChangeAmount })
+        .build()
         .send();
 
       //////////////////////////////////////////////////////////////////////////////////////////////////
@@ -178,6 +181,7 @@ describe('P2PKH-tokens', () => {
         .addInput(genesisUtxo, p2pkhInstance.unlock.spend(alicePub, new SignatureTemplate(alicePriv)))
         .addOutput({ to, amount, token })
         .addOutput({ to, amount: changeAmount })
+        .build()
         .send();
 
       const txOutputs = getTxOutputs(tx);
@@ -207,6 +211,7 @@ describe('P2PKH-tokens', () => {
         .addInput(tokenUtxo, unlocker)
         .addOutput({ to, amount, token })
         .addOutput({ to, amount: changeAmount })
+        .build()
         .send();
 
       await expect(txPromise).rejects.toThrow(
@@ -230,6 +235,7 @@ describe('P2PKH-tokens', () => {
         .addInputs(nonTokenUtxos, unlocker)
         .addOutput({ to, amount, token })
         .addOutput({ to, amount: changeAmount })
+        .build()
         .send();
 
       await expect(txPromise).rejects.toThrow(
@@ -259,6 +265,7 @@ describe('P2PKH-tokens', () => {
         .addInput(nftUtxo, unlocker)
         .addOutput({ to, amount, token })
         .addOutput({ to, amount: changeAmount })
+        .build()
         .send();
 
       await expect(txPromise).rejects.toThrow(
@@ -283,14 +290,15 @@ describe('P2PKH-tokens', () => {
       const changeAmount = fullBchBalance - fee - amount;
 
       const unlocker = p2pkhInstance.unlock.spend(alicePub, new SignatureTemplate(alicePriv));
-      const txPromise = new TransactionBuilder({ provider })
-        .addInputs(nonTokenUtxos, unlocker)
-        .addInput(tokenUtxo, unlocker)
-        .addOutput({ to, amount, token })
-        .addOutput({ to, amount: changeAmount })
-        .send();
+      const buildTx = (): unknown =>
+        new TransactionBuilder({ provider })
+          .addInputs(nonTokenUtxos, unlocker)
+          .addInput(tokenUtxo, unlocker)
+          .addOutput({ to, amount, token })
+          .addOutput({ to, amount: changeAmount })
+          .build();
 
-      await expect(txPromise).rejects.toThrow('Implicit burning of fungible tokens for category');
+      expect(buildTx).toThrow('Implicit burning of fungible tokens for category');
     });
 
     it('can burn fungible tokens when allowImplicitFungibleTokenBurn is true', async () => {
@@ -315,6 +323,7 @@ describe('P2PKH-tokens', () => {
         .addInput(tokenUtxo, unlocker)
         .addOutput({ to, amount, token })
         .addOutput({ to, amount: changeAmount })
+        .build()
         .send();
 
       await expect(txPromise).resolves.toBeDefined();

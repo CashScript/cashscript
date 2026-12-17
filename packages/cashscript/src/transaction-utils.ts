@@ -79,13 +79,14 @@ export function gatherFungibleTokenUtxos<U extends Utxo>(
 /**
  * Compute the transaction ID (lowercase hex, display byte order) of an encoded transaction.
  *
- * @param tx - The raw transaction as a hex string or `Uint8Array` (e.g. from `TransactionBuilder.build()`).
+ * @param tx - The raw transaction as a hex string or `Uint8Array` (e.g. from `NetworkProvider.getRawTransaction()`
+ *   or an externally signed WalletConnect transaction).
  * @returns The transaction ID as a 64-character hex string.
  * @throws If `tx` is not a valid encoded transaction.
  */
 export function toTxid(tx: string | Uint8Array): string {
   const { bytes } = parseRawTransaction(tx);
-  return binToHex(hash256(bytes).reverse());
+  return computeTxid(bytes);
 }
 
 /**
@@ -95,14 +96,23 @@ export function toTxid(tx: string | Uint8Array): string {
  * remaining outputs. Useful for chaining transactions before broadcast or spending outputs from
  * externally signed or fetched transactions.
  *
- * @param tx - The raw transaction as a hex string or `Uint8Array` (e.g. from `TransactionBuilder.build()`).
+ * @param tx - The raw transaction as a hex string or `Uint8Array` (e.g. from `NetworkProvider.getRawTransaction()`
+ *   or an externally signed WalletConnect transaction).
  * @returns The spendable outputs as `SpendableUtxo` objects.
  * @throws If `tx` is not a valid encoded transaction.
  */
 export function getOutputsAsUtxos(tx: string | Uint8Array): SpendableUtxo[] {
   const { transaction, bytes } = parseRawTransaction(tx);
-  const txid = binToHex(hash256(bytes).reverse());
+  const txid = computeTxid(bytes);
 
+  return extractOutputsAsUtxos(transaction, txid);
+}
+
+export function computeTxid(bytes: Uint8Array): string {
+  return binToHex(hash256(bytes).reverse());
+}
+
+export function extractOutputsAsUtxos(transaction: LibauthTransaction, txid: string): SpendableUtxo[] {
   return transaction.outputs.flatMap((output, vout) =>
     output.lockingBytecode[0] === Op.OP_RETURN ? [] : [libauthOutputToSpendableUtxo(output, txid, vout)],
   );

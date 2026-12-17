@@ -167,27 +167,31 @@ describe('utils', () => {
       const tx1 = new TransactionBuilder({ provider: mockProvider })
         .addInput(inputUtxo, aliceUnlocker)
         .addOpReturnOutput(['memo'])
-        .addOutput({ to: aliceTokenAddress, amount: 8_000n, token });
+        .addOutput({ to: aliceTokenAddress, amount: 8_000n, token })
+        .build();
 
-      const tx1Hex = tx1.build();
+      const tx1Hex = tx1.hex;
       const tx1Bytes = hexToBin(tx1Hex);
       const expectedTxid = toTxid(tx1Hex);
       const outputsAsUtxos = getOutputsAsUtxos(tx1Hex);
 
       expect(toTxid(tx1Bytes)).toBe(expectedTxid);
       expect(getOutputsAsUtxos(tx1Bytes)).toEqual(outputsAsUtxos);
+      expect(tx1.txid).toBe(expectedTxid);
+      expect(tx1.outputsAsUtxos).toEqual(outputsAsUtxos);
       expect(outputsAsUtxos).toHaveLength(1);
       expect(outputsAsUtxos[0]).toMatchObject({ txid: expectedTxid, vout: 1, satoshis: 8_000n, token });
 
-      const tx1Details = await tx1.send();
-      expect(tx1Details.txid).toBe(expectedTxid);
+      const sentTx1 = await tx1.send();
+      expect(sentTx1).toBe(tx1);
+      expect(sentTx1.txid).toBe(expectedTxid);
 
       // Chained transaction directly spends the UTXO returned by getOutputsAsUtxos()
       const tx2 = new TransactionBuilder({ provider: mockProvider })
         .addInput(outputsAsUtxos[0], aliceUnlocker)
-        .addOutput({ to: aliceTokenAddress, amount: 7_000n, token });
-      const tx2Hex = tx2.build();
-      await expect(tx2.send()).resolves.toMatchObject({ txid: toTxid(tx2Hex) });
+        .addOutput({ to: aliceTokenAddress, amount: 7_000n, token })
+        .build();
+      await expect(tx2.send()).resolves.toMatchObject({ txid: toTxid(tx2.hex) });
     });
 
     it('should throw on invalid hex or malformed transaction bytes', () => {

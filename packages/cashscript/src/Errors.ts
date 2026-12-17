@@ -118,6 +118,14 @@ export class InvalidUnlockingBytecodeError extends Error {
   }
 }
 
+export class PlaceholderUnlockerError extends Error {
+  constructor(public inputIndex: number) {
+    super(
+      `Cannot build a transaction containing a placeholder unlocker at input #${inputIndex}. Use generateWcTransactionObject() for unsigned WalletConnect drafts instead.`,
+    );
+  }
+}
+
 export class UnlockerLockingBytecodeMismatchError extends Error {
   constructor(
     public inputIndex: number,

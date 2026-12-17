@@ -48,6 +48,7 @@ describe('TokenCategoryCheck', () => {
         .addInput(tokenUtxo, checkTokenCategoryContract.unlock.send())
         .addOutput({ to, amount, token })
         .addOutput({ to, amount: changeAmount })
+        .build()
         .send();
 
       await expect(txPromise).rejects.toThrow(FailedRequireError);
@@ -74,6 +75,7 @@ describe('TokenCategoryCheck', () => {
         .addInput(nonTokenUtxos[1], checkTokenCategoryContract.unlock.send())
         .addOutput({ to, amount })
         .addOutput({ to, amount: changeAmount })
+        .build()
         .send();
 
       await expect(txPromise).resolves.toBeTruthy();

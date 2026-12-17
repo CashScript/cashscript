@@ -42,6 +42,7 @@ describe('HodlVault', () => {
         .addOutput({ to: to, amount: amount })
         .addOutput({ to: to, amount: changeAmount })
         .setLocktime(100_000)
+        .build()
         .send();
 
       // then
@@ -68,6 +69,7 @@ describe('HodlVault', () => {
         .addOutput({ to: to, amount: amount })
         .addOutput({ to: to, amount: changeAmount })
         .setLocktime(100_000)
+        .build()
         .send();
 
       // then
@@ -92,6 +94,7 @@ describe('HodlVault', () => {
         .addOutput({ to: to, amount: amount })
         .addOutput({ to: to, amount: changeAmount })
         .setLocktime(100_000)
+        .build()
         .send();
 
       // then
@@ -115,6 +118,7 @@ describe('HodlVault', () => {
         .addOutput({ to: to, amount: amount })
         .addOutput({ to: to, amount: changeAmount })
         .setLocktime(100_000)
+        .build()
         .send();
 
       // then
@@ -147,6 +151,7 @@ describe('HodlVault', () => {
         .addOutput({ to: to, amount: amount })
         .addOutput({ to: to, amount: changeAmount })
         .setLocktime(100_000)
+        .build()
         .send();
 
       // then
@@ -176,6 +181,7 @@ describe('HodlVault', () => {
           .addOutput({ to: to, amount: amount })
           .addOutput({ to: to, amount: changeAmount })
           .setLocktime(100_000)
+          .build()
           .send(),
       ).rejects.toThrow('HodlVault.cash:31 Error in transaction at input 0 in contract HodlVault.cash at line 31');
 
@@ -187,6 +193,7 @@ describe('HodlVault', () => {
           .addOutput({ to: to, amount: amount })
           .addOutput({ to: to, amount: changeAmount })
           .setLocktime(100_000)
+          .build()
           .send(),
       ).rejects.toThrow('HodlVault.cash:31 Require statement failed at input 0 in contract HodlVault.cash at line 31');
 
@@ -204,6 +211,7 @@ describe('HodlVault', () => {
           .addOutput({ to: to, amount: amount })
           .addOutput({ to: to, amount: changeAmount })
           .setLocktime(100_000)
+          .build()
           .send(),
       ).rejects.toThrow('HodlVault.cash:30 Require statement failed at input 0 in contract HodlVault.cash at line 30');
 
@@ -215,6 +223,7 @@ describe('HodlVault', () => {
           .addOutput({ to: to, amount: amount })
           .addOutput({ to: to, amount: changeAmount })
           .setLocktime(100_000)
+          .build()
           .send(),
       ).rejects.toThrow('HodlVault.cash:30 Require statement failed at input 0 in contract HodlVault.cash at line 30');
     });

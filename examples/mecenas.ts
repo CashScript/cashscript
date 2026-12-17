@@ -59,6 +59,6 @@ transactionBuilder.addInput(contractInputUtxo, contract.unlock.receive());
 transactionBuilder.addOutput(receiverOutput);
 if (!isFinalPledge) transactionBuilder.addOutput(contractChangeOutput);
 
-const tx = await transactionBuilder.send();
+const tx = await transactionBuilder.build().send();
 
 console.log('transaction details:', stringify(tx));

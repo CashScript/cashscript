@@ -54,10 +54,11 @@ To help with debugging you can add `console.log` statements to your CashScript c
 
 Whenever a transaction fails, there will be a link in the console to open your smart contract transaction in the BitAuth IDE. This will allow you to inspect the transaction in detail, and see exactly why the transaction failed. In the BitAuth IDE you will see the raw BCH Script mapping to each line in your CashScript contract. Find the failing line and investigate the failing OpCode. You can break up the failing line, one opcode at a time, to see how the stack evolves and ends with your `require` failure.
 
-It's also possible to export the transaction for step-by-step debugging in the BitAuth IDE without failure. To do so, you can call the `getBitauthUri()` function on the transaction. This will return a URI that can be opened in the BitAuth IDE.
+It's also possible to export the transaction for step-by-step debugging in the BitAuth IDE without failure. To do so, you can call the `getBitauthUri()` function on the built transaction. This will return a URI that can be opened in the BitAuth IDE.
 
 ```ts
-const uri = transactionBuilder.getBitauthUri();
+const tx = transactionBuilder.build();
+const uri = tx.getBitauthUri();
 ```
 
 By default, BitAuth URIs embed the generated signatures rather than private keys so real private keys are not exposed. If you are working on chipnet or with test keys and want BitAuth IDE to re-sign the transaction as you edit bytecode in-place, you can opt in via `getBitauthUri({ includePrivateKeys: true })`.

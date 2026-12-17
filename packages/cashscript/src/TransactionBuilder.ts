@@ -1,45 +1,31 @@
-import {
-  binToHex,
-  decodeTransaction,
-  decodeTransactionUnsafe,
-  encodeTransaction,
-  hexToBin,
-  Transaction as LibauthTransaction,
-  WalletTemplate,
-} from '@bitauth/libauth';
+import { decodeTransactionUnsafe, encodeTransaction, hexToBin, Transaction as LibauthTransaction } from '@bitauth/libauth';
 import {
   Unlocker,
   Output,
-  TransactionDetails,
   UnlockableUtxo,
   SpendableUtxo,
   InputOptions,
   isUnlockableUtxo,
-  VmResourceUsage,
-  isContractUnlocker,
-  isP2PKHUnlocker,
   isPlaceholderUnlocker,
-  isStandardUnlockableUtxo,
   BchChangeOutputOptions,
   TokenChangeOutputOptions,
-  BitauthTemplateOptions,
+  LibauthOutput,
 } from './interfaces.js';
 import { PLACEHOLDER_P2PKH_UNLOCKING_SIZE } from './constants.js';
-import { MockNetworkProvider, NetworkProvider } from './network/index.js';
+import { NetworkProvider } from './network/index.js';
 import {
   calculateDust,
   cashScriptOutputToLibauthOutput,
   createOpReturnOutput,
-  delay,
   generateLibauthSourceOutputs,
   validateInput,
   validateOutput,
   validateUnlocker,
 } from './utils.js';
 import {
-  FailedTransactionError,
   InsufficientFundsError,
   InvalidUnlockingBytecodeError,
+  PlaceholderUnlockerError,
   TransactionFeeTooHighError,
   TransactionFeePerByteTooHighError,
   TransactionFeePerByteTooLowError,
@@ -48,23 +34,18 @@ import {
   UnlockingBytecodeTooLargeError,
   TransactionTooLargeError,
 } from './Errors.js';
-import { DebugResults, debugTransaction } from './debugging.js';
-import SignatureTemplate from './SignatureTemplate.js';
-import { getLibauthTemplate, getBitauthUri } from './libauth-template/LibauthTemplate.js';
-import { createVirtualMachine, DEFAULT_VM_TARGET, VirtualMachineOptions } from './libauth-template/virtual-machine.js';
-import { getWcContractInfo, WcSourceOutput, WcTransactionOptions } from './walletconnect-utils.js';
-import semver from 'semver';
-import { WcTransactionObject } from './walletconnect-utils.js';
+import { BuiltTransaction } from './BuiltTransaction.js';
+import { getWcContractInfo, WcSourceOutput, WcTransactionObject, WcTransactionOptions } from './walletconnect-utils.js';
 
 /**
  * Options accepted by the `TransactionBuilder` constructor.
  */
 export interface TransactionBuilderOptions {
-  /** Network provider used to broadcast the transaction and fetch details after sending. */
+  /** Network provider used to validate addresses, debug, and broadcast the built transaction. */
   provider: NetworkProvider;
-  /** Optional absolute cap on the transaction fee. Build/send throws if the fee exceeds this value. */
+  /** Optional absolute cap on the transaction fee. Building throws if the fee exceeds this value. */
   maximumFeeSatoshis?: bigint;
-  /** Optional cap on the transaction fee rate in sats/byte. Build/send throws if exceeded. */
+  /** Optional cap on the transaction fee rate in sats/byte. Building throws if exceeded. */
   maximumFeeSatsPerByte?: number;
   /** Allow fungible token inputs to exceed token outputs (implicit burn). Defaults to `false`. */
   allowImplicitFungibleTokenBurn?: boolean;
@@ -73,11 +54,13 @@ export interface TransactionBuilderOptions {
 const DEFAULT_SEQUENCE = 0xfffffffe;
 
 /**
- * Fluent builder for constructing, debugging, and broadcasting CashScript transactions.
+ * Mutable fluent builder for assembling and estimating CashScript transactions.
  *
  * Inputs are added via `addInput` / `addInputs` with an `Unlocker` produced by a `Contract` or
- * `SignatureTemplate`, outputs are added via `addOutput` / `addOutputs`, and the resulting
- * transaction can be built (`build`), debugged (`debug`), or broadcast (`send`).
+ * `SignatureTemplate`, and outputs are added via `addOutput` / `addOutputs`. Call `build()` to
+ * validate, sign once, and produce an immutable `BuiltTransaction` for inspection, debugging, or
+ * broadcasting — or call `generateWcTransactionObject()` to export an unsigned WalletConnect
+ * draft.
  */
 export class TransactionBuilder {
   public provider: NetworkProvider;
@@ -217,7 +200,10 @@ export class TransactionBuilder {
 
     const tentativeSurplus = totalBchInputAmount - totalBchOutputAmount;
 
-    const maxSizeTransaction = this.buildLibauthTransaction({ skipChecks: true, usePlaceholderSignatures: true });
+    const { transaction: maxSizeTransaction } = this.buildLibauthTransaction({
+      skipChecks: true,
+      usePlaceholderSignatures: true,
+    });
     const tentativeTransactionSize = BigInt(this.getEncodedTransactionSize(maxSizeTransaction));
     const tentativeFee = BigInt(Math.ceil(changeOutputOptions.feeRate * Number(tentativeTransactionSize)));
     const tentativeChangeAmount = tentativeSurplus - tentativeFee;
@@ -301,24 +287,18 @@ export class TransactionBuilder {
   }
 
   /**
-   * Build the transaction (skipping fee and burn checks) and return its encoded byte length.
+   * Build the draft transaction (skipping fee and burn checks) and return its encoded byte length.
    * Inputs with a placeholder unlocker are counted at the size they take up once the wallet signs them.
    *
-   * @returns The size of the transaction in bytes.
+   * @returns The estimated size of the transaction in bytes.
    */
   getTransactionSize(): bigint {
-    const transaction = this.buildLibauthTransaction({ skipChecks: true });
+    const { transaction } = this.buildLibauthTransaction({ skipChecks: true });
     return BigInt(this.getEncodedTransactionSize(transaction));
   }
 
-  // Placeholder unlockers serialise as an empty unlocking script, so their eventual signed size is added here
-  private getEncodedTransactionSize(transaction: LibauthTransaction): number {
-    const placeholderInputCount = this.inputs.filter((input) => isPlaceholderUnlocker(input.unlocker)).length;
-    return encodeTransaction(transaction).byteLength + placeholderInputCount * PLACEHOLDER_P2PKH_UNLOCKING_SIZE;
-  }
-
   /**
-   * Calculate the transaction fee in satoshis and the fee per byte.
+   * Calculate the draft transaction fee in satoshis and the fee per byte.
    *
    * @returns The transaction fee in satoshis and the fee per byte.
    */
@@ -348,21 +328,64 @@ export class TransactionBuilder {
   }
 
   /**
-   * Build the transaction, applying fee and implicit-burn checks, and return the hex-encoded
-   * transaction bytes.
+   * Validate, sign once, and snapshot the draft into an immutable `BuiltTransaction`.
    *
-   * @returns The signed transaction as a hex string.
-   * @throws If the transaction fee exceeds the configured maximum, or if fungible tokens are
-   *   implicitly burned without `allowImplicitFungibleTokenBurn` enabled.
+   * Rejects transactions containing placeholder unlockers (use `generateWcTransactionObject()` for
+   * unsigned WalletConnect drafts instead). Further mutations on this builder do not affect
+   * previously built `BuiltTransaction` instances.
+   *
+   * @returns An immutable `BuiltTransaction` ready to inspect, debug, or broadcast.
+   * @throws If the transaction contains placeholder unlockers, fails fee/size/input/output checks,
+   *   or implicitly burns fungible tokens without `allowImplicitFungibleTokenBurn` enabled.
    */
-  build(): string {
-    const transaction = this.buildLibauthTransaction();
-    return binToHex(encodeTransaction(transaction));
+  build(): BuiltTransaction {
+    const placeholderInputIndex = this.inputs.findIndex((input) => isPlaceholderUnlocker(input.unlocker));
+    if (placeholderInputIndex !== -1) {
+      throw new PlaceholderUnlockerError(placeholderInputIndex);
+    }
+
+    const { transaction, sourceOutputs } = this.buildLibauthTransaction();
+    const encodedBytes = encodeTransaction(transaction);
+
+    return new BuiltTransaction({
+      provider: this.provider,
+      inputs: this.inputs,
+      outputs: this.outputs,
+      locktime: this.locktime,
+      sourceOutputs,
+      encodedBytes,
+    });
   }
 
-  private buildLibauthTransaction(
-    options: { skipChecks?: boolean; usePlaceholderSignatures?: boolean } = {},
-  ): LibauthTransaction {
+  /**
+   * Build the transaction and format it as a BCH WalletConnect transaction object suitable for
+   * signing and broadcasting via a BCH WalletConnect-compatible Bitcoin Cash wallet. Supports
+   * placeholder unlockers for inputs that the connected wallet will sign.
+   *
+   * See the [BCH WalletConnect spec](https://github.com/mainnet-pat/wc2-bch-bcr) for the object format.
+   *
+   * @param options - Optional WalletConnect options such as `broadcast` and `userPrompt`.
+   * @returns A WalletConnect transaction object ready to be sent to a WalletConnect wallet.
+   * @throws If the transaction cannot be built (fee exceeds limit or fungible tokens burned).
+   */
+  generateWcTransactionObject(options?: WcTransactionOptions): WcTransactionObject {
+    const { transaction: builtTransaction, sourceOutputs: libauthSourceOutputs } = this.buildLibauthTransaction();
+    const transaction = decodeTransactionUnsafe(encodeTransaction(builtTransaction));
+
+    const sourceOutputs: WcSourceOutput[] = libauthSourceOutputs.map((sourceOutput, index) => {
+      return {
+        ...sourceOutput,
+        ...transaction.inputs[index],
+        ...getWcContractInfo(this.inputs[index]),
+      };
+    });
+    return { ...options, transaction, sourceOutputs };
+  }
+
+  private buildLibauthTransaction(options: { skipChecks?: boolean; usePlaceholderSignatures?: boolean } = {}): {
+    transaction: LibauthTransaction;
+    sourceOutputs: LibauthOutput[];
+  } {
     const { skipChecks = false, usePlaceholderSignatures = false } = options;
 
     if (!skipChecks) {
@@ -379,7 +402,7 @@ export class TransactionBuilder {
 
     const outputs = this.outputs.map(cashScriptOutputToLibauthOutput);
 
-    const transaction = {
+    const transaction: LibauthTransaction = {
       inputs,
       locktime: this.locktime,
       outputs,
@@ -400,221 +423,23 @@ export class TransactionBuilder {
     });
 
     if (!skipChecks) {
-      this.checkFee(transaction);
-      this.checkTransactionSize(transaction);
+      const transactionSize = this.getEncodedTransactionSize(transaction);
+      this.checkFee(transactionSize);
+      this.checkTransactionSize(transactionSize);
     }
 
-    return transaction;
+    return { transaction, sourceOutputs };
   }
 
-  /**
-   * Locally evaluate the transaction against the Bitcoin Cash VM using debug information from the
-   * contract artifacts. Throws a descriptive error if any input fails evaluation.
-   *
-   * @returns The full debug execution trace for each input, indexed by input index.
-   * @throws If evaluation fails (e.g. a failing `require` statement).
-   */
-  debug(): DebugResults {
-    return this.evaluateTransaction();
+  // Placeholder unlockers serialise as an empty unlocking script, so their eventual signed size is added here
+  private getEncodedTransactionSize(transaction: LibauthTransaction): number {
+    const placeholderInputCount = this.inputs.filter((input) => isPlaceholderUnlocker(input.unlocker)).length;
+    return encodeTransaction(transaction).byteLength + placeholderInputCount * PLACEHOLDER_P2PKH_UNLOCKING_SIZE;
   }
 
-  private evaluateTransaction(options?: VirtualMachineOptions): DebugResults {
-    const contractVersions = this.inputs
-      .map((input) => (isContractUnlocker(input.unlocker) ? input.unlocker.contract.artifact.compiler.version : null))
-      .filter((version) => version !== null);
-
-    if (!contractVersions.every((version) => semver.satisfies(version, '>=0.11.0', { includePrerelease: true }))) {
-      console.warn('For the best debugging experience, please recompile your contract with cashc version 0.11.0 or newer.');
-    }
-
-    const libauthTransaction = this.buildLibauthTransaction();
-    const sourceOutputs = generateLibauthSourceOutputs(this.inputs);
-    const vmTarget = this.provider instanceof MockNetworkProvider ? this.provider.vmTarget : DEFAULT_VM_TARGET;
-    const vm = createVirtualMachine(vmTarget, options);
-
-    return debugTransaction(libauthTransaction, sourceOutputs, this.inputs, vm, () =>
-      this.getBitauthUriWithFallback(libauthTransaction),
-    );
-  }
-
-  /**
-   * Compute VM resource usage (ops, op cost budget, sigchecks, hash iterations) for each input.
-   * Inputs that exceed their op-cost, hashing, or signature check budgets are still measured (up to
-   * the maximum achievable with unlocking bytecode padding) and reported against their real limits,
-   * together with the additional padding bytes required to fit within budget.
-   *
-   * @param verbose - When `true`, also prints a formatted table of the results via `console.table`.
-   * @returns One entry per input with its VM resource usage metrics.
-   * @throws If evaluation fails (e.g. a failing `require`, a non-budget VM limit, or exceeding the
-   *   maximum possible budget).
-   */
-  getVmResourceUsage(verbose: boolean = false): Array<VmResourceUsage> {
-    const results = this.evaluateTransaction({ enforceBudgetLimits: false });
-
-    const vmResourceUsage = this.inputs.map((_, index) => {
-      const finalState = results[index]?.at(-1);
-      const metrics = finalState?.metrics;
-
-      // Should not happen
-      if (!metrics) throw new Error('VM resource could not be calculated');
-
-      const unlockingBytecodeLength = finalState.program.transaction.inputs[index].unlockingBytecode.length;
-      const requiredPaddingBytes = calculateRequiredPaddingBytes(metrics, unlockingBytecodeLength);
-
-      return { ...metrics, requiredPaddingBytes };
-    });
-
-    if (verbose) {
-      logVmResourceUsageTable(this.inputs, vmResourceUsage);
-    }
-
-    return vmResourceUsage;
-  }
-
-  /**
-   * Build a Bitauth IDE URI that loads the transaction in the online Bitauth IDE debugger.
-   *
-   * By default, contract `SignatureTemplate` arguments are embedded as hardcoded signatures so no
-   * private keys are exposed. Pass `{ includePrivateKeys: true }` to embed private keys instead,
-   * which allows editing contract bytecode in-place in Bitauth IDE while keeping signatures valid.
-   *
-   * @param options - Optional settings controlling private key inclusion in the generated template.
-   * @returns A Bitauth IDE URL for debugging this transaction.
-   * @throws If the transaction cannot be built (fee exceeds limit or fungible tokens burned).
-   */
-  getBitauthUri(options?: BitauthTemplateOptions): string {
-    if (options?.includePrivateKeys && this.hasContractSignatureTemplates()) {
-      console.warn(
-        'WARNING: it is unsafe to use this Bitauth URI when using real private keys as they are included in the transaction template',
-      );
-    }
-
-    return getBitauthUri(this.getLibauthTemplate(options));
-  }
-
-  /**
-   * Build the transaction and return the corresponding libauth `WalletTemplate`. Useful for
-   * exporting the transaction to external libauth-compatible tooling.
-   *
-   * @param options - Optional settings controlling private key inclusion in the generated template.
-   * @returns A libauth `WalletTemplate` describing this transaction.
-   * @throws If the transaction cannot be built (fee exceeds limit or fungible tokens burned).
-   */
-  getLibauthTemplate(options?: BitauthTemplateOptions): WalletTemplate {
-    const libauthTransaction = this.buildLibauthTransaction();
-    return getLibauthTemplate(this, libauthTransaction, options);
-  }
-
-  /**
-   * Build and broadcast the transaction via the configured network provider. Before broadcasting,
-   * the transaction is evaluated locally so that failing require statements or VM errors surface
-   * with descriptive messages.
-   *
-   * @returns The decoded transaction details (including txid and raw hex).
-   * @throws A `FailedTransactionError` if the network rejects the transaction, or any of the
-   *   build / local evaluation errors (e.g. fee cap, implicit burn, failing require statement).
-   */
-  async send(): Promise<TransactionDetails>;
-
-  /**
-   * Build and broadcast the transaction, returning only the raw transaction hex string as retrieved
-   * from the network after broadcast.
-   *
-   * @param raw - Pass `true` to receive the raw transaction hex instead of decoded details.
-   * @returns The raw transaction hex as retrieved from the network after broadcast.
-   * @throws A `FailedTransactionError` if the network rejects the transaction, or any of the
-   *   build / local evaluation errors (e.g. fee cap, implicit burn, failing require statement).
-   */
-  async send(raw: true): Promise<string>;
-  async send(raw?: true): Promise<TransactionDetails | string> {
-    const tx = this.build();
-
-    // Debug the transaction locally before sending so any errors are caught early
-    this.debug();
-
-    let txid: string;
-    try {
-      txid = await this.provider.sendRawTransaction(tx);
-    } catch (e: any) {
-      const reason = e.error ?? e.message;
-      throw new FailedTransactionError(reason, this.getBitauthUriWithFallback());
-    }
-
-    // The transaction was broadcast successfully, so failing to retrieve it afterwards is not a failed transaction
-    return raw ? this.getTxDetails(txid, raw) : this.getTxDetails(txid);
-  }
-
-  private hasContractSignatureTemplates(): boolean {
-    return this.inputs.some(
-      (input) =>
-        isContractUnlocker(input.unlocker) && input.unlocker.params.some((param) => param instanceof SignatureTemplate),
-    );
-  }
-
-  // Building the link must not replace the error it is attached to
-  private getBitauthUriWithFallback(libauthTransaction?: LibauthTransaction): string {
-    // Avoid catching the expected getLibauthTemplate() error as a generic generation failure
-    if (this.inputs.some((input) => !isStandardUnlockableUtxo(input))) {
-      return 'not available for transactions that contain custom or placeholder unlockers';
-    }
-
-    try {
-      const template = libauthTransaction ? getLibauthTemplate(this, libauthTransaction) : this.getLibauthTemplate();
-      return getBitauthUri(template);
-    } catch {
-      return 'Bitauth URI generation failed';
-    }
-  }
-
-  private async getTxDetails(txid: string): Promise<TransactionDetails>;
-  private async getTxDetails(txid: string, raw: true): Promise<string>;
-  private async getTxDetails(txid: string, raw?: true): Promise<TransactionDetails | string> {
-    for (let retries = 0; retries < 1200; retries += 1) {
-      await delay(500);
-      try {
-        const hex = await this.provider.getRawTransaction(txid);
-
-        if (raw) return hex;
-
-        const libauthTransaction = decodeTransaction(hexToBin(hex)) as LibauthTransaction;
-        return { ...libauthTransaction, txid, hex };
-      } catch (ignored) {
-        // ignored
-      }
-    }
-
-    throw new Error(`Transaction ${txid} was broadcast, but its details could not be retrieved for over 10 minutes`);
-  }
-
-  /**
-   * Build the transaction and format it as a BCH WalletConnect transaction object suitable for
-   * signing and broadcasting via a BCH WalletConnect-compatible Bitcoin Cash wallet.
-   *
-   * See the [BCH WalletConnect spec](https://github.com/mainnet-pat/wc2-bch-bcr) for the object format.
-   *
-   * @param options - Optional WalletConnect options such as `broadcast` and `userPrompt`.
-   * @returns A WalletConnect transaction object ready to be sent to a WalletConnect wallet.
-   * @throws If the transaction cannot be built (fee exceeds limit or fungible tokens burned).
-   */
-  generateWcTransactionObject(options?: WcTransactionOptions): WcTransactionObject {
-    const encodedTransaction = this.build();
-    const transaction = decodeTransactionUnsafe(hexToBin(encodedTransaction));
-
-    const libauthSourceOutputs = generateLibauthSourceOutputs(this.inputs);
-    const sourceOutputs: WcSourceOutput[] = libauthSourceOutputs.map((sourceOutput, index) => {
-      return {
-        ...sourceOutput,
-        ...transaction.inputs[index],
-        ...getWcContractInfo(this.inputs[index]),
-      };
-    });
-    return { ...options, transaction, sourceOutputs };
-  }
-
-  private checkFee(transaction: LibauthTransaction): void {
+  private checkFee(transactionSize: number): void {
     const totalInputAmount = this.inputs.reduce((total, input) => total + input.satoshis, 0n);
     const totalOutputAmount = this.outputs.reduce((total, output) => total + output.amount, 0n);
-    const transactionSize = this.getEncodedTransactionSize(transaction);
 
     const fee = totalInputAmount - totalOutputAmount;
     const feePerByte = Number(fee) / transactionSize;
@@ -680,58 +505,10 @@ export class TransactionBuilder {
     }
   }
 
-  private checkTransactionSize(transaction: LibauthTransaction): void {
-    const transactionSize = this.getEncodedTransactionSize(transaction);
-
+  private checkTransactionSize(transactionSize: number): void {
     const TX_MAX_STANDARD_SIZE = 100_000;
     if (transactionSize > TX_MAX_STANDARD_SIZE) {
       throw new TransactionTooLargeError(transactionSize, TX_MAX_STANDARD_SIZE);
     }
   }
 }
-
-// Additional unlocking bytecode bytes needed to satisfy the three length-scaled VM limits:
-// - op-cost: each byte adds 800 budget and costs 1 to push (net +799 op-cost/byte)
-// - hashing: floor(densityControlLength * 0.5) >= hashDigestIterations
-// - sigchecks: floor((unlockingBytecodeLength + 60) / 43) >= signatureCheckCount
-const calculateRequiredPaddingBytes = (
-  metrics: Omit<VmResourceUsage, 'requiredPaddingBytes'>,
-  unlockingBytecodeLength: number,
-): number => {
-  const opCostPadding = Math.ceil((metrics.operationCost - metrics.maximumOperationCost) / 799);
-  const hashingPadding = 2 * metrics.hashDigestIterations - metrics.densityControlLength;
-  const sigCheckPadding = 43 * metrics.signatureCheckCount - 60 - unlockingBytecodeLength;
-
-  return Math.max(0, opCostPadding, hashingPadding, sigCheckPadding);
-};
-
-const logVmResourceUsageTable = (
-  inputs: UnlockableUtxo[],
-  usages: Array<VmResourceUsage & { evaluatedInstructionCount: number }>,
-): void => {
-  const formatNumber = (value: number): string => value.toLocaleString('en');
-  const formatMetric = (value: number, total: number, withPercentage: boolean = false): string =>
-    `${formatNumber(value)} / ${formatNumber(total)}${withPercentage ? ` (${((value / total) * 100).toFixed(0)}%)` : ''}`;
-  const hasOverBudgetInput = usages.some((usage) => usage.requiredPaddingBytes > 0);
-
-  const tableData = usages.map((usage, index) => {
-    const unlocker = inputs[index].unlocker;
-    const inputLabel = isContractUnlocker(unlocker)
-      ? `${unlocker.contract.name} - ${unlocker.abiFunction.name}`
-      : isP2PKHUnlocker(unlocker)
-        ? 'P2PKH Input'
-        : 'Custom Input';
-
-    return {
-      'Contract - Function': inputLabel,
-      Ops: usage.evaluatedInstructionCount,
-      'Op Cost Budget Usage': formatMetric(usage.operationCost, usage.maximumOperationCost, true),
-      SigChecks: formatMetric(usage.signatureCheckCount, usage.maximumSignatureCheckCount),
-      Hashes: formatMetric(usage.hashDigestIterations, usage.maximumHashDigestIterations),
-      ...(hasOverBudgetInput ? { 'Required Padding': `${formatNumber(usage.requiredPaddingBytes)} bytes` } : {}),
-    };
-  });
-
-  console.log('VM Resource usage by inputs:');
-  console.table(tableData);
-};
