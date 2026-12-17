@@ -320,27 +320,10 @@ You can create an `Artifact` for a fully hand-written contract so it becomes pos
 
 ### Method 2) Custom Unlockers
 
-In the [addInput() method][addInput()] on the TransactionBuilder you can provide a custom `Unlocker`
-
-```ts
-transactionBuilder.addInput(utxo: SpendableUtxo, unlocker: Unlocker, options?: InputOptions): this
-```
-
-the `Unlocker` interface is the following:
-
-```ts
-interface Unlocker {
-  generateUnlockingBytecode: (options: GenerateUnlockingBytecodeOptions) => Uint8Array;
-}
-
-interface GenerateUnlockingBytecodeOptions {
-  transaction: Transaction;
-  sourceOutputs: LibauthOutput[];
-  inputIndex: number;
-}
-```
+To spend from a hand-written locking script without creating an `Artifact` for it, you can pass a custom `Unlocker` to the TransactionBuilder's [`addInput()`][addInput()] method. See [Custom Unlockers][custom-unlockers] in the SDK documentation for the `Unlocker` interface, an example, and caveats.
 
 
 [BitauthIDE]: https://ide.bitauth.com
 [Cauldron-Swap-SDK]: https://github.com/mr-zwets/Cauldron-Swap-SDK
 [addInput()]: /docs/sdk/transaction-builder#addinput
+[custom-unlockers]: /docs/sdk/transaction-builder#custom-unlockers
