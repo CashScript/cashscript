@@ -344,7 +344,7 @@ function tagDescription(tag: SourceTagEntry, locationData: FullLocationData, sou
       return '>>> loop condition check';
     case SourceTagKind.FOR_UPDATE:
     default:
-      return `>>> for-loop update (${deriveSourceText(tag, locationData, sourceLines)})`;
+      return `>>> for-loop update (${deriveForUpdateText(tag, locationData, sourceLines)})`;
   }
 }
 
@@ -368,4 +368,175 @@ function deriveSourceText(tag: SourceTagEntry, locationData: FullLocationData, s
   const startCol = Math.min(...singleLineLocations.map((loc) => loc.start.column));
   const endCol = Math.max(...singleLineLocations.map((loc) => loc.end.column));
   return sourceLines[headerLine - 1].substring(startCol, endCol).trim();
+}
+
+// Derive the update clause directly from the enclosing `for (...)` header so it stays intact
+// even when optimisations drop parts of the update or the header spans multiple lines
+function deriveForUpdateText(tag: SourceTagEntry, locationData: FullLocationData, sourceLines: string[]): string {
+  const { start } = locationData[tag.startIndex].location;
+  const source = sourceLines.join('\n');
+  const lineStartOffset = sourceLines.slice(0, start.line - 1).reduce((offset, line) => offset + line.length + 1, 0);
+  const tagOffset = lineStartOffset + start.column;
+
+  const openParenIndex = findLastForOpenParen(source, tagOffset);
+  if (openParenIndex === -1) return deriveSourceText(tag, locationData, sourceLines);
+
+  const closeParenIndex = findMatchingCloseParen(source, openParenIndex);
+  if (closeParenIndex === -1 || tagOffset > closeParenIndex) return deriveSourceText(tag, locationData, sourceLines);
+
+  const headerClauses = splitForHeaderClauses(source.slice(openParenIndex + 1, closeParenIndex));
+  if (headerClauses.length !== 3) return deriveSourceText(tag, locationData, sourceLines);
+
+  return stripComments(headerClauses[2]).replace(/\s+/g, ' ').trim();
+}
+
+function findLastForOpenParen(source: string, limit: number): number {
+  let lastOpenParen = -1;
+
+  for (let i = 0; i < limit;) {
+    const afterSkipped = skipStringOrComment(source, i);
+    if (afterSkipped !== undefined) {
+      i = afterSkipped;
+      continue;
+    }
+
+    if (isForKeywordAt(source, i)) {
+      const openParen = skipWhitespaceAndComments(source, i + 3);
+      if (openParen < limit && source[openParen] === '(') {
+        lastOpenParen = openParen;
+        i = openParen + 1;
+        continue;
+      }
+    }
+
+    i += 1;
+  }
+
+  return lastOpenParen;
+}
+
+function findMatchingCloseParen(source: string, openParenIndex: number): number {
+  let depth = 0;
+
+  for (let i = openParenIndex; i < source.length;) {
+    const afterSkipped = skipStringOrComment(source, i);
+    if (afterSkipped !== undefined) {
+      i = afterSkipped;
+      continue;
+    }
+
+    if (source[i] === '(') depth += 1;
+    else if (source[i] === ')') {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+
+    i += 1;
+  }
+
+  return -1;
+}
+
+function splitForHeaderClauses(header: string): string[] {
+  const clauses: string[] = [];
+  let clauseStart = 0;
+
+  for (let i = 0; i < header.length;) {
+    const afterSkipped = skipStringOrComment(header, i);
+    if (afterSkipped !== undefined) {
+      i = afterSkipped;
+      continue;
+    }
+
+    if (header[i] === ';') {
+      clauses.push(header.slice(clauseStart, i));
+      clauseStart = i + 1;
+    }
+
+    i += 1;
+  }
+
+  clauses.push(header.slice(clauseStart));
+  return clauses;
+}
+
+function stripComments(source: string): string {
+  let result = '';
+
+  for (let i = 0; i < source.length;) {
+    const afterString = skipString(source, i);
+    if (afterString !== undefined) {
+      result += source.slice(i, afterString);
+      i = afterString;
+      continue;
+    }
+
+    const afterComment = skipComment(source, i);
+    if (afterComment !== undefined) {
+      result += ' ';
+      i = afterComment;
+      continue;
+    }
+
+    result += source[i];
+    i += 1;
+  }
+
+  return result;
+}
+
+function isForKeywordAt(source: string, index: number): boolean {
+  return source.startsWith('for', index) && !isWordChar(source[index - 1]) && !isWordChar(source[index + 3]);
+}
+
+const isWordChar = (char: string | undefined): boolean => char !== undefined && /\w/.test(char);
+
+function skipWhitespaceAndComments(source: string, index: number): number {
+  let i = index;
+  while (i < source.length) {
+    if (/\s/.test(source[i])) {
+      i += 1;
+      continue;
+    }
+
+    const afterComment = skipComment(source, i);
+    if (afterComment === undefined) break;
+    i = afterComment;
+  }
+  return i;
+}
+
+function skipStringOrComment(source: string, index: number): number | undefined {
+  return skipString(source, index) ?? skipComment(source, index);
+}
+
+function skipString(source: string, index: number): number | undefined {
+  const quote = source[index];
+  if (quote !== '"' && quote !== "'") return undefined;
+
+  for (let i = index + 1; i < source.length; i += 1) {
+    if (source[i] === '\\') {
+      i += 1;
+      continue;
+    }
+    if (source[i] === quote) return i + 1;
+  }
+
+  return source.length;
+}
+
+function skipComment(source: string, index: number): number | undefined {
+  if (source[index] !== '/') return undefined;
+
+  if (source[index + 1] === '/') {
+    const newlineIndex = source.indexOf('\n', index + 2);
+    return newlineIndex === -1 ? source.length : newlineIndex + 1;
+  }
+
+  if (source[index + 1] === '*') {
+    const endIndex = source.indexOf('*/', index + 2);
+    return endIndex === -1 ? source.length : endIndex + 2;
+  }
+
+  return undefined;
 }
