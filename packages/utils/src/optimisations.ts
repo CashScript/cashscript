@@ -5,6 +5,13 @@ import { encodeInt } from './data.js';
 // merged source location of its part, so a match should keep the opcodes that it does not change in their own parts.
 export type OptimisationMatch = OptimisationPart[];
 
+/**
+ * A single contiguous slice replaced within an optimisation match.
+ *
+ * Invariants:
+ * - `length >= 1` so every match makes forward progress
+ * - `replacement.length <= length` so metadata position adjustments never deal with growing parts
+ */
 export interface OptimisationPart {
   // The number of ASM tokens that the part replaces
   length: number;
@@ -259,7 +266,9 @@ function decodeNumber(token: string | undefined): number | undefined {
 }
 
 function encodeNumber(number: number): string {
-  return number <= 16 ? `OP_${number}` : binToHex(encodeInt(BigInt(number)));
+  if (number === -1) return 'OP_1NEGATE';
+  if (number >= 0 && number <= 16) return `OP_${number}`;
+  return binToHex(encodeInt(BigInt(number)));
 }
 
 function matchesTokens(tokens: string[], index: number, expectedTokens: string[]): boolean {

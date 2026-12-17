@@ -183,15 +183,12 @@ export function optimiseBytecode(
     ({ script, locationData, logs, requires, sourceTags, inlineRanges } = result);
   }
 
-  // A tag whose opcodes were all optimised away leaves no range
-  const remainingSourceTags = sourceTags.filter((tag) => tag.endIndex >= tag.startIndex);
-
   return {
     script,
     locationData,
     logs,
     requires,
-    sourceTags: reconcileScopeCleanupTags(script, remainingSourceTags),
+    sourceTags: reconcileScopeCleanupTags(script, sourceTags),
     inlineRanges,
   };
 }
@@ -425,19 +422,25 @@ function replacePart(
     ip: adjustPosition(log.ip, scriptIp),
   }));
 
-  // Source tags use raw script indices (no constructor offset), so they adjust against scriptIndex
-  state.sourceTags = state.sourceTags.map((tag) => ({
-    ...tag,
-    startIndex: adjustPosition(tag.startIndex, scriptIndex),
-    endIndex: adjustEndPosition(tag.endIndex, scriptIndex),
-  }));
+  // Source tags use raw script indices (no constructor offset), so they adjust against scriptIndex.
+  // Drop tags whose opcodes were all optimised away immediately so later passes cannot shift them back into range.
+  state.sourceTags = state.sourceTags
+    .map((tag) => ({
+      ...tag,
+      startIndex: adjustPosition(tag.startIndex, scriptIndex),
+      endIndex: adjustEndPosition(tag.endIndex, scriptIndex),
+    }))
+    .filter((tag) => tag.endIndex >= tag.startIndex);
 
-  // Inline ranges use ip coordinates (like requires), so both bounds adjust against scriptIp
-  state.inlineRanges = state.inlineRanges.map((inlineRange) => ({
-    ...inlineRange,
-    startIp: adjustPosition(inlineRange.startIp, scriptIp),
-    endIp: adjustEndPosition(inlineRange.endIp, scriptIp),
-  }));
+  // Inline ranges use ip coordinates (like requires), so both bounds adjust against scriptIp.
+  // Drop emptied ranges immediately for the same reason.
+  state.inlineRanges = state.inlineRanges
+    .map((inlineRange) => ({
+      ...inlineRange,
+      startIp: adjustPosition(inlineRange.startIp, scriptIp),
+      endIp: adjustEndPosition(inlineRange.endIp, scriptIp),
+    }))
+    .filter((inlineRange) => inlineRange.endIp >= inlineRange.startIp);
 }
 
 const sumLengths = (lengths: number[]): number => lengths.reduce((total, length) => total + length, 0);
