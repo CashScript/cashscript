@@ -13,7 +13,7 @@ import {
   randomUtxo,
   toTxid,
 } from '../src/index.js';
-import { scriptToAddress, createUnlockingBytecode, getInputSize } from '../src/utils.js';
+import { scriptToAddress, createUnlockingBytecode, getInputSize, isVersionAtLeast } from '../src/utils.js';
 import { Network } from '../src/interfaces.js';
 import { aliceAddress, alicePkh, alicePriv, alicePub, aliceTokenAddress } from './fixture/vars.js';
 
@@ -195,6 +195,73 @@ describe('utils', () => {
       expect(() => getOutputsAsUtxos('not-hex')).toThrow('Invalid transaction hex');
       expect(() => toTxid('deadbeef')).toThrow('Invalid transaction');
       expect(() => getOutputsAsUtxos(new Uint8Array([0x01, 0x02]))).toThrow('Invalid transaction');
+    });
+  });
+
+  describe('isVersionAtLeast', () => {
+    it('should match standard release and prerelease boundaries', () => {
+      expect(isVersionAtLeast('0.6.9', 0, 7, 0)).toBe(false);
+      expect(isVersionAtLeast('0.7.0-next.0', 0, 7, 0)).toBe(false);
+      expect(isVersionAtLeast('0.7.0', 0, 7, 0)).toBe(true);
+      expect(isVersionAtLeast('0.7.1-next.0', 0, 7, 0)).toBe(true);
+
+      expect(isVersionAtLeast('0.10.5', 0, 11, 0)).toBe(false);
+      expect(isVersionAtLeast('0.11.0-next.0', 0, 11, 0)).toBe(false);
+      expect(isVersionAtLeast('0.11.0-beta.1', 0, 11, 0)).toBe(false);
+      expect(isVersionAtLeast('0.11.0-next.0+build.1', 0, 11, 0)).toBe(false);
+      expect(isVersionAtLeast('0.11.0', 0, 11, 0)).toBe(true);
+      expect(isVersionAtLeast('0.11.0+build.1', 0, 11, 0)).toBe(true);
+      expect(isVersionAtLeast('0.11.1-next.0', 0, 11, 0)).toBe(true);
+      expect(isVersionAtLeast('0.11.1-01a', 0, 11, 0)).toBe(true);
+      expect(isVersionAtLeast('0.14.0-next.0', 0, 11, 0)).toBe(true);
+      expect(isVersionAtLeast('0.14.0-next.7', 0, 11, 0)).toBe(true);
+      expect(isVersionAtLeast('0.14.1', 0, 11, 0)).toBe(true);
+      expect(isVersionAtLeast('0.15.0-next.0', 0, 11, 0)).toBe(true);
+      expect(isVersionAtLeast('1.0.0-next.0', 0, 11, 0)).toBe(true);
+      expect(isVersionAtLeast('1.0.0', 0, 11, 0)).toBe(true);
+
+      expect(isVersionAtLeast('0.99.99', 1, 0, 0)).toBe(false);
+      expect(isVersionAtLeast('0.11.1', 0, 11, 2)).toBe(false);
+      expect(isVersionAtLeast('0.11.2', 0, 11, 2)).toBe(true);
+      expect(isVersionAtLeast(`0.14.0-${'a'.repeat(249)}`, 0, 11, 0)).toBe(true);
+    });
+
+    it('should accept trimmed strings, optional lowercase v prefix, and build metadata', () => {
+      expect(isVersionAtLeast('v0.11.0', 0, 11, 0)).toBe(true);
+      expect(isVersionAtLeast('  0.14.0  ', 0, 11, 0)).toBe(true);
+      expect(isVersionAtLeast('0.14.0+build.1', 0, 11, 0)).toBe(true);
+      expect(isVersionAtLeast('v0.15.0-next.0+meta', 0, 11, 0)).toBe(true);
+    });
+
+    it('should return false for malformed, oversized, or non-string inputs', () => {
+      const invalidVersions = [
+        '',
+        'invalid',
+        '0.11',
+        '0.11.0.0',
+        '0.011.0',
+        '0.11.0-',
+        '0.11.0+',
+        '0.11.0-next..1',
+        '0.11.0-next.01',
+        '=0.11.0',
+        'vv0.11.0',
+        'V0.14.0',
+        'v 0.14.0',
+        '-1.0.0',
+        '0.11.0x',
+        '1e2.0.0',
+        '99999999999999999999.0.0',
+        `0.14.0-${'a'.repeat(250)}`,
+      ];
+
+      for (const invalid of invalidVersions) {
+        expect(isVersionAtLeast(invalid, 0, 11, 0), `expected false for '${invalid}'`).toBe(false);
+      }
+
+      expect(isVersionAtLeast(undefined as unknown as string, 0, 11, 0)).toBe(false);
+      expect(isVersionAtLeast(null as unknown as string, 0, 11, 0)).toBe(false);
+      expect(isVersionAtLeast(123 as unknown as string, 0, 11, 0)).toBe(false);
     });
   });
 });
