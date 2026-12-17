@@ -307,13 +307,7 @@ importers:
       fflate:
         specifier: ^0.8.3
         version: 0.8.3
-      semver:
-        specifier: ^7.8.6
-        version: 7.8.6
     devDependencies:
-      '@types/semver':
-        specifier: ^7.8.0
-        version: 7.8.0
       '@vitest/coverage-v8':
         specifier: ^5.1.2
         version: 5.1.2(vitest@5.1.2)

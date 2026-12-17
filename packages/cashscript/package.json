@@ -44,11 +44,9 @@
     "@bitauth/libauth": "^3.1.0-next.8",
     "@cashscript/utils": "workspace:^",
     "@electrum-cash/network": "^4.4.8",
-    "fflate": "^0.8.3",
-    "semver": "^7.8.6"
+    "fflate": "^0.8.3"
   },
   "devDependencies": {
-    "@types/semver": "^7.8.0",
     "@vitest/coverage-v8": "^5.1.2",
     "cashc": "workspace:^",
     "p-queue": "^10.0.0",

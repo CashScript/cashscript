@@ -19,10 +19,15 @@ import {
   ContractFunctionUnlocker,
 } from './interfaces.js';
 import NetworkProvider from './network/NetworkProvider.js';
-import { addressToLockScript, createUnlockingBytecode, createSighashPreimage, scriptToAddress } from './utils.js';
+import {
+  addressToLockScript,
+  createUnlockingBytecode,
+  createSighashPreimage,
+  isVersionAtLeast,
+  scriptToAddress,
+} from './utils.js';
 import SignatureTemplate from './SignatureTemplate.js';
 import { ParamsToTuple, AbiToFunctionMap } from './types/type-inference.js';
-import semver from 'semver';
 
 type ResolvedConstraint = {
   constructorInputs: ConstructorArgument[];
@@ -137,7 +142,7 @@ class ContractInternal<
       throw new Error('Invalid or incomplete artifact provided');
     }
 
-    if (!semver.satisfies(artifact.compiler.version, '>=0.7.0', { includePrerelease: true })) {
+    if (!isVersionAtLeast(artifact.compiler.version, 0, 7, 0)) {
       throw new Error(`Artifact compiled with unsupported compiler version: ${artifact.compiler.version}, required >=0.7.0`);
     }
 

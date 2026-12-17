@@ -510,3 +510,30 @@ export const isFungibleTokenUtxo = (utxo: Utxo): boolean =>
 export const isNonTokenUtxo = (utxo: Utxo): boolean => utxo.token === undefined;
 
 export const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Official SemVer 2.0.0 BNF grammar with optional leading 'v' (matching node-semver strict parsing).
+// Linear-time anchored regex (disjoint identifiers, no nested quantifiers); length capped at 256.
+const SEMVER_RE =
+  /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+(?:[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$/;
+
+// Equivalent to semver.satisfies(version, `>=${minMajor}.${minMinor}.${minPatch}`, { includePrerelease: true })
+export const isVersionAtLeast = (version: string, minMajor: number, minMinor: number, minPatch: number): boolean => {
+  if (typeof version !== 'string' || version.length > 256) return false;
+
+  const match = SEMVER_RE.exec(version.trim());
+  if (!match) return false;
+
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  const patch = Number(match[3]);
+  if (!Number.isSafeInteger(major) || !Number.isSafeInteger(minor) || !Number.isSafeInteger(patch)) {
+    return false;
+  }
+
+  if (major !== minMajor) return major > minMajor;
+  if (minor !== minMinor) return minor > minMinor;
+  if (patch !== minPatch) return patch > minPatch;
+
+  // Equal major.minor.patch: any prerelease tag sorts strictly below the release (SemVer §11.3)
+  return match[4] === undefined;
+};

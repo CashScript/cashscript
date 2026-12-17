@@ -32,6 +32,7 @@ import {
   createOpReturnOutput,
   delay,
   generateLibauthSourceOutputs,
+  isVersionAtLeast,
   validateInput,
   validateOutput,
   validateUnlocker,
@@ -52,9 +53,7 @@ import { DebugResults, debugTransaction } from './debugging.js';
 import SignatureTemplate from './SignatureTemplate.js';
 import { getLibauthTemplate, getBitauthUri } from './libauth-template/LibauthTemplate.js';
 import { createVirtualMachine, DEFAULT_VM_TARGET, VirtualMachineOptions } from './libauth-template/virtual-machine.js';
-import { getWcContractInfo, WcSourceOutput, WcTransactionOptions } from './walletconnect-utils.js';
-import semver from 'semver';
-import { WcTransactionObject } from './walletconnect-utils.js';
+import { getWcContractInfo, WcSourceOutput, WcTransactionOptions, WcTransactionObject } from './walletconnect-utils.js';
 
 /**
  * Options accepted by the `TransactionBuilder` constructor.
@@ -423,7 +422,7 @@ export class TransactionBuilder {
       .map((input) => (isContractUnlocker(input.unlocker) ? input.unlocker.contract.artifact.compiler.version : null))
       .filter((version) => version !== null);
 
-    if (!contractVersions.every((version) => semver.satisfies(version, '>=0.11.0', { includePrerelease: true }))) {
+    if (!contractVersions.every((version) => isVersionAtLeast(version, 0, 11, 0))) {
       console.warn('For the best debugging experience, please recompile your contract with cashc version 0.11.0 or newer.');
     }
 

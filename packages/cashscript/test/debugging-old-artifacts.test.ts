@@ -51,4 +51,32 @@ describe('Debugging tests - old artifacts', () => {
 
     expect(() => transaction.debug()).toThrow();
   });
+
+  it('should warn when debugging artifacts compiled with cashc < 0.11.0 (including 0.11.0-next.0) and not for >= 0.11.0', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const debugWithVersion = (version: string): void => {
+      const provider = new MockNetworkProvider();
+      const contract = new Contract({ ...artifact, compiler: { ...artifact.compiler, version } }, [alicePkh], { provider });
+      const utxo = provider.addUtxo(contract.address, randomUtxo());
+
+      new TransactionBuilder({ provider })
+        .addInput(utxo, contract.unlock.spend(alicePub, new SignatureTemplate(alicePriv)))
+        .addOutput({ to: contract.address, amount: 10000n })
+        .debug();
+    };
+
+    try {
+      debugWithVersion('0.7.0');
+      debugWithVersion('0.11.0-next.0');
+      expect(warnSpy).toHaveBeenCalledTimes(2);
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('cashc version 0.11.0 or newer'));
+
+      warnSpy.mockClear();
+      debugWithVersion('0.11.0');
+      debugWithVersion('0.14.0-next.7');
+      expect(warnSpy).not.toHaveBeenCalled();
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
 });
