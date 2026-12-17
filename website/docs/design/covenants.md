@@ -181,11 +181,8 @@ contract StreamingMecenas(
     int pledgePerBlock,
     bytes32 stateCategory,
 ) {
-    // Anyone can call receive() (e.g. an automated service), which exposes the stream to
-    // a miner-fee griefing attack: someone could claim every block (or with 0 elapsed
-    // blocks if mined directly) and drain the stream on fees. Depending on your use case,
-    // mitigate this by requiring a recipient signature, enforcing a minimum number of
-    // elapsed blocks, or having the caller pay the miner fee.
+    // Anyone can call receive(), so someone could claim every block to drain the stream
+    // on miner fees. Mitigate with a signature, a minimum interval, or caller-paid fees.
     function receive() {
         // Check that the first output sends to the recipient
         bytes25 recipientLockingBytecode = new LockingBytecodeP2PKH(recipient);
@@ -243,7 +240,7 @@ Instead of having a pledge per 30 day period, we define a pledge per block. At a
 Unlike the regular Mecenas contract, the stream is funded by sending BCH to the contract together with a mutable NFT of the `stateCategory`, with the starting block height as its 8-byte commitment. The `stateCategory` is passed to the constructor with its [byte order swapped](/docs/design/cashtokens#tokencategory-encoding).
 
 :::caution
-Because anyone can call `receive()` and each call deducts `minerFee` from the stream, someone could drain the stream on miner fees by claiming every block (or repeatedly with 0 elapsed blocks if mined directly). Depending on your use case, mitigate this by requiring a recipient signature, enforcing a minimum number of elapsed blocks, or having the caller pay the miner fee.
+Because anyone can call `receive()` and each claim deducts `minerFee` from the stream, someone could drain the stream on miner fees by claiming every block. Mitigate this with a recipient signature, a minimum claim interval, or caller-paid fees.
 :::
 
 :::tip

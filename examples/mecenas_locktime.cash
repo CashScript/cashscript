@@ -11,11 +11,8 @@ contract StreamingMecenas(
     int pledgePerBlock,
     bytes32 stateCategory,
 ) {
-    // Anyone can call receive() (e.g. an automated service), which exposes the stream to
-    // a miner-fee griefing attack: someone could claim every block (or with 0 elapsed
-    // blocks if mined directly) and drain the stream on fees. Depending on your use case,
-    // mitigate this by requiring a recipient signature, enforcing a minimum number of
-    // elapsed blocks, or having the caller pay the miner fee.
+    // Anyone can call receive(), so someone could claim every block to drain the stream
+    // on miner fees. Mitigate with a signature, a minimum interval, or caller-paid fees.
     function receive() {
         // Check that the first output sends to the recipient
         bytes25 recipientLockingBytecode = new LockingBytecodeP2PKH(recipient);
