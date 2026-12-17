@@ -33,12 +33,18 @@ pnpm vitest run packages/utils/test/source-map.test.ts
 # Lint all packages (uses oxlint)
 pnpm lint
 
+# Typecheck all packages and tests (uses tsc --noEmit)
+pnpm typecheck
+
 # Format all packages (uses oxfmt), or only check formatting
 pnpm format
 pnpm format:check
 
 # Spellcheck
 pnpm spellcheck
+
+# Run all checks (typecheck, lint, format:check, spellcheck, test)
+pnpm check
 
 # Regenerate ANTLR parser after grammar changes (from packages/cashc)
 pnpm antlr
