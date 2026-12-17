@@ -7,8 +7,8 @@ import {
   SignatureTemplate,
   TransactionBuilder,
   type GenerateUnlockingBytecodeOptions,
+  type SpendableUtxo,
   type Unlocker,
-  type Utxo,
 } from '../src/index.js';
 import { createSighashPreimage, randomUtxo } from '../src/utils.js';
 import { aliceAddress, alicePriv, alicePub } from './fixture/vars.js';
@@ -38,7 +38,8 @@ const createP2pkUnlocker = (template: SignatureTemplate): Unlocker => ({
 
 describe('Custom unlockers', () => {
   const provider = new MockNetworkProvider();
-  const addP2pkUtxo = (): Utxo => provider.addUtxo(binToHex(p2pkLockingBytecode), randomUtxo({ satoshis: 100_000n }));
+  const addP2pkUtxo = (): SpendableUtxo =>
+    provider.addUtxo(binToHex(p2pkLockingBytecode), randomUtxo({ satoshis: 100_000n }));
 
   it('should send a transaction that spends an input with a signing custom unlocker', async () => {
     const transaction = new TransactionBuilder({ provider })

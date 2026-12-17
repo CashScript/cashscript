@@ -16,11 +16,13 @@
   "scripts": {
     "test": "pnpm -r --filter './packages/*' run test",
     "lint": "pnpm -r --filter './packages/*' run lint",
+    "typecheck": "tsc --noEmit",
     "format": "oxfmt \"packages/*/*.ts\" \"packages/*/src/**/*.ts\" \"packages/*/test/**/*.ts\"",
     "format:check": "oxfmt --check \"packages/*/*.ts\" \"packages/*/src/**/*.ts\" \"packages/*/test/**/*.ts\"",
     "examples": "tsx examples/p2pkh.ts && tsx examples/transfer_with_timeout.ts && tsx examples/hodl_vault.ts",
     "postinstall": "pnpm build",
     "spellcheck": "cspell lint '**' --no-progress --must-find-files",
+    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm spellcheck && pnpm test",
     "update-version": "tsx update-version.ts",
     "publish-all": "pnpm -r publish",
     "build": "pnpm -r --filter './packages/*' run build"

@@ -40,6 +40,9 @@ jobs:
       - name: Run linter
         run: pnpm lint
 
+      - name: Run typechecker
+        run: pnpm typecheck
+
       - name: Check formatting
         run: pnpm format:check
 
