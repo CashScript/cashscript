@@ -11,11 +11,12 @@ contract StreamingMecenas(
     int pledgePerBlock,
     bytes32 stateCategory,
 ) {
-    function receive(pubkey pk, sig s) {
-        // Only the recipient can claim, so nobody else can spend the stream on miner fees
-        require(hash160(pk) == recipient);
-        require(checkSig(s, pk));
-
+    // Anyone can call receive() (e.g. an automated service), which exposes the stream to
+    // a miner-fee griefing attack: someone could claim every block (or with 0 elapsed
+    // blocks if mined directly) and drain the stream on fees. Depending on your use case,
+    // mitigate this by requiring a recipient signature, enforcing a minimum number of
+    // elapsed blocks, or having the caller pay the miner fee.
+    function receive() {
         // Check that the first output sends to the recipient
         bytes25 recipientLockingBytecode = new LockingBytecodeP2PKH(recipient);
         require(tx.outputs[0].lockingBytecode == recipientLockingBytecode);

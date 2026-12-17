@@ -181,11 +181,12 @@ contract StreamingMecenas(
     int pledgePerBlock,
     bytes32 stateCategory,
 ) {
-    function receive(pubkey pk, sig s) {
-        // Only the recipient can claim, so nobody else can spend the stream on miner fees
-        require(hash160(pk) == recipient);
-        require(checkSig(s, pk));
-
+    // Anyone can call receive() (e.g. an automated service), which exposes the stream to
+    // a miner-fee griefing attack: someone could claim every block (or with 0 elapsed
+    // blocks if mined directly) and drain the stream on fees. Depending on your use case,
+    // mitigate this by requiring a recipient signature, enforcing a minimum number of
+    // elapsed blocks, or having the caller pay the miner fee.
+    function receive() {
         // Check that the first output sends to the recipient
         bytes25 recipientLockingBytecode = new LockingBytecodeP2PKH(recipient);
         require(tx.outputs[0].lockingBytecode == recipientLockingBytecode);
@@ -239,7 +240,11 @@ contract StreamingMecenas(
 
 Instead of having a pledge per 30 day period, we define a pledge per block. At any point in time we can calculate how much money the recipient has earned. Then the covenant **enforces that this amount is withdrawn from the contract**. The remainder is sent to a new stream that **starts at the end of the previous one**, together with the state NFT. The locktime used for the last withdrawal from the covenant is kept in the local state to calculate the amount of money the recipient has earned over the passed time. This process of changing the local state in the NFT associated with the smart contract UTXO can be applied to the new stream until the money in the stream runs out.
 
-Two things differ from the regular Mecenas contract. The stream is funded by sending BCH to the contract together with a mutable NFT of the `stateCategory`, with the starting block height as its 8-byte commitment. The `stateCategory` is passed to the constructor with its [byte order swapped](/docs/design/cashtokens#tokencategory-encoding). And `receive()` requires a signature of the recipient: every claim pays a miner fee out of the stream, so if anyone could claim, anyone could spend the stream on fees by claiming every block.
+Unlike the regular Mecenas contract, the stream is funded by sending BCH to the contract together with a mutable NFT of the `stateCategory`, with the starting block height as its 8-byte commitment. The `stateCategory` is passed to the constructor with its [byte order swapped](/docs/design/cashtokens#tokencategory-encoding).
+
+:::caution
+Because anyone can call `receive()` and each call deducts `minerFee` from the stream, someone could drain the stream on miner fees by claiming every block (or repeatedly with 0 elapsed blocks if mined directly). Depending on your use case, mitigate this by requiring a recipient signature, enforcing a minimum number of elapsed blocks, or having the caller pay the miner fee.
+:::
 
 :::tip
 We use `tx.locktime` to introspect the value of the timelock, and to write the value to the contract local state: the NFT commitment field.
