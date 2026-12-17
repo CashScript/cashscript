@@ -320,47 +320,10 @@ You can create an `Artifact` for a fully hand-written contract so it becomes pos
 
 ### Method 2) Custom Unlockers
 
-To spend from a fully hand-written locking script without creating an artifact for it, you can provide a custom `Unlocker` in the [addInput() method][addInput()] on the TransactionBuilder
-
-```ts
-transactionBuilder.addInput(utxo: SpendableUtxo, unlocker: Unlocker, options?: InputOptions): this
-```
-
-the `Unlocker` interface is the following:
-
-```ts
-interface Unlocker {
-  generateUnlockingBytecode: (options: GenerateUnlockingBytecodeOptions) => Uint8Array;
-}
-
-interface GenerateUnlockingBytecodeOptions {
-  transaction: Transaction;
-  sourceOutputs: LibauthOutput[];
-  inputIndex: number;
-  usePlaceholderSignatures?: boolean;
-}
-```
-
-When `usePlaceholderSignatures` is `true`, the TransactionBuilder is estimating the transaction size for `addBchChangeOutputIfNeeded()`. Because ECDSA signatures vary in length, a custom unlocker that uses them should then return placeholder signatures using the `generatePlaceholderSignature()` method of the [SignatureTemplate][SignatureTemplate]. Otherwise the fee can end up slightly below the `feeRate`, which at 1 sat/byte intermittently throws a `TransactionFeePerByteTooLowError`.
-
-#### Example
-```ts
-import { type Unlocker } from 'cashscript';
-import { scriptToBytecode } from '@cashscript/utils';
-import { secret } from './somewhere.js';
-
-// Unlocks a hand-written hash lock (OP_SHA256 <hash> OP_EQUAL)
-const customUnlocker: Unlocker = {
-  generateUnlockingBytecode: () => scriptToBytecode([secret]),
-};
-```
-
-:::note
-Transactions with custom unlockers can be debugged and sent like any other transaction, but `getBitauthUri()` and `getLibauthTemplate()` throw an error for them.
-:::
+To spend from a hand-written locking script without creating an `Artifact` for it, you can pass a custom `Unlocker` to the TransactionBuilder's [`addInput()`][addInput()] method. See [Custom Unlockers][custom-unlockers] in the SDK documentation for the `Unlocker` interface, an example, and caveats.
 
 
 [BitauthIDE]: https://ide.bitauth.com
 [Cauldron-Swap-SDK]: https://github.com/mr-zwets/Cauldron-Swap-SDK
 [addInput()]: /docs/sdk/transaction-builder#addinput
-[SignatureTemplate]: /docs/sdk/signature-templates
+[custom-unlockers]: /docs/sdk/transaction-builder#custom-unlockers

@@ -106,7 +106,7 @@ const signature = aliceTemplate.signMessageHash(sha256(hexToBin('000000000000000
 
 ### generatePlaceholderSignature()
 
-Generates a zero-filled placeholder signature of the maximum length for the template's signature algorithm (65 bytes for Schnorr, 72 bytes for ECDSA). This is used by [custom unlockers](/docs/design/optimization#method-2-custom-unlockers) to estimate the transaction size before signing.
+Generates a zero-filled placeholder signature of the maximum length for the template's signature algorithm (65 bytes for Schnorr, 72 bytes for ECDSA). This is used by [custom unlockers](/docs/sdk/transaction-builder#custom-unlockers) to estimate the transaction size before signing.
 
 ```ts
 signatureTemplate.generatePlaceholderSignature(): Uint8Array

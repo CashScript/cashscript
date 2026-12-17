@@ -553,6 +553,7 @@ export class TransactionBuilder {
 
   // Building the link must not replace the error it is attached to
   private getBitauthUriWithFallback(libauthTransaction?: LibauthTransaction): string {
+    // Avoid catching the expected getLibauthTemplate() error as a generic generation failure
     if (this.inputs.some((input) => !isStandardUnlockableUtxo(input))) {
       return 'not available for transactions that contain custom or placeholder unlockers';
     }
