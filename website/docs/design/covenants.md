@@ -258,7 +258,7 @@ Padding an integer to a fixed-size byte-length is very important when storing lo
 | SequenceNumber  | 4 bytes uInt (`2^32 - 1`)          | 5 bytes                                |
 
 :::info
-VM numbers follow Script Number format (A.K.A. CSCriptNum), to convert VM number to bytes or the reverse, it's recommended to use helper functions for these conversions from libraries like Libauth.
+VM numbers follow Script Number format (`CScriptNum`). To convert between `bigint` and fixed-width bytes in TypeScript, use [`encodeIntAsFixedBytes()` and `decodeIntFromFixedBytes()`](/docs/sdk/transaction-utilities#encoding--decoding-fixed-size-integers).
 :::
 
 ### Issuing NFTs as receipts
@@ -354,7 +354,7 @@ Both functions pin every field of the recreated pool output except `value`, and 
 Receipt NFTs are immutable NFTs of the pool's category (the 32-byte category without a capability byte). On withdrawal, `withdrawFunds()` validates both the category and the 8-byte commitment length—since fungible tokens share the same bare `tokenCategory`—then reads the deposited amount and burns the receipt by omitting it from the outputs.
 
 :::caution
-With contracts holding minting NFTs, all outputs need to be carefully controlled in the covenant contract code, so no additional (minting) NFTs can un-intentionally be created in other outputs.
+With contracts holding minting NFTs, all outputs need to be carefully controlled in the covenant contract code, so no additional (minting) NFTs can unintentionally be created in other outputs.
 :::
 
 ## Conclusion

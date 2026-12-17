@@ -24,7 +24,6 @@ contract HodlVault(pubkey ownerPk, pubkey oraclePk, int minBlock, int priceTarge
         int blockHeight = int(blockHeightBin);
         int price = int(priceBin);
 
-
         // Check that blockHeight is after minBlock
         require(blockHeight >= minBlock);
         // Check that blockHeight is not in the future

@@ -155,9 +155,7 @@ WizardConnect is an HD-wallet-aware signing protocol. For the transaction itself
 See the [WizardConnect documentation] and [WizardConnect GitLab repository] for the protocol details.
 :::
 
-The only difference from BCH WalletConnect is this extra `inputPaths` list, so CashScript does not add a separate WizardConnect abstraction. You build the transaction object with the existing `generateWcTransactionObject()` method and attach `inputPaths` yourself before sending the request to the wallet.
-
-The WizardConnect sign request has the following shape:
+Build the transaction object with `generateWcTransactionObject()` and wrap it with `inputPaths` before sending the request to the wallet:
 
 ```ts
 interface SignTransactionRequest {
@@ -218,8 +216,6 @@ async function proposeWizardTransaction() {
 }
 ```
 
-Because the `inputPaths` indices reference the final transaction input order, construct them after deciding the input order.
-
 ### Spending From A User Contract
 
 Contract inputs that use `placeholderSignature()` and `placeholderPublicKey()` work too, for example reclaiming from a Hodl Vault or withdrawing from a Cauldron pool. Add an `inputPaths` entry for the contract input's index and the wallet fills the placeholder signature and public key using the HD key for that path.
@@ -257,7 +253,7 @@ async function unlockHodlVault() {
 ```
 
 :::note
-Filling `sig` and `pubkey` placeholders inside a contract input comes from the underlying BCH WalletConnect transaction format, not from the WizardConnect spec itself. The spec only describes `inputPaths` as selecting the HD key for inputs that need wallet signing, so this behaviour is wallet-dependent. It is implemented in wallets such as Paytaca, but confirm support with your target wallet.
+Filling `sig` and `pubkey` placeholders inside contract inputs is wallet-dependent in WizardConnect (supported by wallets such as Paytaca) — confirm support with your target wallet.
 :::
 
 :::tip
@@ -266,9 +262,7 @@ WizardConnect covers transaction signing only. For arbitrary message signing, us
 
 ### Wallet Interaction
 
-Send the request to your WizardConnect dapp client. Its `signTransaction` method takes the `transaction` and `inputPaths` and returns the signed transaction.
-
-WizardConnect sends requests over its relay as plain JSON, which cannot hold the `bigint` and `Uint8Array` fields of the `WcTransactionObject`. Passing the object as-is throws `TypeError: Do not know how to serialize a BigInt`. Encode the transaction object with libauth's `stringify` first, as with BCH WalletConnect.
+Because `WcTransactionObject` contains `bigint` and `Uint8Array` fields, encode it with libauth's `stringify` before passing it to `dappConnectionManager.signTransaction()`, just like with BCH WalletConnect.
 
 ```ts
 import { stringify } from "@bitauth/libauth";

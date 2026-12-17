@@ -32,13 +32,13 @@ Bitcoin Cash enforces an operation cost limit (op-cost) per transaction input. T
 
 #### Buying compute budget
 
-When running into op-cost limits, one option is to "buy" more compute budget by adding padding to the unlocking bytecode, since op-cost is calculated as `(41 + unlockingBytecodeLength) * 800`, adding 800 op-cost budget per byte. Because this increases the transaction size, this also increases the transaction fee.
+When running into op-cost limits, you can "buy" more compute budget by padding the unlocking bytecode — the budget is `(41 + unlockingBytecodeLength) * 800`, adding 800 op-cost per byte (at the cost of a slightly larger transaction fee).
 
-In CashScript, this padding can be added with an [`unused` parameter](/docs/language/contracts#intentionally-unused-values) in the constructor or spending function. An `unused` constructor parameter becomes part of the contract bytecode, so it buys a fixed amount of extra budget. An `unused` function parameter is provided by the spender at transaction time, so the amount of padding can be chosen dynamically per transaction.
+In CashScript, add padding with an [`unused` parameter](/docs/language/contracts#intentionally-unused-values) in the constructor (fixed budget for P2SH) or spending function (dynamic per-transaction budget):
 
 ```solidity
-contract HeavyComputation(pubkey pk, bytes unused fixedPadding) {
-    function spend(sig s, bytes unused dynamicPadding) {
+contract HeavyComputation(bytes unused fixedPadding, pubkey pk) {
+    function spend(bytes unused dynamicPadding, sig s) {
         // ... heavy computation ...
         require(checkSig(s, pk));
     }
@@ -81,7 +81,7 @@ function calculateDust(outputSize: number): number {
 ```
 
 Before CashTokens `546` sats was often used as dust default value, however with tokenData outputs have become larger in size, which affects the dust value calculation.
-For ease of development, it is standard practice to use `1,000` satoshis as dust to outputs.
+For ease of development, it is standard practice to use `1,000` satoshis as dust for outputs, or compute the exact threshold with the SDK's [`calculateDust()`](/docs/sdk/transaction-utilities#calculatedust) helper.
 
 :::note
 The standard practice of 1,000 satoshis as dust amount for outputs is for the `P2PKH`, `P2SH20` and `P2SH32` output types.

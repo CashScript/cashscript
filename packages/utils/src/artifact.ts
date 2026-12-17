@@ -19,29 +19,29 @@ export interface DebugInformation {
   logs: readonly LogEntry[]; // log entries generated from `console.log` statements
   requires: readonly RequireStatement[]; // messages for failing `require` statements
   sourceTags?: string; // semantic tags for opcodes (e.g. loop update/condition ranges)
-  functions?: readonly DebugFrame[]; // Debug metadata for each global definition (defined frames first, then inlined ones)
-  sources?: { readonly [logicalPath: string]: string }; // every imported file's source code (compileString's `files`)
-  inlineRanges?: string; // runs where inlined callables' bodies were emitted (see `generateInlineRanges`)
+  functions?: readonly DebugFrame[]; // debug metadata for top-level functions and constants
+  sources?: { readonly [logicalPath: string]: string }; // source code of imported files (same keys as compileString's `files`)
+  inlineRanges?: string; // "startIp:endIp:name;..." ranges where inlined definitions were emitted (see `generateInlineRanges`)
 }
 
 export interface DebugFrame {
-  id?: number; // the function's id, as used with OP_DEFINE and OP_INVOKE in the bytecode; absent for inlined callables
-  name: string; // the function/constant's name
-  kind?: 'constant'; // present when the VM function is the lowered form of a global constant; absent for regular functions
-  inputs: readonly AbiInput[]; // the function's parameters (name and type), mirroring the ABI; for reference
-  bytecode: string; // hex of the function body bytecode (exactly what OP_DEFINE stores and the VM runs)
-  sourceMap: string; // frame-local source map (ips starting from 0)
-  sourceTags?: string; // frame-local semantic tags for opcodes (e.g. loop update/condition ranges)
-  sourceFile?: string; // key of the defining file in `debug.sources`; absent means the function lives in the contract's file
-  logs: readonly LogEntry[]; // frame-local log entries
-  requires: readonly RequireStatement[]; // frame-local require statements
-  inlineRanges?: string; // runs where inlined callables' bodies were emitted within this body (frame-local ips)
+  id?: number; // function id used by OP_DEFINE / OP_INVOKE (absent when inlined)
+  name: string; // function or constant name
+  kind?: 'constant'; // set for global constants; absent for functions
+  inputs: readonly AbiInput[]; // function parameters
+  bytecode: string; // hex-encoded function body bytecode
+  sourceMap: string; // source map of the function body (ips starting from 0)
+  sourceTags?: string; // semantic tags for opcodes within the function body
+  sourceFile?: string; // key in `debug.sources` for imported definitions (absent for the main file)
+  logs: readonly LogEntry[]; // log entries within the function body
+  requires: readonly RequireStatement[]; // messages for failing `require` statements within the function body
+  inlineRanges?: string; // ranges where inlined definitions were emitted within this body
 }
 
 export interface InlineRange {
   startIp: number; // first ip of the emitted body (inclusive)
   endIp: number; // last ip of the emitted body (inclusive)
-  frame: DebugFrame; // the inlined callable's debug frame
+  frame: DebugFrame; // debug frame of the inlined definition
 }
 
 export interface LogEntry {

@@ -3,9 +3,9 @@ title: Modular Contract Design
 sidebar_label: Modular Contract Design
 ---
 
-A single CashScript contract can only grow so far. Its bytecode is capped at [10,000 bytes](/docs/compiler/script-limits#maximum-contract-size-p2sh), every function it contains is paid for in every transaction that spends it, and a single UTXO can only be spent by one transaction at a time. Contract systems that outgrow these limits are split into multiple smaller contracts, each living in its own UTXO, which are combined in a single transaction when needed. This is called **modular contract design**.
+A single CashScript contract can only grow so far: its bytecode is capped at [10,000 bytes](/docs/compiler/script-limits#maximum-contract-size-p2sh), every transaction pays for every function in the contract, and a single UTXO can only be spent by one transaction at a time. **Modular contract design** splits larger systems into smaller contracts in separate UTXOs that are combined in a single transaction when needed.
 
-CashTokens are what make this possible. A contract UTXO can carry an NFT that identifies it, so the other contracts in the same transaction can verify they are dealing with the real thing, and the NFT commitment gives each contract a place to keep state. Production systems such as [ParyonUSD][paryon], [Moria][moria] and [BCH Pump][bchpump] are built this way, and the [Jedex][jedex] demonstration introduced much of the vocabulary used on this page.
+CashTokens make this possible: each contract UTXO carries an NFT that authenticates it to other contracts in the transaction, and its NFT commitment stores state. Production systems like [ParyonUSD][paryon], [Moria][moria] and [BCH Pump][bchpump] follow this pattern, building on concepts from [Jedex][jedex].
 
 :::tip
 This page builds on [Covenants & Introspection](/docs/design/covenants) and [CashTokens](/docs/design/cashtokens). Read those first if NFT capabilities, commitments or local state are new to you.
@@ -13,44 +13,40 @@ This page builds on [Covenants & Introspection](/docs/design/covenants) and [Cas
 
 ## Why Split a Contract System
 
-- **Transaction size and cost.** With everything in one contract, each transaction carries the full bytecode, including all the functions it does not call. When the logic is spread over multiple contracts, a transaction only includes the logic it actually uses. The [operation cost](/docs/compiler/script-limits#operation-cost-limit) budget is per input as well, so a system of small contracts can do far more work in one transaction than a single large one.
-- **Readability and auditability.** A contract that does one thing is easier to write, review and test than a contract with ten functions sharing one state layout.
-- **Concurrency.** Users only contend on the UTXO that holds shared state. Contracts that do not touch shared state can be duplicated freely, as described in [Contract Concurrency](/docs/design/concurrency).
-- **Composability.** Authority in a modular system is expressed as tokens, and tokens can be held by other contracts. That lets you plug in a multisig, a timelock or a whole other protocol without changing the contracts that check the authority.
+- **Transaction size and cost.** Transactions only include the bytecode of the contracts they actually spend, and each input gets its own [op-cost](/docs/compiler/script-limits#operation-cost-limit) budget.
+- **Readability and auditability.** Single-purpose contracts are easier to write, review and test than one large contract with many functions.
+- **Concurrency.** Users only contend on UTXOs with shared state; stateless contracts can be duplicated freely (see [Contract Concurrency](/docs/design/concurrency)).
+- **Composability.** Representing authority as tokens lets any contract (e.g. a multisig or timelock) hold that authority without changing the contracts that check it.
 
-Modularity is not free. Every extra contract in a transaction is an extra input and output, with its own dust amount and its own recreation checks, and the transaction building on the client side grows accordingly. For a contract with a handful of functions that fits comfortably, a single contract is simpler and cheaper. Start by removing duplication with [user-defined functions and global constants](/docs/design/optimization#sharing-code-with-functions-and-constants), and only split up when the contract is still too large, too expensive or too contended.
+Modularity adds overhead: each extra contract requires its own input, output, dust amount, and continuation checks, plus more client-side transaction building. Start by deduplicating code with [user-defined functions and global constants](/docs/design/optimization#sharing-code-with-functions-and-constants), and only split a contract when size, cost, or contention requires it.
 
 ## Contracts as Transaction Inputs
 
-Bitcoin Cash validates every input of a transaction independently, but each input can inspect the whole transaction through [introspection](/docs/language/globals#introspection-variables). A modular system spends several contract UTXOs in one transaction, and each of them checks its own slice of the rules plus the presence of the others. The transaction is only valid if every contract is satisfied.
+Bitcoin Cash validates every input independently, while [introspection](/docs/language/globals#introspection-variables) lets each input inspect the whole transaction. In a modular transaction, multiple contract UTXOs are spent together and each enforces two things:
 
-Each contract in such a transaction is responsible for two things:
-
-1. **Authentication** of its neighbours: the inputs it relies on must really be the contracts it expects.
-2. **Continuation** of itself: if it should still exist after the transaction, it must check that it is recreated correctly in the outputs, since nothing else will.
-
-Authentication is the only thing a contract needs to do about the other contracts. Continuation is its own business, although a top-level covenant may leave the details of its continuation, such as its new state, to the function contract it delegates to.
+1. **Authentication** of its neighbours: verifying the other inputs are genuine contracts in the system.
+2. **Continuation** of itself: checking that it is recreated properly in the outputs if it should persist (or delegating state/balance updates to a trusted function contract).
 
 ### Authenticating by Locking Bytecode or by Token
 
-The obvious way to recognise another contract is by its locking bytecode: instantiate the other contract first and pass its `lockingBytecode` as a constructor argument, as shown in the [deployment guide](/docs/guides/deployment#constructor-arguments). This proves that an input runs specific *code*, but it has two shortcomings in a modular system:
+Passing another contract's `lockingBytecode` as a constructor argument (see [deployment guide](/docs/guides/deployment#constructor-arguments)) proves an input runs specific code, but has two limitations:
 
-- Anyone can send funds to a contract address, so a matching locking bytecode does not prove that the input is the *instance* you deployed. A fake copy of your treasury with an empty balance has exactly the same locking bytecode as the real one.
-- It cannot express mutual dependencies. If contract A embeds B's bytecode and B embeds A's, each address depends on the other and neither can be computed.
+- Anyone can fund a contract address, so matching locking bytecode doesn't prove an input is the *real* deployed instance.
+- Two contracts cannot embed each other's locking bytecode without creating a circular dependency.
 
-Token categories solve both problems. A token category can only be created in a [genesis transaction](/docs/guides/deployment#token-ids-and-vout0-utxos), and new NFTs of that category can only be created by a minting NFT. Nobody can forge a token of your category, so **holding an NFT of the category, with the expected capability and commitment, proves membership of the system**. And since the category ID is known before any contract is instantiated, every contract can take it as a constructor argument without creating a dependency cycle.
+Token categories solve both. Because a category is created once at [genesis](/docs/guides/deployment#token-ids-and-vout0-utxos) and new NFTs require a minting capability, **an NFT of the system's category with the expected capability and commitment proves membership**. Since the category ID is known before contract instantiation, every contract can take it as a constructor argument without dependency cycles.
 
 ### Tracking NFTs
 
-The NFT a contract UTXO carries to identify itself is called its **tracking NFT**. Each of its fields carries meaning:
+An NFT carried by a contract UTXO to identify itself is called a **tracking NFT**:
 
 | Field | Meaning in a modular system |
 | ----- | --------------------------- |
 | Category | Which system the contract belongs to. |
-| Capability | What the contract is allowed to do: `minting` for contracts that create new tokens, `mutable` for contracts that update their state, `none` for contracts whose identity and state never change. |
-| Commitment | Which contract this is within the system (an identifier), its state, or both. |
+| Capability | What the contract may do: `minting` (create new tokens), `mutable` (update state), `none` (fixed identity/state). |
+| Commitment | Contract identifier within the system, its state, or both. |
 
-Because `tokenCategory` [includes the capability](/docs/design/cashtokens#tokencategory-contains-the-nft-capability), one comparison checks both category and capability. For an immutable NFT, the bare 32-byte category also matches fungible-only UTXOs, so check its commitment too:
+Because `tokenCategory` [includes the capability](/docs/design/cashtokens#tokencategory-contains-the-nft-capability), one comparison checks both category and capability. For an immutable NFT, also check its commitment since the bare 32-byte category matches fungible-only UTXOs:
 
 ```solidity
 // The treasury: a mutable NFT of the system category
@@ -61,13 +57,9 @@ require(tx.inputs[1].tokenCategory == category);
 require(tx.inputs[1].nftCommitment == 0x02);
 ```
 
-Because identity lives in the token rather than in the address, a contract does not even need to know its own category. It can read it from its own tracking NFT, as the treasury below does.
-
 ### Recreating Contracts
 
-The continuation check compares the recreated output with the spent input. The [ParyonUSD safety checklist][paryon-safety] lists five properties to check on the recreated output: `lockingBytecode`, `tokenCategory` (which covers the capability), `nftCommitment`, `value` and `tokenAmount`. Which of them may change depends on the contract. A function contract is recreated exactly, a stateful contract updates its commitment, a treasury also changes its value. The `tokenAmount` check can be skipped for categories without fungible tokens.
-
-These checks repeat in every contract of a system, which makes them a natural [shared function](/docs/language/contracts#importing-functions-and-constants-from-other-files) imported by all of them:
+A persisting contract verifies its own continuation by checking up to five fields on the matching output: `lockingBytecode`, `tokenCategory` (which includes capability), `nftCommitment`, `value`, and `tokenAmount` (optional if the category has no fungible tokens). A helper function in a [shared file](/docs/language/contracts#importing-functions-and-constants-from-other-files) avoids repeating these checks across contracts:
 
 ```solidity title="shared.cash"
 // Require that the UTXO at `index` is recreated unchanged at the same output index
@@ -82,15 +74,13 @@ function isRecreatedUnchanged(int index) returns (bool) {
 
 ## Function Contracts
 
-The most common modular pattern separates a system into a **top-level covenant** and a set of **function contracts**. The top-level covenant holds the funds and the state but contains almost no logic. Each operation on it is a separate contract, living in its own UTXO with an immutable tracking NFT whose commitment identifies the function.
+The most common modular pattern separates a system into a **top-level covenant** (holding funds and state) and a set of **function contracts** (one UTXO per operation, each with an immutable tracking NFT). Each transaction spends the top-level covenant alongside one function contract and returns the function contract unchanged, so unused operations never enter the transaction. These function contracts are also called *sidecar inputs* or *logic offloading*.
 
-To perform an operation, a transaction spends the top-level covenant together with exactly one function contract, and returns the function contract unchanged. The other function contracts stay untouched in their UTXOs, so their bytecode never ends up in the transaction. Jedex calls this *logic offloading*, ParyonUSD calls the function contracts *loan functions*, and because they ride along in a separate input they are also known as **sidecar inputs**.
-
-Below is a small system built this way: a treasury that anyone can deposit into and that an administrator can withdraw from in limited amounts.
+Below is a minimal treasury system using this pattern: anyone can deposit, and an administrator can withdraw up to a per-transaction limit.
 
 ### The Top-level Covenant
 
-The treasury only checks that it continues to exist and that a function contract of its own system is present. It reads its own category from its tracking NFT, so it does not need any constructor arguments.
+The treasury only enforces its own continuation and the presence of a function contract from its own category (read directly from its tracking NFT):
 
 ```solidity title="Treasury.cash"
 // Mutable NFT commitment: bytes8 totalWithdrawn
@@ -112,15 +102,15 @@ contract Treasury() {
 }
 ```
 
-The function contract controls the treasury's new value and state. The treasury trusts it because immutable NFTs of this category are only created at genesis (the treasury holds a `mutable` NFT, not `minting`), and the one-byte commitment check excludes fungible tokens.
+The function contract controls the treasury's updated value and state. Because the treasury holds a `mutable` NFT rather than `minting`, only immutable NFTs minted at genesis can act as function contracts.
 
 :::caution
-The treasury accepts *any* immutable NFT of its category with a one-byte commitment as a function contract. Do not hand out user receipts or role tokens in the system category unless their commitments are explicitly rejected; giving user-facing tokens their own category is simpler.
+The treasury accepts *any* immutable NFT of its category with a one-byte commitment as a function contract. Keep user-facing tokens (like receipts or role tokens) in a separate category, or explicitly reject their commitment prefixes.
 :::
 
 ### The Function Contracts
 
-A function contract mirrors the treasury's checks from the other side, then enforces the rules of its operation. Both contracts pin the transaction layout: the treasury at index 0, the function contract at index 1.
+Each function contract checks that the treasury is at index 0, recreates itself at index 1, and enforces its operation's rules:
 
 ```solidity title="Deposit.cash"
 import "./shared.cash";
@@ -174,21 +164,21 @@ contract Withdraw(bytes32 category, bytes32 adminCategory, int maxWithdrawal) {
 }
 ```
 
-Adding an operation to the system means writing a new function contract and creating a UTXO for it. Nothing about the treasury changes. Note that the function contracts, not the treasury, are the security boundary of the system: a bug in `Withdraw` drains the treasury just as surely as a bug in a monolithic contract would.
+To add a new operation, deploy a new function contract UTXO — the treasury itself doesn't change. Because the treasury delegates all state and value rules, the function contracts are the security boundary of the system.
 
 ### Transaction Layout
 
-Modular transactions rely on fixed input and output positions. Fixed positions keep the contracts small, since `tx.inputs[1]` is much cheaper than searching, and they make the assumptions the contracts make about each other explicit. Document the layout at the top of every contract, as ParyonUSD does:
+Fixed input and output positions keep contracts small and make cross-contract assumptions explicit. Document the expected layout at the top of each contract:
 
 ```solidity
 // Inputs:  00-Treasury, 01-Withdraw, 02-adminRoleToken
 // Outputs: 00-Treasury, 01-Withdraw, 02-adminRoleToken, 03-withdrawnBch
 ```
 
-Contracts that can appear at different positions, such as the [sidecars](#token-sidecars) further down, use `this.activeInputIndex` and address their neighbours relative to it instead.
+Contracts that can appear at variable positions (like the [token sidecar](#token-sidecars) below) address their neighbours relative to `this.activeInputIndex` instead.
 
 :::tip
-Function identifiers and other single-byte commitments are cheap to compare: the values `0x01` to `0x10` are pushed with a single-byte opcode. Reserve the first byte of every commitment for an identifier, and pick the identifiers from that range.
+Single-byte commitments from `0x01` to `0x10` compile to single-byte push opcodes. Use them for function and contract identifiers.
 :::
 
 ### Building the Transaction
@@ -243,21 +233,21 @@ const txBuilder = new TransactionBuilder({ provider })
 
 ## Role Tokens
 
-The `Withdraw` contract does not check a signature. It checks that the transaction spends an NFT of the `adminCategory` with commitment `0x01`: a **role token**. Whoever holds that NFT is the administrator. Compared to a hardcoded public key, this has several advantages:
+Instead of checking a signature, `Withdraw` checks for an NFT of `adminCategory` with commitment `0x01` — a **role token**. Whoever holds that NFT can authorize withdrawals. Compared to a hardcoded public key, role tokens are:
 
-- **Cheaper and simpler.** A category and commitment comparison costs a few bytes and no signature check, and there is no signature to be tricked into covering the wrong outputs.
-- **Transferable and revocable.** The role can be handed over by sending the NFT, and given up by burning it, without touching the contracts that check it.
-- **Composable.** The NFT can be held by another contract. A 2-of-3 multisig, a timelock or a governance contract can hold the admin token, and the treasury's function contracts never need to know. Jedex uses this to let a separate covenant manage the liquidity provider's admin token.
+- **Simpler and cheaper.** A token comparison takes a few bytes and avoids signature checks.
+- **Transferable and revocable.** Transfer the role by sending the NFT, or revoke it by burning it, without modifying any contracts.
+- **Composable.** Any contract (a multisig, timelock, or governance covenant) can hold the role token without the consuming contracts knowing.
 
-Different roles can share a category and be told apart by their commitment, for example `0x01` for an administrator and `0x02` for an operator. In the example above the role token has a category of its own, which keeps it out of the treasury's function contract check.
+Multiple roles can share a category and be distinguished by commitment (e.g. `0x01` for admin, `0x02` for operator). Giving role tokens their own category keeps them separate from the system's function contracts.
 
 :::caution
-A role token grants authority to any transaction it is part of, so the function contract that requires it should also decide what happens to it. `Withdraw` requires the token to be present in the outputs so that it cannot be burned by accident, but leaves the recipient free so that the role remains transferable.
+Because a role token authorizes any transaction it is spent in, the contract requiring it should handle its continuation. `Withdraw` requires the token to appear in the outputs so it isn't burned accidentally, while leaving the destination open so the role stays transferable.
 :::
 
 ## Sharing State Between Contracts
 
-An NFT commitment is readable by every input in the transaction, not just by the contract that owns it. That turns a contract's state into a message for the rest of the system. A price oracle contract, for example, updates its own commitment when the oracle signs a new price, and any other contract can read the latest price simply by including the oracle contract as an input, as long as it is returned unchanged.
+Because every input can read every other input's NFT commitment, a stateful contract can share data with the rest of the system. For example, an oracle contract can update its commitment when signed by an oracle, and any other contract can read the latest price by including the oracle UTXO and returning it unchanged:
 
 ```solidity title="PriceOracle.cash"
 import "./shared.cash";
@@ -296,15 +286,13 @@ require(tx.inputs[2].tokenCategory == oracleCategory + 0x01);
 int price = int(tx.inputs[2].nftCommitment.split(4)[1]);
 ```
 
-Since the signed message is not bound to a feed, use a separate `oraclePk` per feed or include a feed identifier in the message.
-
-The oracle needs no knowledge of the contracts that read it. This is how ParyonUSD's price contract feeds every loan function, and it is the same mechanism that lets the `Withdraw` function read and update the treasury's state.
+Since the signed message is not bound to a specific feed, use a separate `oraclePk` per feed or include a feed identifier in the message. The oracle itself needs no knowledge of the contracts that read it.
 
 ## Token Sidecars
 
-A UTXO can hold tokens of only one category. A contract identified by a tracking NFT of the system category therefore cannot also hold, say, the stablecoin it manages. The solution is a **token sidecar**: a second UTXO, with a minimal contract, that holds the other category and must always be spent and recreated together with its parent. The parent's function contracts then read and constrain the sidecar's `tokenAmount` at the index next to the parent.
+Because a UTXO can hold only one token category, a contract identified by a tracking NFT cannot also hold a second token (such as a stablecoin). A **token sidecar** solves this: a minimal second contract UTXO holds the other token category and must always be spent and recreated alongside its parent, while the parent's function contracts constrain its `tokenAmount`.
 
-The sidecar needs a way to recognise its parent. If the pair is created in the genesis transaction, the sidecar can carry a tracking NFT of the system category like any other contract. Pairs that are created dynamically by another contract, such as one loan and its sidecar per borrower, can instead be **coupled by outpoint**: both are created in the same transaction at consecutive output indices, and both are always recreated that way, so the sidecar can verify that its parent was created right before it.
+Sidecars created at genesis can authenticate their parent via a tracking NFT. Dynamically created pairs (such as per-user loans) can be **coupled by outpoint**: created at consecutive outputs of the same transaction and always recreated that way, so the sidecar verifies its parent sits right before it:
 
 ```solidity title="TokenSidecar.cash"
 contract TokenSidecar() {
@@ -332,36 +320,35 @@ The parent performs the mirror outpoint check on the following input, so neither
 
 ## Child Covenants
 
-Not every contract in a system is created at genesis. A top-level covenant with a `minting` NFT can create new contract UTXOs while it runs, each with a tracking NFT whose commitment carries the child's initial state. After that, the child operates on its own. Examples are the per-borrower loans in ParyonUSD and the per-period payout covenants in Jedex, which let users claim their settlement long after the main covenant has moved on. Unlike function contracts, child covenants are usually only *conditionally* recreated: a loan disappears when it is repaid, a payout covenant when the last claim is made.
+A top-level covenant with a `minting` NFT can dynamically spawn new **child covenants** — independent contract UTXOs with tracking NFTs carrying their initial state (e.g. per-borrower loans or per-period payout covenants). Unlike function contracts, child covenants are usually retired when their lifecycle ends.
 
-The lightest form of a child is a [receipt NFT](/docs/design/covenants#issuing-nfts-as-receipts) held by a user: no contract at all, just state that the system can later validate and consume. Which form you need depends on whether the offloaded state has to be able to *act* on its own or only to be *redeemed*.
+When offloaded state only needs to be redeemed rather than act on its own, a user-held [receipt NFT](/docs/design/covenants#issuing-nfts-as-receipts) is simpler and needs no extra contract.
 
 :::caution
-Any contract holding a `minting` NFT must account for every output of its transactions, otherwise the transaction builder can mint additional NFTs of the system category, which the rest of the system would trust. See [protecting the minting capability](/docs/design/cashtokens#protect-the-minting-capability).
+Any contract holding a `minting` NFT must account for every output so no unauthorized NFTs of the system category can be minted. See [protecting the minting capability](/docs/design/cashtokens#protect-the-minting-capability).
 :::
 
 ## Deploying a Modular System
 
-All the pieces of a modular system are usually created in one [genesis transaction](/docs/guides/deployment#genesis-transaction): the top-level covenant with its `mutable` or `minting` NFT and initial state, one output per function contract with its identifier as commitment, the sidecars and oracles with their tracking NFTs, and the role tokens sent to their holders. Since the category is the txid of the spent `vout: 0` UTXO, it is known beforehand and can be passed to every contract's constructor.
+All initial pieces of a modular system are typically created in one [genesis transaction](/docs/guides/deployment#genesis-transaction): the top-level covenant, each function contract with its identifier commitment, any sidecars or oracles, and the role tokens. Because the category ID is the txid of the spent `vout: 0` UTXO, it is known beforehand and can be passed to every contract's constructor.
 
-Concurrency follows the same pattern as for single contracts: function contracts and stateless sidecars can be [duplicated freely](/docs/design/concurrency#modular-contract-functions), while stateful covenants need the care described in [Contract Concurrency](/docs/design/concurrency). Because contracts are found by their tracking NFT rather than their address, clients and [transaction servers](/docs/guides/infrastructure) should filter contract UTXOs by category and commitment, never by address alone.
+Stateless function contracts and sidecars can be [duplicated freely](/docs/design/concurrency#modular-contract-functions) for concurrency, while stateful covenants require the strategies in [Contract Concurrency](/docs/design/concurrency). Always locate contract UTXOs by their tracking NFT (category and commitment), never by address alone.
 
 :::note
-Authenticating by category rather than by bytecode makes it possible to *upgrade* a system: a contract holding a `minting` NFT and an appropriate role token can create a new function contract and retire an old one. This flexibility concentrates trust in whoever holds that role, so use it deliberately. ParyonUSD, for example, only allows its price contracts to be migrated with a dedicated migration key.
+Authenticating by category rather than bytecode also enables upgrades: a contract with a `minting` NFT and an authorized role token can issue new function contracts and retire old ones. Because this concentrates trust in that role, use it deliberately.
 :::
 
 ## Design Checklist
 
-- Authenticate neighbours by `tokenCategory` (and `nftCommitment` for immutable NFTs, since bare categories also match fungible-only UTXOs). Locking bytecode checks are an addition, not a replacement.
-- Every contract that should persist enforces its own recreation: `lockingBytecode`, `tokenCategory`, `nftCommitment`, `value` and, for categories with fungible tokens, `tokenAmount`.
-- Every token in the system category has exactly one meaning. A user-facing token either has a different commitment prefix that every contract rejects, or a category of its own.
-- Contracts with a `minting` NFT account for every output, so no unexpected NFTs of the system category can be created.
-- Fixed input and output positions are documented in every contract and match across all contracts in the transaction.
-- Empty NFTs cannot be confused with real ones. Give every tracking NFT a non-empty commitment, as explained in the [CashTokens gotchas](/docs/design/cashtokens#invisible-empty-nfts).
-- The genesis transaction is [verified](/docs/guides/deployment#verifying-a-deployment) output by output, since any unexpected token output of the system category holds authority over the system.
+- Authenticate neighbours by `tokenCategory` (plus `nftCommitment` for immutable NFTs, since bare categories also match fungible-only UTXOs).
+- Enforce continuation on every persistent contract: `lockingBytecode`, `tokenCategory`, `nftCommitment`, `value`, and (if applicable) `tokenAmount`.
+- Give each token in the system category a single, unambiguous meaning; isolate user-facing tokens in a separate category or with a distinct commitment prefix.
+- Account for every output in contracts holding a `minting` NFT so no extra system NFTs can be created.
+- Document fixed input and output positions in every contract and verify they match across the system.
+- Give every tracking NFT a non-empty commitment so it cannot be confused with [empty NFTs](/docs/design/cashtokens#invisible-empty-nfts).
+- [Verify the genesis transaction](/docs/guides/deployment#verifying-a-deployment) output by output so no unexpected address receives system tokens.
 
 [paryon]: https://github.com/ParyonUSD/contracts
-[paryon-safety]: https://github.com/ParyonUSD/contracts/blob/main/contract_docs/contract_safety.md
 [moria]: https://moria.money/
 [bchpump]: https://bchpump.cash/
 [jedex]: https://github.com/bitjson/jedex#demonstrated-concepts

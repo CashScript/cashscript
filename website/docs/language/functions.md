@@ -85,7 +85,7 @@ require(checkSig(userSig, seller) || checkSig(userSig, referee));
 
 // instead, use 2 different signatures
 // set the unused signature to 0x so 'checkSig' returns false
-require(checkSig(sellerSig, seller) || checkSig(userSig, referee));
+require(checkSig(sellerSig, seller) || checkSig(refereeSig, referee));
 ```
 
 ### checkSig()

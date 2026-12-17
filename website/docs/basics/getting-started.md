@@ -18,7 +18,7 @@ Here are the 5 simple steps for creating your first smart contract transaction w
 1. Compile a contract, for example the default `TransferWithTimeout` contract.
 2. Create a new contract in the 'New Contract' tab by providing the contract arguments.
 3. Add mock UTXOs to the smart contract address and the wallets used for testing.
-4. Next, go to the TransactionBuilder select the contract UTXO and the function to invoke on it
+4. Next, go to the TransactionBuilder, select the contract UTXO, and choose the function to invoke on it.
 5. Finally, specify the in- and outputs for the transaction and click 'Evaluate'!
 
 ## Creating a CashScript Contract
@@ -50,7 +50,7 @@ npm install -g cashc
 
 We can start from a basic `TransferWithTimeout` smart contract, a simple contract for tips which allows the recipient to claim their gift at any time, but if they don't claim within some time, the sender can reclaim it.
 
-Open your code editor to start writing your first CashScript smart contract. Then create a new file `TransferWithTimeout.cash` and copy over the smart contracts code from below.
+Open your code editor to start writing your first CashScript smart contract. Then create a new file `TransferWithTimeout.cash` and copy over the smart contract code from below.
 ```solidity
 pragma cashscript ^0.14.0;
 
@@ -70,7 +70,7 @@ contract TransferWithTimeout(pubkey sender, pubkey recipient, int timeout) {
 
 Let's take some time to understand the contract structure.
 At the top, the smart contract declares the CashScript language version it's using with `pragma`.
-Then a `TransferWithTimeout` is declared which takes in 3 contract arguments and has 2 contract functions: `transfer` and `timeout`.
+Then a `TransferWithTimeout` contract is declared which takes in 3 contract arguments and has 2 contract functions: `transfer` and `timeout`.
 These contract functions both have `require` statements necessary to be met to be able to spend BCH from the contract.
 
 :::tip
@@ -145,7 +145,7 @@ To make development easier we'll use the `MockNetworkProvider` instead so you ca
 
 Finally to create a transaction spending from the smart contract UTXO we use the `TransactionBuilder` to add in- and outputs to the transaction. The difference between the total BCH amount in the in- and outputs is the transaction fee.
 
-To spend from an input you specify the `UTXO` together with an `Unlocker` to actually provide the 'unlock' script matching the input's locking bytecode. For the initialized smart contract the `Unlockers` are available as methods on the `Contract` instance. Below we will invoke the `transfer` function on the contract utxo through `contract.unlock.transfer(...)`.
+To spend from an input you specify the `UTXO` together with an `Unlocker` to actually provide the 'unlock' script matching the input's locking bytecode. For the initialized smart contract the `Unlockers` are available as methods on the `Contract` instance. Below we will invoke the `transfer` function on the contract UTXO through `contract.unlock.transfer(...)`.
 
 ```javascript
 import { MockNetworkProvider, Contract, SignatureTemplate, TransactionBuilder, randomUtxo } from 'cashscript';

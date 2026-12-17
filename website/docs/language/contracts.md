@@ -42,7 +42,7 @@ Upon initialization of the contract, constructor parameters are encoded and adde
 :::
 
 ## Functions
-The main construct in a CashScript contract is the function. A contract can contain one or multiple functions that can be executed to trigger transactions that spend money from the contract. At its core, the result of a function is just a yes or no answer to the question 'Can money be sent out of this contract?'. However, by using 'covenants it's possible to specify additional conditions — like restricting *where* money can be sent. To learn more about covenants, refer to the [CashScript Covenants Guide](/docs/design/covenants).
+The main construct in a CashScript contract is the function. A contract can contain one or multiple functions that can be executed to trigger transactions that spend money from the contract. At its core, the result of a function is just a yes or no answer to the question 'Can money be sent out of this contract?'. However, by using covenants it's possible to specify additional conditions — like restricting *where* money can be sent. To learn more about covenants, refer to the [CashScript Covenants Guide](/docs/design/covenants).
 
 #### Example
 ```solidity
@@ -76,7 +76,7 @@ Function parameters are passed in the reversed order of their declaration, but m
 By default, the compiler enforces the length of bounded bytes parameters (e.g. `bytes20`, `bytes32`) and converts `bool` parameters to a boolean. Other types (`int`, `string`, `bytes`, `pubkey`, `sig`, `datasig`) are only checked by the SDK during transaction building. See [`enforceFunctionParameterTypes`](/docs/compiler#enforcefunctionparametertypes).
 
 ## User-defined functions
-Reusable functions are declared at the **top level** of a `.cash` file, outside the contract. The compiler chooses between inlining their bodies and sharing them with the BCH VM's native function opcodes (`OP_DEFINE`/`OP_INVOKE`), based on the resulting bytecode size. Single-use functions are inlined; recursive functions remain shared definitions.
+Reusable functions are declared at the top level of a `.cash` file, outside the contract. Based on bytecode size, the compiler automatically chooses whether to inline a function or share it using the VM's `OP_DEFINE`/`OP_INVOKE` opcodes.
 
 A function may return a **single value** using a `returns (T)` clause, and is called from contract functions or from other top-level functions:
 
@@ -140,7 +140,7 @@ contract Example() {
     function spend(int fib5) {
         int current = 0;
         int next = 1;
-        for (int i = 0; i < 5; i = i + 1) {
+        for (int i = 0; i < 5; i++) {
             (current, next) = nextFib(current, next);
         }
         require(current == fib5);
@@ -151,22 +151,22 @@ contract Example() {
 Declarations and reassignments can be mixed freely in a single destructuring (e.g. `(current, next, int fresh) = step(current, next);`). Inside loops and branches, listing reassignments before declarations compiles to smaller bytecode, as explained in the [optimization guide](/docs/design/optimization#5-reassign-before-you-declare).
 
 :::info
-`checkSig`, `checkMultiSig` and `this.activeBytecode` cannot be used inside a user-defined function, since they would apply to the function body rather than the contract. Use them in a contract function instead (`checkDataSig` is allowed).
+`checkSig`, `checkMultiSig` and `this.activeBytecode` cannot be used inside a user-defined function, since they operate on the active script rather than the contract. Use them in contract functions instead (`checkDataSig` is allowed).
 :::
 
 ### Limitations
-This first version of user-defined functions is intentionally limited in scope:
+User-defined functions currently have a few limitations:
 
 - A value-returning function must end with a single `return` statement (no early or conditional returns — compute into a variable and return it at the end).
 - A void function must end with a `require` statement, just like contract functions (when it ends with an if-statement or loop, every branch must end with a `require`).
-- A contract function cannot end with a call to a void function, it must still end with a `require` statement itself.
+- A contract function cannot end with a call to a void function; it must still end with a `require` statement itself.
 
 :::note
-Recursive and mutually recursive functions are supported. At runtime, recursion depth shares the 100-entry VM control stack with nested `if`/loop blocks, though the operation cost limit is often hit first.
+Recursive and mutually recursive functions are supported. Recursion depth shares the 100-entry VM control stack with nested `if` and loop blocks.
 :::
 
 ## Global constants
-Global constants are declared at the **top level** of a `.cash` file, outside the contract, and can be used by contract functions and user-defined functions. Their initialiser is evaluated at compile time and must resolve to a single constant value: literals, references to previously declared constants, integer arithmetic (`+`, `-`, `*`, `/`, `%`) and string/bytes concatenation (`+`) are supported. Other expressions, such as casts, comparisons or function calls, are not.
+Global constants are declared at the top level of a `.cash` file, outside the contract, and can be used in contract functions and user-defined functions. Their value is evaluated at compile time and supports literals, previously declared constants, integer arithmetic (`+`, `-`, `*`, `/`, `%`), and string/bytes concatenation (`+`). Other expressions, such as casts, comparisons or function calls, are not supported.
 
 ```solidity
 int constant MAX_ATTEMPTS = 3;
@@ -182,14 +182,12 @@ contract Example() {
 }
 ```
 
-The resolved value must be assignable to the declared type. Constants may reference other constants, as long as those are declared (or imported) before they are used. Global constants are immutable, and their names share the global namespace with user-defined functions and built-in symbols. Parameters and local variables cannot shadow them.
-
-Global constants do not become constructor arguments or mutable stack variables. The compiler treats them like zero-argument value-returning functions internally: small values and one-use constants are generally inlined, while larger values used repeatedly can be shared with `OP_DEFINE`/`OP_INVOKE`.
+Global constants are immutable, share the global namespace with user-defined functions and built-ins, and cannot be shadowed. Like user-defined functions, the compiler automatically inlines small or single-use constants and shares larger repeated ones.
 
 ## Importing functions and constants from other files
-Top-level functions and constants can be split across files and pulled in with an `import` directive, which makes the imported functions and constants available as if they were declared locally. A contract in an imported file is ignored. All `import` directives must appear at the **top of the file** after any `pragma` directives and before any constant, function or contract definitions. Cyclic imports are not allowed and result in a compile error.
+Top-level functions and constants can be split across files and brought in with an `import` directive. Any contract defined in an imported file is ignored. All `import` directives must appear at the top of the file after `pragma` directives and before any other definitions. Cyclic imports result in a compile error.
 
-Import paths starting with `./` or `../` are resolved relative to the importing file: from the filesystem when compiling with [`compileFile`](/docs/compiler#compilefile), or from the `files` compiler option when using [`compileString`](/docs/compiler#compilestring). Absolute import paths (starting with `/`) are not supported.
+Import paths starting with `./` or `../` resolve relative to the importing file — from the filesystem when using [`compileFile`](/docs/compiler#compilefile), or from the `files` option when using [`compileString`](/docs/compiler#compilestring). Absolute import paths (starting with `/`) are not supported.
 
 ```solidity
 // math.cash
@@ -212,12 +210,10 @@ contract Main() {
 }
 ```
 
-Imported function and constant names share a single global namespace, so a name may only be defined once across the whole import graph. Files reached through more than one import path (diamond imports) are resolved once.
-
-Imported files can declare their own [`pragma` directives](#pragma), and every pragma across the whole import graph — the main file and all (transitively) imported files — must be satisfied by the compiler version.
+Imported definitions share a single global namespace, so each name can only be defined once across all imported files. Files reached through multiple import paths are only resolved once, and every [`pragma` directive](#pragma) across the main file and all imported files must be satisfied by the compiler version.
 
 ### Importing from npm packages
-Other import paths are treated as package imports and are resolved from `node_modules`, mirroring Node.js module resolution. This makes it possible to publish reusable CashScript functions as npm packages and import them by package name. The import path must contain the full path of the `.cash` file within the package.
+Other import paths are resolved from `node_modules`, mirroring Node.js module resolution, so reusable CashScript libraries can be published as npm packages. Specify the full path to the `.cash` file within the package:
 
 ```solidity
 pragma cashscript ^0.14.0;
@@ -230,9 +226,9 @@ contract Main() {
 }
 ```
 
-Relative imports *inside* an imported package are resolved relative to the package's own files, so packages can split their functions across multiple internal files. Like in Node.js, symlinks are followed to the package's actual location, so packages installed with pnpm or linked with `npm link` resolve their own dependencies from where they are installed.
+Relative imports inside a package resolve against the package's own files, following symlinks as in Node.js (e.g. `pnpm` or `npm link`).
 
-When compiling with [`compileString`](/docs/compiler#compilestring), package files are provided in the `files` compiler option under their import path prefixed with `package:`. The example above would require a `files` key of `package:@example/math-lib/math.cash`.
+When using [`compileString`](/docs/compiler#compilestring), provide package files in the `files` option prefixed with `package:` (e.g. `package:@example/math-lib/math.cash`).
 
 ## Statements
 CashScript functions are made up of a collection of statements that determine whether money may be spent from the contract.
@@ -275,7 +271,7 @@ string constant myString = 'Bitcoin Cash';
 
 A parameter or local variable that is declared but never used results in a compiler warning. If the variable is intended to be unused, this warning can be silenced by marking the variable as `unused`. Unused parameters and local variables are dropped from the stack immediately after their declaration, and no [parameter type enforcement](/docs/compiler#enforcefunctionparametertypes) is generated for unused parameters.
 
-Some use cases for intentionally unused values include padding the contract bytecode in order to get a higher opcost budget, or nonces in order to differentiate between similar contracts.
+Some use cases for intentionally unused values include padding the unlocking or contract bytecode to get a higher op-cost budget, or adding nonces to differentiate similar contracts.
 
 The compiler also warns when a value is assigned to a variable that is never read afterwards, since such an assignment has no effect on the contract.
 
@@ -338,7 +334,7 @@ CashScript supports `for`, `while` and `do-while` loops. It currently does not s
 
 #### for loop
 
-For loops are the main loop construct in CashScript and has a similar syntax to languages like JavaScript or C. The loop header consists of three parts: the initialization, the condition and the update. The initialization is executed only once before the loop starts. The condition is checked before each iteration of the loop. The update is executed after each iteration of the loop.
+For loops are the main loop construct in CashScript and have a similar syntax to languages like JavaScript or C. The loop header consists of three parts: the initialization, the condition and the update. The initialization is executed only once before the loop starts. The condition is checked before each iteration of the loop. The update is executed after each iteration of the loop.
 
 #### Example
 ```solidity
@@ -370,8 +366,8 @@ contract PartialFill(int minPayout) {
         // Sum output values until the minimum payout is met. The number of outputs
         // needed depends on the values themselves, so it's not known up-front.
         while (totalPaid < minPayout) {
-            totalPaid = totalPaid + tx.outputs[i].value;
-            i = i + 1;
+            totalPaid += tx.outputs[i].value;
+            i++;
         }
 
         require(totalPaid >= minPayout);

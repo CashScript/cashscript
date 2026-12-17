@@ -176,7 +176,7 @@ When initializing an `ElectrumNetworkProvider` you have the option in the constr
 
 If intending to use electrum-cash subscriptions, make sure to set `manualConnectionManagement` to true, so the `ElectrumNetworkProvider` does not disconnect after each request.
 
-The custom client must negotiate Electrum protocol 1.5.0 or later, since the provider's requests (the `include_tokens` UTXO filter and `blockchain.headers.get_tip`) were introduced in that version.
+The custom client must negotiate Electrum protocol 1.5.0 or later.
 
 #### Example
 
@@ -193,11 +193,9 @@ await electrum.connect();
 
 ### Browser visibility and connectivity
 
-In a browser, the underlying `@electrum-cash/web-socket` connection follows the page: when the page is hidden (for example when the user switches tabs) or the browser goes offline, the connection is closed, and it is opened again when the page is visible and online. A long-lived client may also reconnect earlier through its own automatic reconnection.
+In browsers, `@electrum-cash/web-socket` closes the connection when the tab is hidden or offline and reconnects once it is visible and online again. With default short-lived connections this only affects in-flight requests; with `manualConnectionManagement`, subscriptions are automatically restored on reconnect and emit their latest status.
 
-With the default short-lived connections this only affects a request that is in flight at that moment, which fails with a connection error. For a custom electrum client with `manualConnectionManagement`, subscriptions are restored when the connection is opened again, and each one then receives a notification with its current status. Updates that happened while the page was hidden are not delivered one by one, only the latest status.
-
-To keep the connection open while the page is hidden, you need to provide a custom electrum client built on an `ElectrumWebSocket` with `enforceConsistentBrowserBehavior` set to `false`.
+To keep a browser connection open while the tab is hidden, provide a custom client built on an `ElectrumWebSocket` with `enforceConsistentBrowserBehavior: false`:
 
 ```ts
 import { ElectrumClient } from '@electrum-cash/network';
@@ -213,10 +211,8 @@ await electrum.connect();
 ```
 
 :::caution
-Only use `enforceConsistentBrowserBehavior: false` in code that runs in a browser. In Node.js the same option also disables TLS certificate verification, so the connection would accept any certificate.
+Only use `enforceConsistentBrowserBehavior: false` in browser code. In Node.js, the same option disables TLS certificate verification.
 :::
-
-[electrum-cash]: https://www.npmjs.com/package/@electrum-cash/network
 
 ## Error Handling
 
@@ -230,4 +226,6 @@ The `ElectrumNetworkProvider` can throw the following errors when broadcasting a
 | `NetworkProviderAbsoluteTimelockError` | Transaction is not yet final (nLockTime not satisfied) |
 | `NetworkProviderRelativeTimelockError` | BIP68 sequence lock not satisfied |
 | `NetworkProviderError` | Generic fallback network provider error |
+
+[electrum-cash]: https://www.npmjs.com/package/@electrum-cash/network
 
