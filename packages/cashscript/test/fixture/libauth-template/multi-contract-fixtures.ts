@@ -2304,7 +2304,6 @@ export const fixtures: Fixture[] = [
                 'outpointIndex': expect.any(Number),
                 'outpointTransactionHash': expect.any(String),
                 'sequenceNumber': expect.any(Number),
-                // TODO: this needs to be added *everywhere*
                 'unlockingBytecode': {
                   'script': 'TransferWithTimeout_timeout_input1_unlock',
                   'overrides': {
@@ -3299,7 +3298,6 @@ export const fixtures: Fixture[] = [
     },
   },
   {
-    // TODO: Duplicate input scenarios with the same function call have the same name
     name: 'Duplicate function calls',
     transaction: (async () => {
       const barContract = new Contract(BarArtifact, [alicePkh], { provider });

@@ -5,6 +5,7 @@ import {
   MockNetworkProvider,
   SignatureTemplate,
   TransactionBuilder,
+  UnlockerLockingBytecodeMismatchError,
 } from '../../src/index.js';
 import {
   alicePkh,
@@ -99,9 +100,36 @@ describe('Multi Contract', () => {
       await expect(txPromise).rejects.toThrow('Failing statement: require(hash160(pk) == pkh)');
     });
 
-    it.todo('should fail with correct errors when using incorrect unlocker for p2pkhInstance 1 and 2');
+    it('should fail with correct errors when using incorrect unlocker for p2pkhInstance 1 and 2', async () => {
+      // given
+      const to = p2pkhInstance1.address;
+      const amount = 10000n;
+      const p2pkhInstance1Utxos = await p2pkhInstance1.getUtxos();
+      const p2pkhInstance2Utxos = await p2pkhInstance2.getUtxos();
+      const bobAddressUtxos = await provider.getUtxos(bobAddress);
 
-    it.todo('should fail with correct error when using incorrect unlocker for bobAddress');
+      // when
+      const txPromise = new TransactionBuilder({ provider })
+        .addInput(p2pkhInstance1Utxos[0], p2pkhInstance1.unlock.spend(carolPub, bobSignatureTemplate))
+        .addInput(p2pkhInstance2Utxos[0], p2pkhInstance2.unlock.spend(bobPub, carolSignatureTemplate))
+        .addInput(bobAddressUtxos[0], bobSignatureTemplate.unlockP2PKH())
+        .addOutput({ to, amount })
+        .send();
+
+      // then
+      await expect(txPromise).rejects.toThrow(FailedRequireError);
+      await expect(txPromise).rejects.toThrow(
+        'P2PKH.cash:4 Require statement failed at input 0 in contract P2PKH.cash at line 4.',
+      );
+    });
+
+    it('should fail with correct error when using incorrect unlocker for bobAddress', async () => {
+      const bobAddressUtxos = await provider.getUtxos(bobAddress);
+
+      expect(() =>
+        new TransactionBuilder({ provider }).addInput(bobAddressUtxos[0], carolSignatureTemplate.unlockP2PKH()),
+      ).toThrow(UnlockerLockingBytecodeMismatchError);
+    });
 
     it('should succeed for correct unlockers (p2pkhInstance1 + p2pkhInstance2 + bobAddress)', async () => {
       // given
