@@ -1,6 +1,6 @@
 {
   "name": "testing-suite",
-  "version": "0.14.0",
+  "version": "0.14.1",
   "description": "Example project to develop and test CashScript contracts",
   "main": "index.js",
   "type": "module",

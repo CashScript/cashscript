@@ -2,6 +2,32 @@
 title: Release Notes
 ---
 
+## v0.14.1
+
+#### cashc compiler
+- :bug: Fix bug where incompatible version pragmas could fail with a parse error.
+- :bug: Fix bug where compiler options passed as `undefined` were treated as disabled.
+- :bug: Fix internal compiler error when a tuple destructuring used its own new variable.
+
+#### CashScript SDK
+- :sparkles: Add support for debugging transactions with custom unlockers.
+- :sparkles: Add `generatePlaceholderSignature()` to `SignatureTemplate` and `usePlaceholderSignatures` option for custom unlockers.
+- :sparkles: Add `toTxid()` and `getOutputsAsUtxos()` transaction utilities for chaining transactions.
+- :sparkles: Add `calculateDust()` and `utils.decodeIntFromFixedBytes()` utility functions.
+- :sparkles: `getVmResourceUsage()` now reports over-budget inputs with `requiredPaddingBytes` instead of throwing.
+- :hammer_and_wrench: Omit private keys from Bitauth URIs and templates by default (opt in with `includePrivateKeys`).
+- :hammer_and_wrench: `debug()` now returns an array of results indexed by input.
+- :racehorse: Greatly improve debugging speed for transactions with many inputs.
+- :bug: Fix bug where the operation cost of defining a function was under-reported.
+- :bug: Fix bug where a failing final `require` calling a function was reported at the wrong line.
+- :bug: Fix bug where debugging used the wrong artifact for contracts with similar names.
+- :bug: Fix bug where debugging crashed when a function call exceeded the control stack depth.
+- :bug: Fix bug where `randomUtxo()`, `randomToken()` and `randomNFT()` could generate duplicate ids.
+- :bug: Fix bug where `console.log` statements after a failing instruction were still printed.
+- :bug: Fix bug where `addBchChangeOutputIfNeeded()` could set the fee too low for ECDSA inputs.
+- :bug: Fix bug where `addOpReturnOutput()` accepted invalid hex strings.
+- :bug: Fix bug where uppercase token categories and locking bytecode were not matched.
+
 ## v0.14.0
 
 This release contains several breaking changes, please refer to the [migration notes](/docs/releases/migration-notes) for more information.
