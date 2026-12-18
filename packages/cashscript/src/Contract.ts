@@ -21,17 +21,20 @@ import {
 import NetworkProvider from './network/NetworkProvider.js';
 import { addressToLockScript, createUnlockingBytecode, createSighashPreimage, scriptToAddress } from './utils.js';
 import SignatureTemplate from './SignatureTemplate.js';
-import { ParamsToTuple, AbiToFunctionMap } from './types/type-inference.js';
+import { ParamsToTuple, AbiToFunctionMap, ArtifactPureFunctions, PureFunctionsToEvalMap } from './types/type-inference.js';
+import { createPureEvaluator } from './pure-eval.js';
 import semver from 'semver';
 
 type ResolvedConstraint = {
   constructorInputs: ConstructorArgument[];
   unlock: Record<string, any>;
+  eval: Record<string, any>;
 };
 
 type DefaultResolved<TArtifact extends Artifact> = {
   constructorInputs: ParamsToTuple<TArtifact['constructorInputs']>;
   unlock: AbiToFunctionMap<TArtifact['abi'], Unlocker>;
+  eval: PureFunctionsToEvalMap<ArtifactPureFunctions<TArtifact>>;
 };
 
 // Non-generic base class holding the public API whose types do not depend on the Contract's
@@ -109,6 +112,17 @@ class ContractInternal<
    * argument of `transactionBuilder.addInput(utxo, unlocker)`.
    */
   unlock: TResolved['unlock'];
+
+  private cachedEval?: TResolved['eval'];
+
+  /**
+   * Local CashVM evaluators for pure functions exported in `artifact.pureFunctions`. Use as
+   * `contract.eval.<functionName>(...args)` to run pure contract math/state transitions off-chain.
+   */
+  get eval(): TResolved['eval'] {
+    this.cachedEval ??= createPureEvaluator(this.artifact) as TResolved['eval'];
+    return this.cachedEval;
+  }
 
   /**
    * Instantiate a contract from a compiled CashScript artifact.

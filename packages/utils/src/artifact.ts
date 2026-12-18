@@ -1,11 +1,46 @@
+export type ExportPureFunctionsMode = boolean | 'used' | 'all';
+
 export interface CompilerOptions {
   enforceFunctionParameterTypes?: boolean;
   enforceLocktimeGuard?: boolean;
+  exportPureFunctions?: ExportPureFunctionsMode;
 }
 
 export interface AbiInput {
   name: string;
   type: string;
+}
+
+export interface PureFunctionReturn {
+  type: string;
+}
+
+export interface PureFunctionFrame {
+  id: number;
+  name: string;
+  sourceFile?: string;
+  requires: readonly RequireStatement[];
+}
+
+export interface ArtifactPureFunction {
+  name: string;
+  inputs: readonly AbiInput[];
+  returns: readonly PureFunctionReturn[];
+  /** Self-contained executable CashVM bytecode (hex-encoded binary): dependency OP_DEFINE closure + target OP_INVOKE. */
+  bytecode: string;
+  /** Optional frame-local require statements for surfacing require() error messages on VM failure. */
+  frames?: readonly PureFunctionFrame[];
+}
+
+export interface PureLibraryArtifact {
+  pureFunctions: readonly ArtifactPureFunction[];
+  source: string;
+  compiler: {
+    name: string;
+    version: string;
+    options?: CompilerOptions;
+  };
+  updatedAt: string;
 }
 
 export interface AbiFunction {
@@ -78,6 +113,7 @@ export interface Artifact {
   contractName: string;
   constructorInputs: readonly AbiInput[];
   abi: readonly AbiFunction[];
+  pureFunctions?: readonly ArtifactPureFunction[];
   bytecode: string;
   source: string;
   debug?: DebugInformation;
@@ -90,7 +126,7 @@ export interface Artifact {
   fingerprint?: string; // SHA256 of the normalized bytecode pattern (BCH bytecode fingerprinting standard)
 }
 
-export function formatArtifact(artifact: Artifact, format: 'json' | 'ts'): string {
+export function formatArtifact(artifact: Artifact | PureLibraryArtifact, format: 'json' | 'ts'): string {
   if (format === 'ts') {
     // We remove any undefined values to make the artifact serializable
     const normalisedArtifact = JSON.parse(JSON.stringify(artifact));

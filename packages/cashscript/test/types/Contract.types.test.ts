@@ -1,5 +1,13 @@
 /* eslint-disable */
-import { Artifact, Contract, MockNetworkProvider, SignatureTemplate } from 'cashscript';
+import {
+  Artifact,
+  Contract,
+  MockNetworkProvider,
+  PureLibraryArtifact,
+  SignatureTemplate,
+  createPureEvaluator,
+  evalPureFunction,
+} from 'cashscript';
 import p2pkhArtifact from '../fixture/p2pkh.artifact';
 import p2pkhArtifactJsonNotConst from '../fixture/p2pkh.json' with { type: 'json' };
 import announcementArtifact from '../fixture/announcement.artifact';
@@ -296,4 +304,110 @@ const provider = new MockNetworkProvider();
     // @ts-expect-error
     console.log(contract.contractType == 'p2s');
   }
+}
+
+// describe('Pure Function Evaluation (#546) type inference')
+{
+  const pureArtifact = {
+    contractName: 'TypedPureVault',
+    constructorInputs: [{ name: 'minFee', type: 'int' }],
+    abi: [
+      {
+        name: 'spend',
+        inputs: [{ name: 'fee', type: 'int' }],
+      },
+    ],
+    pureFunctions: [
+      {
+        name: 'divmod',
+        inputs: [
+          { name: 'a', type: 'int' },
+          { name: 'b', type: 'int' },
+        ],
+        returns: [{ type: 'int' }, { type: 'int' }],
+        bytecode: '',
+      },
+      {
+        name: 'checkNonZero',
+        inputs: [{ name: 'x', type: 'int' }],
+        returns: [],
+        bytecode: '',
+      },
+      {
+        name: 'zeroArgConst',
+        inputs: [],
+        returns: [{ type: 'int' }],
+        bytecode: '',
+      },
+      {
+        name: 'verifySig',
+        inputs: [
+          { name: 's', type: 'sig' },
+          { name: 'ds', type: 'datasig' },
+          { name: 'pk', type: 'pubkey' },
+        ],
+        returns: [{ type: 'bool' }],
+        bytecode: '',
+      },
+    ],
+    bytecode: 'OP_1',
+    source: '',
+    compiler: { name: 'cashc', version: '0.14.1' },
+    updatedAt: '2026-12-18T00:00:00.000Z',
+  } as const;
+
+  const contract = new Contract(pureArtifact, [100n], { provider });
+
+  // contract.eval strongly infers parameter types and return types (tuple, void, 0-arg, bool)
+  const [quotient, remainder]: [bigint, bigint] = contract.eval.divmod(17n, 5n);
+  const voidRes: void = contract.eval.checkNonZero(1n);
+  const answer: bigint = contract.eval.zeroArgConst();
+  const verified: boolean = contract.eval.verifySig(new Uint8Array(65), new Uint8Array(64), alicePub);
+  console.log(quotient, remainder, voidRes, answer, verified);
+
+  // @ts-expect-error unknown pure function name on contract.eval (e.g. unused function omitted under 'used')
+  contract.eval.unusedHelper();
+  // @ts-expect-error wrong arg type on contract.eval
+  contract.eval.divmod(17n, '5');
+  // @ts-expect-error wrong arg count on contract.eval
+  contract.eval.divmod(17n);
+  // @ts-expect-error SignatureTemplate is not allowed for sig inputs in pure functions
+  contract.eval.verifySig(new SignatureTemplate(alicePriv), new Uint8Array(64), alicePub);
+  // @ts-expect-error wrong return type assignment from contract.eval
+  const badReturn: string = contract.eval.zeroArgConst();
+  // @ts-expect-error void pure function does not return bigint
+  const badVoidReturn: bigint = contract.eval.checkNonZero(1n);
+  console.log(badReturn, badVoidReturn);
+
+  // Standalone createPureEvaluator & evalPureFunction typing + required-args soundness
+  const standalone = createPureEvaluator(pureArtifact);
+  const standaloneDiff: [bigint, bigint] = standalone.divmod(10n, 3n);
+  const evalDirect: [bigint, bigint] = evalPureFunction(pureArtifact, 'divmod', [10n, 3n]);
+  const evalZeroArgOmitted: bigint = evalPureFunction(pureArtifact, 'zeroArgConst');
+  const evalZeroArgEmpty: bigint = evalPureFunction(pureArtifact, 'zeroArgConst', []);
+  console.log(standaloneDiff, evalDirect, evalZeroArgOmitted, evalZeroArgEmpty);
+
+  // @ts-expect-error omitting required args on non-nullary pure function
+  evalPureFunction(pureArtifact, 'divmod');
+  // @ts-expect-error wrong tuple arg types on evalPureFunction
+  evalPureFunction(pureArtifact, 'divmod', [10n, '3']);
+  // @ts-expect-error unknown function name on evalPureFunction
+  evalPureFunction(pureArtifact, 'notDefined', []);
+
+  // Artifacts without pureFunctions have empty eval maps
+  const p2pkhContract = new Contract(p2pkhArtifact, [alicePkh], { provider });
+  // @ts-expect-error p2pkhArtifact has no pureFunctions
+  p2pkhContract.eval.anything();
+
+  // Widened Artifact and PureLibraryArtifact allow dynamic access to eval and evalPureFunction
+  const widenedArtifact = pureArtifact as unknown as Artifact;
+  const widenedContract = new Contract(widenedArtifact, [100n], { provider });
+  widenedContract.eval.divmod(10n, 3n);
+  evalPureFunction(widenedArtifact, 'divmod', [10n, 3n]);
+  evalPureFunction(widenedArtifact, 'zeroArgConst');
+
+  const widenedLib = pureArtifact as unknown as PureLibraryArtifact;
+  const widenedLibEval = createPureEvaluator(widenedLib);
+  widenedLibEval.divmod(10n, 3n);
+  evalPureFunction(widenedLib, 'zeroArgConst');
 }
