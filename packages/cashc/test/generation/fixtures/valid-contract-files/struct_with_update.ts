@@ -9,14 +9,14 @@ export const fixtures: Fixture[] = [
         {
           name: 'updateMiddle',
           inputs: [
-            { name: 'loan', type: 'bytes8' },
+            { name: 'loan', type: 'bytes8', struct: 'LoanState' },
             { name: 'newDebt', type: 'bytes6' },
           ],
         },
         {
           name: 'updateEdges',
           inputs: [
-            { name: 'loan', type: 'bytes8' },
+            { name: 'loan', type: 'bytes8', struct: 'LoanState' },
             { name: 'newId', type: 'bytes1' },
             { name: 'newRedeemed', type: 'bytes1' },
           ],

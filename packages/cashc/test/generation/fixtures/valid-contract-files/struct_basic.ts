@@ -4,12 +4,12 @@ export const fixtures: Fixture[] = [
   {
     artifact: {
       contractName: 'StructBasic',
-      constructorInputs: [{ name: 'initial', type: 'bytes40' }],
+      constructorInputs: [{ name: 'initial', type: 'bytes40', struct: 'VaultState' }],
       abi: [
         {
           name: 'verify',
           inputs: [
-            { name: 'next', type: 'bytes40' },
+            { name: 'next', type: 'bytes40', struct: 'VaultState' },
             { name: 'ownerSig', type: 'sig' },
           ],
         },

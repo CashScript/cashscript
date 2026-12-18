@@ -9,7 +9,7 @@ export const fixtures: Fixture[] = [
         {
           name: 'forward',
           inputs: [
-            { name: 'incoming', type: 'bytes' },
+            { name: 'incoming', type: 'bytes', struct: 'Packet' },
             { name: 'nextSeq', type: 'bytes4' },
           ],
         },

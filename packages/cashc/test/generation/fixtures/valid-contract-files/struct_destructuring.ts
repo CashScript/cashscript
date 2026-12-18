@@ -7,7 +7,7 @@ export const fixtures: Fixture[] = [
       constructorInputs: [],
       abi: [
         { name: 'repay', inputs: [{ name: 'payment', type: 'int' }] },
-        { name: 'checkPrefix', inputs: [{ name: 'state', type: 'bytes8' }] },
+        { name: 'checkPrefix', inputs: [{ name: 'state', type: 'bytes8', struct: 'LoanState' }] },
       ],
       structs: [
         {

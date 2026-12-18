@@ -150,6 +150,9 @@ export class FunctionDefinitionNode extends Node implements Named {
 export class ParameterNode extends Node implements Named, Typed {
   symbol?: Symbol;
 
+  // Original struct type name preserved before LowerStructsTraversal lowers `type` to `bytesN` / `bytes`.
+  structName?: string;
+
   constructor(
     public type: Type,
     public modifiers: Modifier[],

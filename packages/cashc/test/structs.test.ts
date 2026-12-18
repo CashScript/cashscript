@@ -67,8 +67,8 @@ describe('Packed Commitment Structs', () => {
         },
       ]);
 
-      expect(artifact.constructorInputs).toEqual([{ name: 'initial', type: 'bytes169' }]);
-      expect(artifact.abi[0].inputs).toEqual([{ name: 'next', type: 'bytes169' }]);
+      expect(artifact.constructorInputs).toEqual([{ name: 'initial', type: 'bytes169', struct: 'VaultState' }]);
+      expect(artifact.abi[0].inputs).toEqual([{ name: 'next', type: 'bytes169', struct: 'VaultState' }]);
       expect(artifact.bytecode).toContain('OP_SIZE a900 OP_EQUALVERIFY');
 
       const json = JSON.parse(formatArtifact(artifact, 'json'));
@@ -105,8 +105,8 @@ describe('Packed Commitment Structs', () => {
           hasDynamicTail: true,
         },
       ]);
-      expect(checked.constructorInputs).toEqual([{ name: 'expected', type: 'bytes' }]);
-      expect(checked.abi[0].inputs).toEqual([{ name: 'incoming', type: 'bytes' }]);
+      expect(checked.constructorInputs).toEqual([{ name: 'expected', type: 'bytes', struct: 'Packet' }]);
+      expect(checked.abi[0].inputs).toEqual([{ name: 'incoming', type: 'bytes', struct: 'Packet' }]);
       expect(checked.bytecode).toContain('OP_SIZE OP_NIP OP_5 OP_GREATERTHANOREQUAL OP_VERIFY');
 
       const unchecked = compileString(source, { enforceFunctionParameterTypes: false });

@@ -6,6 +6,7 @@ export interface CompilerOptions {
 export interface AbiInput {
   name: string;
   type: string;
+  struct?: string;
 }
 
 export interface AbiFunction {

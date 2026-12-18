@@ -16,6 +16,7 @@ export function generateArtifact(
   const constructorInputs = contract.parameters.map((parameter) => ({
     name: parameter.name,
     type: parameter.type.toString(),
+    ...(parameter.structName ? { struct: parameter.structName } : {}),
   }));
 
   const abi = contract.functions.map((func) => ({
@@ -23,6 +24,7 @@ export function generateArtifact(
     inputs: func.parameters.map((parameter) => ({
       name: parameter.name,
       type: parameter.type.toString(),
+      ...(parameter.structName ? { struct: parameter.structName } : {}),
     })),
   }));
 
