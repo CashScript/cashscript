@@ -1,0 +1,26 @@
+struct LoanState {
+    byte id;
+    bytes6 debt;
+    byte redeemed;
+}
+
+contract StructDestructuring() {
+    function repay(int payment) {
+        LoanState { constant id, debt, redeemed } = tx.inputs[0].nftCommitment;
+        require(redeemed == 0x00);
+        int newDebt = int(debt) - payment;
+        require(newDebt >= 0);
+
+        LoanState next = LoanState({
+            id: id,
+            debt: toPaddedBytes(newDebt, 6),
+            redeemed: redeemed,
+        });
+        require(tx.outputs[0].nftCommitment == next);
+    }
+
+    function checkPrefix(LoanState state) {
+        LoanState { id: loanId, unused debt } = state;
+        require(loanId == 0x01);
+    }
+}

@@ -1,0 +1,9 @@
+struct sha256 {
+    byte a;
+}
+
+contract Test() {
+    function spend() {
+        require(true);
+    }
+}

@@ -1,0 +1,10 @@
+struct BadDynamic {
+    bytes dynamicPrefix;
+    byte tail;
+}
+
+contract Test() {
+    function spend() {
+        require(true);
+    }
+}

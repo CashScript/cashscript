@@ -1,20 +1,19 @@
+/*   structs.test.ts
+ *
+ * - Valid struct contracts and their exact compiled artifacts are locked in by
+ *   `valid-contract-files/struct_*.cash` and `generation/fixtures/valid-contract-files/struct_*.ts`
+ *   (which also exercise AST round-trip consistency in `ast/AST.test.ts`).
+ * - Compile errors and warnings are covered by the fixture files under `./compiler/<ErrorClass>/`
+ *   and `./warnings/UnusedVariableWarning/`.
+ * - This file tests behavioural invariants that fixture folders cannot express directly:
+ *   byte-for-byte bytecode equality against hand-written `.split()`/`.with()`, `artifact.structs`
+ *   schema filtering and serialization, cross-file imports, pinpoint source locations, `OP_BIN2NUM`
+ *   emission, `enforceFunctionParameterTypes: false`, loop-header hoisting, and side-effect retention.
+ */
+
 import { asmToScript, calculateBytesize, formatArtifact } from '@cashscript/utils';
-import {
-  AssignTypeError,
-  CastTypeError,
-  InvalidStructDefinitionError,
-  InvalidStructLiteralError,
-  InvalidStructOperationError,
-  ParseError,
-  RedefinitionError,
-  TypeError,
-  UndefinedReferenceError,
-  UnequalTypeError,
-  UnusedVariableWarning,
-} from '../src/index.js';
+import { AssignTypeError, InvalidStructDefinitionError, RedefinitionError, TypeError } from '../src/index.js';
 import { compileString } from '../src/internal.js';
-import { parseCode } from '../src/parser.js';
-import OutputSourceCodeTraversal from '../src/print/OutputSourceCodeTraversal.js';
 
 const countOp = (bytecode: string, opcode: string): number =>
   [...bytecode.matchAll(new RegExp(`\\b${opcode}\\b`, 'g'))].length;
@@ -36,7 +35,7 @@ describe('Packed Commitment Structs', () => {
       expect('structs' in artifact).toBe(false);
     });
 
-    it('emits accurate layout metadata for fixed-size structs (including pubkey, sig, datasig)', () => {
+    it('emits accurate layout metadata for fixed-size structs (including pubkey, sig, datasig) and round-trips formatArtifact', () => {
       const artifact = compileString(`
         struct VaultState {
           byte version;
@@ -68,21 +67,17 @@ describe('Packed Commitment Structs', () => {
         },
       ]);
 
-      // ABI lowers fixed-size structs to bytesN for 100% SDK backward compatibility
       expect(artifact.constructorInputs).toEqual([{ name: 'initial', type: 'bytes169' }]);
       expect(artifact.abi[0].inputs).toEqual([{ name: 'next', type: 'bytes169' }]);
-
-      // Fixed-size struct function parameter automatically gets OP_SIZE 169 OP_EQUALVERIFY
       expect(artifact.bytecode).toContain('OP_SIZE a900 OP_EQUALVERIFY');
 
-      // JSON and TS artifact formatting round-trip cleanly
       const json = JSON.parse(formatArtifact(artifact, 'json'));
       expect(json.structs).toEqual(artifact.structs);
       expect(formatArtifact(artifact, 'ts')).toContain("name: 'VaultState'");
     });
 
-    it('emits accurate layout metadata for dynamic-tail structs and lowers ABI type to bytes', () => {
-      const artifact = compileString(`
+    it('enforces minimum length on dynamic-tail struct parameters unless enforceFunctionParameterTypes is false', () => {
+      const source = `
         struct Packet {
           byte kind;
           bytes4 sequence;
@@ -95,9 +90,10 @@ describe('Packed Commitment Structs', () => {
             require(incoming.payload == expected.payload);
           }
         }
-      `);
+      `;
 
-      expect(artifact.structs).toEqual([
+      const checked = compileString(source);
+      expect(checked.structs).toEqual([
         {
           name: 'Packet',
           fields: [
@@ -109,30 +105,11 @@ describe('Packed Commitment Structs', () => {
           hasDynamicTail: true,
         },
       ]);
+      expect(checked.constructorInputs).toEqual([{ name: 'expected', type: 'bytes' }]);
+      expect(checked.abi[0].inputs).toEqual([{ name: 'incoming', type: 'bytes' }]);
+      expect(checked.bytecode).toContain('OP_SIZE OP_NIP OP_5 OP_GREATERTHANOREQUAL OP_VERIFY');
 
-      expect(artifact.constructorInputs).toEqual([{ name: 'expected', type: 'bytes' }]);
-      expect(artifact.abi[0].inputs).toEqual([{ name: 'incoming', type: 'bytes' }]);
-      // Dynamic-tail function parameter enforces minimum header length (>= fixedSize = 5)
-      expect(artifact.bytecode).toContain('OP_SIZE OP_NIP OP_5 OP_GREATERTHANOREQUAL OP_VERIFY');
-
-      // Disabling enforceFunctionParameterTypes skips the parameter length check
-      const unchecked = compileString(
-        `
-          struct Packet {
-            byte kind;
-            bytes4 sequence;
-            bytes payload;
-          }
-
-          contract Receiver(Packet expected) {
-            function accept(Packet incoming) {
-              require(incoming.kind == expected.kind);
-              require(incoming.payload == expected.payload);
-            }
-          }
-        `,
-        { enforceFunctionParameterTypes: false },
-      );
+      const unchecked = compileString(source, { enforceFunctionParameterTypes: false });
       expect(unchecked.bytecode).not.toContain('OP_SIZE');
     });
 
@@ -177,7 +154,7 @@ describe('Packed Commitment Structs', () => {
     });
   });
 
-  describe('Core struct operations', () => {
+  describe('Core struct semantics & compatibility', () => {
     it('constructs named literals in any field order into canonical declaration order', () => {
       const canonical = compileString(`
         struct LoanState {
@@ -298,34 +275,6 @@ describe('Packed Commitment Structs', () => {
       `);
 
       expect(artifact.bytecode.length).toBeGreaterThan(0);
-    });
-
-    it('round-trips AST printing cleanly through OutputSourceCodeTraversal', () => {
-      const source = `
-        struct Pair {
-          byte a;
-          bytes4 b;
-        }
-
-        contract Printer() {
-          function check(Pair p) {
-            Pair { a, b: renamedB } = p;
-            Pair q = Pair({ a: a, b: renamedB });
-            Pair r = q.with({ a: 0x02 });
-            require(r.a == 0x02);
-          }
-        }
-      `;
-
-      const ast = parseCode(source);
-      const printer = new OutputSourceCodeTraversal();
-      ast.accept(printer);
-
-      expect(printer.output).toContain('struct Pair {');
-      expect(printer.output).toContain('Pair { a, b: renamedB } = p;');
-      expect(printer.output).toContain('Pair({ a: a, b: renamedB })');
-      expect(printer.output).toContain('q.with({ a: 0x02 })');
-      expect(printer.output).toContain('r.a');
     });
   });
 
@@ -665,29 +614,8 @@ describe('Packed Commitment Structs', () => {
       expect(reversed.bytecode).toEqual(manual.bytecode);
     });
 
-    it('reports UnusedVariableWarning for unread destructured bindings unless marked unused', () => {
+    it('silences UnusedVariableWarning when destructured binding is marked unused', () => {
       const warnings: unknown[] = [];
-      compileString(
-        `
-          struct Pair {
-            byte a;
-            bytes4 b;
-          }
-
-          contract Test() {
-            function spend(Pair p) {
-              Pair { a, b } = p;
-              require(b == 0x01020304);
-            }
-          }
-        `,
-        { warningListener: (w) => warnings.push(w) },
-      );
-
-      expect(warnings).toHaveLength(1);
-      expect(warnings[0]).toBeInstanceOf(UnusedVariableWarning);
-
-      const silenced: unknown[] = [];
       compileString(
         `
           struct Pair {
@@ -702,13 +630,14 @@ describe('Packed Commitment Structs', () => {
             }
           }
         `,
-        { warningListener: (w) => silenced.push(w) },
+        { warningListener: (w) => warnings.push(w) },
       );
-      expect(silenced).toHaveLength(0);
+
+      expect(warnings).toHaveLength(0);
     });
   });
 
-  describe('Source maps & require line attribution', () => {
+  describe('Source maps & pinpoint error locations', () => {
     it('preserves exact line number and message on require statements referencing struct fields', () => {
       const artifact = compileString(`struct LoanState {
   byte id;
@@ -766,7 +695,7 @@ contract Test() {
   });
 
   describe('Soundness & edge-case regressions', () => {
-    it('widens reverse/bitwise/shift results on structs to underlying bytes and always emits OP_BIN2NUM on int() cast', () => {
+    it('emits OP_BIN2NUM when casting reverse, bitwise, and 1-field pubkey structs to int', () => {
       const header = `
         struct LoanState {
           byte id;
@@ -778,56 +707,6 @@ contract Test() {
         }
       `;
 
-      // Nominal typing: reverse, invert, bitwise, shift cannot assign back to LoanState
-      expect(() =>
-        compileString(`
-          ${header}
-          contract Test() {
-            function spend(LoanState loan) {
-              LoanState rev = loan.reverse();
-              require(rev.id == 0x01);
-            }
-          }
-        `),
-      ).toThrow(AssignTypeError);
-
-      expect(() =>
-        compileString(`
-          ${header}
-          contract Test() {
-            function spend(LoanState loan, bytes8 mask) {
-              LoanState masked = loan & mask;
-              require(masked.id == 0x01);
-            }
-          }
-        `),
-      ).toThrow(AssignTypeError);
-
-      expect(() =>
-        compileString(`
-          ${header}
-          contract Test() {
-            function spend(LoanState loan) {
-              LoanState inv = ~loan;
-              require(inv.id == 0x01);
-            }
-          }
-        `),
-      ).toThrow(AssignTypeError);
-
-      expect(() =>
-        compileString(`
-          ${header}
-          contract Test() {
-            function spend(LoanState loan) {
-              LoanState shifted = loan << 1;
-              require(shifted.id == 0x01);
-            }
-          }
-        `),
-      ).toThrow(AssignTypeError);
-
-      // int() casts over reverse, bitwise, and 1-field pubkey structs MUST emit OP_BIN2NUM
       const revCast = compileString(`
         ${header}
         contract Test() {
@@ -914,27 +793,6 @@ contract Test() {
         }
       `);
       expect(withNullDataArray.bytecode.length).toBeGreaterThan(0);
-
-      // Unbounded bytes cast inside a loop condition cannot hoist a runtime length check and is cleanly rejected
-      expect(() =>
-        compileString(`
-          struct NullDataView {
-            byte opReturn;
-            bytes2 chunkA;
-            bytes rest;
-          }
-
-          contract Test() {
-            function spend(byte a, byte b) {
-              int i = 0;
-              while (i < 1 && NullDataView(new LockingBytecodeNullData([a, b])).opReturn == 0x6a) {
-                i++;
-              }
-              require(i == 1);
-            }
-          }
-        `),
-      ).toThrow(InvalidStructOperationError);
     });
 
     it('preserves side effects (require checks) in receiver when .with() replaces all fields', () => {
@@ -958,81 +816,12 @@ contract Test() {
         }
       `);
 
-      // The require inside getValidatedLoan MUST still be present in debug.requires and bytecode
       expect(artifact.debug?.requires).toContainEqual(expect.objectContaining({ message: 'must be id 1' }));
       expect(artifact.bytecode).toContain('OP_EQUALVERIFY');
     });
 
-    it('enforces tightened structDestructuringTarget grammar (modifier before binding only)', () => {
-      const valid = compileString(`
-        struct Pair { byte a; bytes4 b; }
-        contract Test() {
-          function spend(Pair p) {
-            Pair { constant a, b: constant renamedB } = p;
-            require(a == 0x01 && renamedB == 0x01020304);
-          }
-        }
-      `);
-      expect(valid.bytecode.length).toBeGreaterThan(0);
-
-      expect(() =>
-        compileString(`
-          struct Pair { byte a; bytes4 b; }
-          contract Test() {
-            function spend(Pair p) {
-              Pair { constant a: renamedA } = p;
-              require(renamedA == 0x01);
-            }
-          }
-        `),
-      ).toThrow(ParseError);
-    });
-  });
-
-  describe('Validation & compiler errors', () => {
-    it('rejects empty struct definitions', () => {
-      expect(() =>
-        compileString(`
-          struct Empty {}
-          contract Test() { function spend() { require(true); } }
-        `),
-      ).toThrow(InvalidStructDefinitionError);
-    });
-
-    it('rejects duplicate struct names and collisions with functions or builtins', () => {
-      expect(() =>
-        compileString(`
-          struct Foo { byte a; }
-          struct Foo { byte b; }
-          contract Test() { function spend() { require(true); } }
-        `),
-      ).toThrow(RedefinitionError);
-
-      expect(() =>
-        compileString(`
-          struct sha256 { byte a; }
-          contract Test() { function spend() { require(true); } }
-        `),
-      ).toThrow(RedefinitionError);
-
-      expect(() =>
-        compileString(`
-          struct Foo { byte a; }
-          function Foo() { require(true); }
-          contract Test() { function spend() { require(true); } }
-        `),
-      ).toThrow(RedefinitionError);
-    });
-
-    it('rejects duplicate field names and reserved built-in member names', () => {
-      expect(() =>
-        compileString(`
-          struct Dup { byte a; bytes4 a; }
-          contract Test() { function spend() { require(true); } }
-        `),
-      ).toThrow(InvalidStructDefinitionError);
-
-      for (const reserved of ['length', 'reverse', 'split', 'slice', 'with']) {
+    it('rejects remaining type & naming edge cases (reserved members, bool/string fields, ~ / << widening, wrong-size bytes destructuring)', () => {
+      for (const reserved of ['reverse', 'split', 'slice', 'with']) {
         expect(() =>
           compileString(`
             struct Bad { byte ${reserved}; }
@@ -1040,22 +829,8 @@ contract Test() {
           `),
         ).toThrow(InvalidStructDefinitionError);
       }
-    });
 
-    it('rejects non-final dynamic bytes fields', () => {
-      expect(() =>
-        compileString(`
-          struct BadDynamic {
-            bytes dynamicPrefix;
-            byte tail;
-          }
-          contract Test() { function spend() { require(true); } }
-        `),
-      ).toThrow(InvalidStructDefinitionError);
-    });
-
-    it('rejects unsupported field types (int, bool, string, nested struct)', () => {
-      for (const badType of ['int', 'bool', 'string']) {
+      for (const badType of ['bool', 'string']) {
         expect(() =>
           compileString(`
             struct BadField { ${badType} x; }
@@ -1066,249 +841,39 @@ contract Test() {
 
       expect(() =>
         compileString(`
-          struct Inner { byte a; }
-          struct Outer { Inner inner; }
+          struct Foo { byte a; }
+          function Foo() { require(true); }
           contract Test() { function spend() { require(true); } }
         `),
-      ).toThrow(InvalidStructDefinitionError);
-    });
-
-    it('rejects unknown struct types in annotations', () => {
-      expect(() =>
-        compileString(`
-          contract Test() {
-            function spend(DoesNotExist x) { require(true); }
-          }
-        `),
-      ).toThrow(UndefinedReferenceError);
-    });
-
-    it('rejects invalid struct literals (unknown, duplicate, missing, empty, type mismatch)', () => {
-      const header = `
-        struct LoanState {
-          byte id;
-          bytes6 debt;
-        }
-      `;
+      ).toThrow(RedefinitionError);
 
       expect(() =>
         compileString(`
-          ${header}
+          struct LoanState { byte id; bytes6 debt; byte redeemed; }
           contract Test() {
-            function spend() {
-              LoanState s = LoanState({ id: 0x01, debt: 0x000000000001, extra: 0x00 });
-              require(s.id == 0x01);
+            function spend(LoanState loan) {
+              LoanState inv = ~loan;
+              require(inv.id == 0x01);
             }
           }
         `),
-      ).toThrow(InvalidStructLiteralError);
+      ).toThrow(AssignTypeError);
 
       expect(() =>
         compileString(`
-          ${header}
+          struct LoanState { byte id; bytes6 debt; byte redeemed; }
           contract Test() {
-            function spend() {
-              LoanState s = LoanState({ id: 0x01, id: 0x02, debt: 0x000000000001 });
-              require(s.id == 0x01);
+            function spend(LoanState loan) {
+              LoanState shifted = loan << 1;
+              require(shifted.id == 0x01);
             }
           }
         `),
-      ).toThrow(InvalidStructLiteralError);
+      ).toThrow(AssignTypeError);
 
       expect(() =>
         compileString(`
-          ${header}
-          contract Test() {
-            function spend() {
-              LoanState s = LoanState({ id: 0x01 });
-              require(s.id == 0x01);
-            }
-          }
-        `),
-      ).toThrow(InvalidStructLiteralError);
-
-      expect(() =>
-        compileString(`
-          ${header}
-          contract Test() {
-            function spend() {
-              LoanState s = LoanState({});
-              require(s.id == 0x01);
-            }
-          }
-        `),
-      ).toThrow(InvalidStructLiteralError);
-
-      expect(() =>
-        compileString(`
-          ${header}
-          contract Test() {
-            function spend() {
-              LoanState s = LoanState({ id: 0x0102, debt: 0x000000000001 });
-              require(s.id == 0x01);
-            }
-          }
-        `),
-      ).toThrow(TypeError);
-    });
-
-    it('rejects invalid field access and .with() updates', () => {
-      const header = `
-        struct LoanState {
-          byte id;
-          bytes6 debt;
-        }
-      `;
-
-      // Unknown field access
-      expect(() =>
-        compileString(`
-          ${header}
-          contract Test() {
-            function spend(LoanState s) { require(s.nonexistent == 0x01); }
-          }
-        `),
-      ).toThrow(InvalidStructOperationError);
-
-      // Field access on non-struct
-      expect(() =>
-        compileString(`
-          contract Test() {
-            function spend(bytes b) { require(b.id == 0x01); }
-          }
-        `),
-      ).toThrow(InvalidStructOperationError);
-
-      // Empty .with({})
-      expect(() =>
-        compileString(`
-          ${header}
-          contract Test() {
-            function spend(LoanState s) { require(s.with({}) == s); }
-          }
-        `),
-      ).toThrow(InvalidStructOperationError);
-
-      // Unknown field in .with()
-      expect(() =>
-        compileString(`
-          ${header}
-          contract Test() {
-            function spend(LoanState s) { require(s.with({ nope: 0x01 }) == s); }
-          }
-        `),
-      ).toThrow(InvalidStructOperationError);
-
-      // Duplicate field in .with()
-      expect(() =>
-        compileString(`
-          ${header}
-          contract Test() {
-            function spend(LoanState s) { require(s.with({ id: 0x01, id: 0x02 }) == s); }
-          }
-        `),
-      ).toThrow(InvalidStructOperationError);
-
-      // .with() on non-struct
-      expect(() =>
-        compileString(`
-          contract Test() {
-            function spend(bytes b) { require(b.with({ id: 0x01 }) == b); }
-          }
-        `),
-      ).toThrow(InvalidStructOperationError);
-
-      // Type mismatch in .with()
-      expect(() =>
-        compileString(`
-          ${header}
-          contract Test() {
-            function spend(LoanState s) { require(s.with({ debt: 0x01 }) == s); }
-          }
-        `),
-      ).toThrow(TypeError);
-    });
-
-    it('rejects invalid destructuring, casts, and cross-struct assignments', () => {
-      const header = `
-        struct LoanState {
-          byte id;
-          bytes6 debt;
-        }
-        struct OtherState {
-          bytes7 raw;
-        }
-      `;
-
-      // Empty destructuring
-      expect(() =>
-        compileString(`
-          ${header}
-          contract Test() {
-            function spend(LoanState s) {
-              LoanState {} = s;
-              require(true);
-            }
-          }
-        `),
-      ).toThrow(InvalidStructOperationError);
-
-      // Unknown field in destructuring
-      expect(() =>
-        compileString(`
-          ${header}
-          contract Test() {
-            function spend(LoanState s) {
-              LoanState { unknown } = s;
-              require(unknown == 0x01);
-            }
-          }
-        `),
-      ).toThrow(InvalidStructOperationError);
-
-      // Duplicate field in destructuring
-      expect(() =>
-        compileString(`
-          ${header}
-          contract Test() {
-            function spend(LoanState s) {
-              LoanState { id, id: id2 } = s;
-              require(id == id2);
-            }
-          }
-        `),
-      ).toThrow(InvalidStructOperationError);
-
-      // Duplicate target variable in destructuring
-      expect(() =>
-        compileString(`
-          ${header}
-          contract Test() {
-            function spend(LoanState s) {
-              LoanState { id: x, debt: x } = s;
-              require(x == 0x01);
-            }
-          }
-        `),
-      ).toThrow(InvalidStructOperationError);
-
-      // Incompatible RHS in destructuring
-      expect(() =>
-        compileString(`
-          ${header}
-          contract Test() {
-            function spend(int n) {
-              LoanState { id } = n;
-              require(id == 0x01);
-            }
-          }
-        `),
-      ).toThrow(TypeError);
-
-      // Wrong-size bytes RHS in destructuring
-      expect(() =>
-        compileString(`
-          ${header}
+          struct LoanState { byte id; bytes6 debt; }
           contract Test() {
             function spend(bytes4 small) {
               LoanState { id } = small;
@@ -1317,55 +882,6 @@ contract Test() {
           }
         `),
       ).toThrow(TypeError);
-
-      // Wrong struct cast arity & type
-      expect(() =>
-        compileString(`
-          ${header}
-          contract Test() {
-            function spend(byte a, bytes6 b) {
-              LoanState s = LoanState(a, b);
-              require(s.id == 0x01);
-            }
-          }
-        `),
-      ).toThrow(InvalidStructOperationError);
-
-      expect(() =>
-        compileString(`
-          ${header}
-          contract Test() {
-            function spend(bytes4 small) {
-              LoanState s = LoanState(small);
-              require(s.id == 0x01);
-            }
-          }
-        `),
-      ).toThrow(CastTypeError);
-
-      // Nominal typing across distinct structs of the same byte size
-      expect(() =>
-        compileString(`
-          ${header}
-          contract Test() {
-            function spend(LoanState a) {
-              OtherState b = a;
-              require(b.raw == 0x00000000000000);
-            }
-          }
-        `),
-      ).toThrow(AssignTypeError);
-
-      expect(() =>
-        compileString(`
-          ${header}
-          contract Test() {
-            function spend(LoanState a, OtherState b) {
-              require(a == b);
-            }
-          }
-        `),
-      ).toThrow(UnequalTypeError);
     });
   });
 });

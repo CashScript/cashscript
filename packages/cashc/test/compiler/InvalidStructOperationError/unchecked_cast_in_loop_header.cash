@@ -1,0 +1,15 @@
+struct NullDataView {
+    byte opReturn;
+    bytes2 chunkA;
+    bytes rest;
+}
+
+contract Test() {
+    function spend(byte a, byte b) {
+        int i = 0;
+        while (i < 1 && NullDataView(new LockingBytecodeNullData([a, b])).opReturn == 0x6a) {
+            i++;
+        }
+        require(i == 1);
+    }
+}

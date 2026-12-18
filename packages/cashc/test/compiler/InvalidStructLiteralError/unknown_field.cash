@@ -1,0 +1,11 @@
+struct LoanState {
+    byte id;
+    bytes6 debt;
+}
+
+contract Test() {
+    function spend() {
+        LoanState s = LoanState({ id: 0x01, debt: 0x000000000001, extra: 0x00 });
+        require(s.id == 0x01);
+    }
+}

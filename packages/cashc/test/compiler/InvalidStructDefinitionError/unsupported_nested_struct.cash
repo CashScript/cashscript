@@ -1,0 +1,13 @@
+struct Inner {
+    byte a;
+}
+
+struct Outer {
+    Inner inner;
+}
+
+contract Test() {
+    function spend() {
+        require(true);
+    }
+}
