@@ -1,12 +1,14 @@
 import { binToHex } from '@bitauth/libauth';
 import {
   Artifact,
+  ArtifactPureFunction,
   CompilerOptions,
   computeBytecodeFingerprintWithConstructorArgs,
   generateSourceMap,
   generateSourceTags,
   generateInlineRanges,
   optimiseBytecode,
+  PureLibraryArtifact,
   scriptToBytecode,
 } from '@cashscript/utils';
 import fs, { PathLike } from 'fs';
@@ -16,10 +18,12 @@ import { generateArtifact } from './artifact/Artifact.js';
 import { Ast } from './ast/AST.js';
 import { checkVersionConstraints } from './ast/Pragma.js';
 import { CashScriptErrorListener, MissingContractError } from './Errors.js';
+import { version } from './index.js';
 import { CashScriptWarningListener, defaultWarningListener } from './Warnings.js';
 import { parseCode, parsePragmas } from './parser.js';
 import { createDiskResolver, createMemoryResolver, ImportResolver, resolveDependencies } from './dependency-resolution.js';
 import { generateTarget } from './generation/generate.js';
+import { compilePureFunctions } from './pure/compilePureFunctions.js';
 import { FoldGlobalConstantsTraversal } from './semantic/FoldGlobalConstantsTraversal.js';
 import SymbolTableTraversal from './semantic/SymbolTableTraversal.js';
 import UnusedCodeWarningsTraversal from './semantic/UnusedCodeTraversal.js';
@@ -70,6 +74,26 @@ export const compileString: (code: string, compilerOptions?: CompileStringOption
  */
 export const compileFile: (codeFile: PathLike, compilerOptions?: CompileOptions) => Artifact = compileFileInternal;
 
+/**
+ * Compile a standalone CashScript library source string (containing pragmas, imports,
+ * global constants, and global functions — without requiring a `contract` block) into a
+ * {@link PureLibraryArtifact} with executable pure-function bytecode closures.
+ */
+export function compilePureLibraryString(code: string, compilerOptions: CompileStringOptions = {}): PureLibraryArtifact {
+  const { files, ...remainingOptions } = compilerOptions;
+  const resolver = createMemoryResolver(files ?? {});
+  return compilePureLibraryCode(code, resolver, remainingOptions);
+}
+
+/**
+ * Read a standalone `.cash` library file from disk and compile its context-free pure global functions
+ * into a {@link PureLibraryArtifact}.
+ */
+export function compilePureLibraryFile(codeFile: PathLike, compilerOptions: CompileOptions = {}): PureLibraryArtifact {
+  const { code, resolver } = readCodeFile(codeFile);
+  return compilePureLibraryCode(code, resolver, compilerOptions);
+}
+
 export interface InternalCompilerOptions extends CompilerOptions {
   disableInlining?: boolean;
 }
@@ -87,10 +111,14 @@ export function compileFileInternal(
   codeFile: PathLike,
   compilerOptions: CompileOptions & InternalCompilerOptions = {},
 ): Artifact {
+  const { code, resolver } = readCodeFile(codeFile);
+  return compileCode(code, resolver, compilerOptions);
+}
+
+function readCodeFile(codeFile: PathLike): { code: string; resolver: ImportResolver } {
   const filePath = codeFile instanceof URL ? fileURLToPath(codeFile) : codeFile.toString();
   const code = fs.readFileSync(filePath, { encoding: 'utf-8' });
-  const resolver = createDiskResolver(path.dirname(filePath));
-  return compileCode(code, resolver, compilerOptions);
+  return { code, resolver: createDiskResolver(path.dirname(filePath)) };
 }
 
 function compileCode(
@@ -98,38 +126,29 @@ function compileCode(
   resolver: ImportResolver,
   compilerOptions: CompileOptions & InternalCompilerOptions,
 ): Artifact {
-  const { errorListener, warningListener, disableInlining } = compilerOptions;
+  const { disableInlining } = compilerOptions;
   const mergedCompilerOptions = mergeCompilerOptions(compilerOptions);
 
-  checkVersionConstraints(parsePragmas(code));
-
-  // Lexing + parsing
-  let ast = parseCode(code, errorListener);
-
-  const sources = resolveDependencies(ast, resolver, errorListener);
-  if (!ast.contract) throw new MissingContractError();
-
-  const constructorParamLength = ast.contract.parameters.length;
-
-  // Semantic analysis
-  ast = ast.accept(new FoldGlobalConstantsTraversal()) as Ast;
-
-  ast = ast.accept(new SymbolTableTraversal()) as Ast;
-  ast = ast.accept(new UnusedCodeWarningsTraversal(warningListener ?? defaultWarningListener)) as Ast;
-
-  ast = ast.accept(new TypeCheckTraversal()) as Ast;
-  ast = ast.accept(new EnsureFunctionsSafeTraversal()) as Ast;
-  ast = ast.accept(new EnsureFinalRequireTraversal()) as Ast;
-  if (mergedCompilerOptions.enforceLocktimeGuard) {
-    ast = ast.accept(new InjectLocktimeGuardTraversal()) as Ast;
-  }
+  const { ast: checkedAst, sources } = checkCode(code, resolver, compilerOptions, true);
+  const constructorParamLength = checkedAst.contract!.parameters.length;
 
   // Turn global constants into synthetic zero-argument functions, so they can share reachability analysis,
   // inlining, and VM function-ID assignment with user-defined functions
-  ast = ast.accept(new LowerGlobalConstantsTraversal()) as Ast;
+  let ast = checkedAst.accept(new LowerGlobalConstantsTraversal()) as Ast;
 
-  // Dead-code elimination: drop global functions that are never invoked before code generation
-  ast = ast.accept(new DeadCodeEliminationTraversal()) as Ast;
+  // Export pure global functions:
+  // - `'all'`: compile every pure global function before DCE drops unreachable helpers.
+  // - `true` / `'used'`: run DCE first so only pure global functions reachable from the contract are exported.
+  let pureFunctions: ArtifactPureFunction[] | undefined;
+  if (mergedCompilerOptions.exportPureFunctions === 'all') {
+    pureFunctions = compilePureFunctions(ast, mergedCompilerOptions);
+    ast = ast.accept(new DeadCodeEliminationTraversal()) as Ast;
+  } else {
+    ast = ast.accept(new DeadCodeEliminationTraversal()) as Ast;
+    if (mergedCompilerOptions.exportPureFunctions) {
+      pureFunctions = compilePureFunctions(ast, mergedCompilerOptions);
+    }
+  }
 
   // Code generation
   const generated = generateTarget(ast, { ...mergedCompilerOptions, disableInlining });
@@ -158,7 +177,63 @@ function compileCode(
 
   const fingerprint = computeBytecodeFingerprintWithConstructorArgs(optimisationResult.script, constructorParamLength);
 
-  return generateArtifact(ast, optimisationResult.script, code, debug, mergedCompilerOptions, fingerprint);
+  return generateArtifact(ast, optimisationResult.script, code, debug, mergedCompilerOptions, fingerprint, pureFunctions);
+}
+
+function compilePureLibraryCode(
+  code: string,
+  resolver: ImportResolver,
+  compilerOptions: CompileOptions,
+): PureLibraryArtifact {
+  const mergedCompilerOptions = mergeCompilerOptions({ ...compilerOptions, exportPureFunctions: 'all' });
+
+  const { ast: checkedAst } = checkCode(code, resolver, compilerOptions, false);
+  const ast = checkedAst.accept(new LowerGlobalConstantsTraversal()) as Ast;
+  const pureFunctions = compilePureFunctions(ast, mergedCompilerOptions);
+
+  return {
+    pureFunctions,
+    source: code,
+    compiler: {
+      name: 'cashc',
+      version,
+      options: mergedCompilerOptions,
+    },
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function checkCode(
+  code: string,
+  resolver: ImportResolver,
+  compilerOptions: CompileOptions,
+  requireContract: boolean,
+): { ast: Ast; sources: Record<string, string> } {
+  const { errorListener, warningListener } = compilerOptions;
+  const mergedCompilerOptions = mergeCompilerOptions(compilerOptions);
+
+  checkVersionConstraints(parsePragmas(code));
+
+  // Lexing + parsing
+  let ast = parseCode(code, errorListener);
+
+  const sources = resolveDependencies(ast, resolver, errorListener);
+  if (requireContract && !ast.contract) throw new MissingContractError();
+
+  // Semantic analysis
+  ast = ast.accept(new FoldGlobalConstantsTraversal()) as Ast;
+
+  ast = ast.accept(new SymbolTableTraversal()) as Ast;
+  ast = ast.accept(new UnusedCodeWarningsTraversal(warningListener ?? defaultWarningListener)) as Ast;
+
+  ast = ast.accept(new TypeCheckTraversal()) as Ast;
+  ast = ast.accept(new EnsureFunctionsSafeTraversal()) as Ast;
+  ast = ast.accept(new EnsureFinalRequireTraversal()) as Ast;
+  if (mergedCompilerOptions.enforceLocktimeGuard) {
+    ast = ast.accept(new InjectLocktimeGuardTraversal()) as Ast;
+  }
+
+  return { ast, sources };
 }
 
 // Record only known options and fall back to defaults when an option is explicitly passed as undefined
@@ -167,5 +242,6 @@ function mergeCompilerOptions(compilerOptions: CompilerOptions): CompilerOptions
     enforceFunctionParameterTypes:
       compilerOptions.enforceFunctionParameterTypes ?? DEFAULT_COMPILER_OPTIONS.enforceFunctionParameterTypes,
     enforceLocktimeGuard: compilerOptions.enforceLocktimeGuard ?? DEFAULT_COMPILER_OPTIONS.enforceLocktimeGuard,
+    ...(compilerOptions.exportPureFunctions ? { exportPureFunctions: compilerOptions.exportPureFunctions } : {}),
   };
 }

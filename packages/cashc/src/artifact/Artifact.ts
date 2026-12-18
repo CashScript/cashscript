@@ -1,4 +1,4 @@
-import { Artifact, CompilerOptions, DebugInformation, Script, scriptToAsm } from '@cashscript/utils';
+import { Artifact, ArtifactPureFunction, CompilerOptions, DebugInformation, Script, scriptToAsm } from '@cashscript/utils';
 import { version } from '../index.js';
 import { Ast } from '../ast/AST.js';
 
@@ -9,6 +9,7 @@ export function generateArtifact(
   debug: DebugInformation,
   compilerOptions: CompilerOptions,
   fingerprint: string,
+  pureFunctions?: ArtifactPureFunction[],
 ): Artifact {
   const { contract } = ast;
   if (!contract) throw new Error('Internal error: cannot generate an artifact for a source file with no contract');
@@ -32,6 +33,7 @@ export function generateArtifact(
     contractName: contract.name,
     constructorInputs,
     abi,
+    ...(pureFunctions && pureFunctions.length > 0 ? { pureFunctions } : {}),
     bytecode,
     source,
     fingerprint,
