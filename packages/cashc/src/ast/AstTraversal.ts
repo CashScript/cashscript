@@ -7,6 +7,12 @@ import {
   VariableDefinitionNode,
   FunctionDefinitionNode,
   ConstantDefinitionNode,
+  StructDefinitionNode,
+  StructFieldNode,
+  StructDestructuringNode,
+  StructLiteralNode,
+  StructFieldAccessNode,
+  StructWithNode,
   AssignNode,
   IdentifierNode,
   BranchNode,
@@ -41,6 +47,7 @@ import AstVisitor from './AstVisitor.js';
 
 export default class AstTraversal extends AstVisitor<Node> {
   visitSourceFile(node: SourceFileNode): Node {
+    node.structs = this.visitList(node.structs) as StructDefinitionNode[];
     node.constants = this.visitList(node.constants) as ConstantDefinitionNode[];
     node.functions = this.visitList(node.functions) as FunctionDefinitionNode[];
     node.contract = this.visitOptional(node.contract) as ContractNode | undefined;
@@ -68,6 +75,15 @@ export default class AstTraversal extends AstVisitor<Node> {
     return node;
   }
 
+  visitStructDefinition(node: StructDefinitionNode): Node {
+    node.fields = this.visitList(node.fields) as StructFieldNode[];
+    return node;
+  }
+
+  visitStructField(node: StructFieldNode): Node {
+    return node;
+  }
+
   visitParameter(node: ParameterNode): Node {
     return node;
   }
@@ -79,6 +95,12 @@ export default class AstTraversal extends AstVisitor<Node> {
 
   visitTupleAssignment(node: TupleAssignmentNode): Node {
     node.tuple = this.visit(node.tuple);
+    return node;
+  }
+
+  visitStructDestructuring(node: StructDestructuringNode): Node {
+    node.structIdentifier = this.visit(node.structIdentifier) as IdentifierNode;
+    node.expression = this.visit(node.expression);
     return node;
   }
 
@@ -153,6 +175,29 @@ export default class AstTraversal extends AstVisitor<Node> {
   visitFunctionCall(node: FunctionCallNode): Node {
     node.identifier = this.visit(node.identifier) as IdentifierNode;
     node.parameters = this.visitList(node.parameters);
+    return node;
+  }
+
+  visitStructLiteral(node: StructLiteralNode): Node {
+    node.identifier = this.visit(node.identifier) as IdentifierNode;
+    node.fields = node.fields.map((field) => ({
+      ...field,
+      expression: this.visit(field.expression) as ExpressionNode,
+    }));
+    return node;
+  }
+
+  visitStructFieldAccess(node: StructFieldAccessNode): Node {
+    node.target = this.visit(node.target) as ExpressionNode;
+    return node;
+  }
+
+  visitStructWith(node: StructWithNode): Node {
+    node.target = this.visit(node.target) as ExpressionNode;
+    node.updates = node.updates.map((update) => ({
+      ...update,
+      expression: this.visit(update.expression) as ExpressionNode,
+    }));
     return node;
   }
 

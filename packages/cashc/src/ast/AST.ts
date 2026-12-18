@@ -1,4 +1,4 @@
-import { Type, PrimitiveType, BytesType } from '@cashscript/utils';
+import { Type, PrimitiveType, BytesType, StructType } from '@cashscript/utils';
 import { Modifier, TimeOp } from './Globals.js';
 import AstVisitor from './AstVisitor.js';
 import { BinaryOperator, NullaryOperator, UnaryOperator } from './Operator.js';
@@ -36,6 +36,7 @@ export class SourceFileNode extends Node {
     public constants: ConstantDefinitionNode[] = [],
     public imports: ImportNode[] = [],
     public pragmas: string[] = [],
+    public structs: StructDefinitionNode[] = [],
   ) {
     super();
   }
@@ -61,6 +62,37 @@ export class ConstantDefinitionNode extends Node implements Named, Typed {
 
   accept<T>(visitor: AstVisitor<T>): T {
     return visitor.visitConstantDefinition(this);
+  }
+}
+
+export class StructFieldNode extends Node implements Named, Typed {
+  constructor(
+    public type: Type,
+    public name: string,
+  ) {
+    super();
+  }
+
+  accept<T>(visitor: AstVisitor<T>): T {
+    return visitor.visitStructField(this);
+  }
+}
+
+export class StructDefinitionNode extends Node implements Named {
+  // Source provenance for artifact filtering. Set on imported structs, undefined for structs in the contract's own file.
+  sourceFile?: string;
+  structType?: StructType;
+  symbol?: Symbol;
+
+  constructor(
+    public name: string,
+    public fields: StructFieldNode[],
+  ) {
+    super();
+  }
+
+  accept<T>(visitor: AstVisitor<T>): T {
+    return visitor.visitStructDefinition(this);
   }
 }
 
@@ -118,6 +150,9 @@ export class FunctionDefinitionNode extends Node implements Named {
 export class ParameterNode extends Node implements Named, Typed {
   symbol?: Symbol;
 
+  // Original struct type name preserved before LowerStructsTraversal lowers `type` to `bytesN` / `bytes`.
+  structName?: string;
+
   constructor(
     public type: Type,
     public modifiers: Modifier[],
@@ -131,7 +166,12 @@ export class ParameterNode extends Node implements Named, Typed {
   }
 }
 
-export type DefinitionNode = VariableDefinitionNode | ConstantDefinitionNode | FunctionDefinitionNode | ParameterNode;
+export type DefinitionNode =
+  | VariableDefinitionNode
+  | ConstantDefinitionNode
+  | FunctionDefinitionNode
+  | ParameterNode
+  | StructDefinitionNode;
 
 export abstract class StatementNode extends Node {}
 export abstract class ControlStatementNode extends StatementNode {}
@@ -171,6 +211,28 @@ export class TupleAssignmentNode extends NonControlStatementNode {
 
   accept<T>(visitor: AstVisitor<T>): T {
     return visitor.visitTupleAssignment(this);
+  }
+}
+
+export interface StructDestructuringTarget {
+  fieldName: string;
+  identifier: IdentifierNode;
+  modifiers: Modifier[];
+  type?: Type;
+  location: Location;
+}
+
+export class StructDestructuringNode extends NonControlStatementNode {
+  constructor(
+    public structIdentifier: IdentifierNode,
+    public targets: StructDestructuringTarget[],
+    public expression: ExpressionNode,
+  ) {
+    super();
+  }
+
+  accept<T>(visitor: AstVisitor<T>): T {
+    return visitor.visitStructDestructuring(this);
   }
 }
 
@@ -344,6 +406,51 @@ export class FunctionCallNode extends ExpressionNode {
 
   accept<T>(visitor: AstVisitor<T>): T {
     return visitor.visitFunctionCall(this);
+  }
+}
+
+export interface StructFieldInit {
+  name: string;
+  expression: ExpressionNode;
+  location: Location;
+}
+
+export class StructLiteralNode extends ExpressionNode {
+  constructor(
+    public identifier: IdentifierNode,
+    public fields: StructFieldInit[],
+  ) {
+    super();
+  }
+
+  accept<T>(visitor: AstVisitor<T>): T {
+    return visitor.visitStructLiteral(this);
+  }
+}
+
+export class StructFieldAccessNode extends ExpressionNode {
+  constructor(
+    public target: ExpressionNode,
+    public fieldName: string,
+  ) {
+    super();
+  }
+
+  accept<T>(visitor: AstVisitor<T>): T {
+    return visitor.visitStructFieldAccess(this);
+  }
+}
+
+export class StructWithNode extends ExpressionNode {
+  constructor(
+    public target: ExpressionNode,
+    public updates: StructFieldInit[],
+  ) {
+    super();
+  }
+
+  accept<T>(visitor: AstVisitor<T>): T {
+    return visitor.visitStructWith(this);
   }
 }
 

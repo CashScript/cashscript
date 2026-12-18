@@ -1,0 +1,10 @@
+struct DuplicateField {
+    byte a;
+    bytes4 a;
+}
+
+contract Test() {
+    function spend() {
+        require(true);
+    }
+}

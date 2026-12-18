@@ -1,0 +1,9 @@
+struct ReservedName {
+    byte length;
+}
+
+contract Test() {
+    function spend() {
+        require(true);
+    }
+}

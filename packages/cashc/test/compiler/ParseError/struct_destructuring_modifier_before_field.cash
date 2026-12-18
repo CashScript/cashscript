@@ -1,0 +1,11 @@
+struct Pair {
+    byte a;
+    bytes4 b;
+}
+
+contract Test() {
+    function spend(Pair p) {
+        Pair { constant a: renamedA } = p;
+        require(renamedA == 0x01);
+    }
+}

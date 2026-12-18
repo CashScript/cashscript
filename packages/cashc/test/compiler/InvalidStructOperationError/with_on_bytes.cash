@@ -1,0 +1,5 @@
+contract Test() {
+    function spend(bytes b) {
+        require(b.with({ id: 0x01 }) == b);
+    }
+}

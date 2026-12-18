@@ -1,6 +1,12 @@
 import fs from 'fs';
 import path from 'path';
-import { SourceFileNode, FunctionDefinitionNode, ConstantDefinitionNode, ImportNode } from './ast/AST.js';
+import {
+  SourceFileNode,
+  FunctionDefinitionNode,
+  ConstantDefinitionNode,
+  StructDefinitionNode,
+  ImportNode,
+} from './ast/AST.js';
 import { checkVersionConstraints } from './ast/Pragma.js';
 import { type CashScriptErrorListener, ImportResolutionError } from './Errors.js';
 import { parseCode, parsePragmas } from './parser.js';
@@ -88,7 +94,8 @@ export function resolveDependencies(
     );
   }
 
-  const { functions, constants, sources } = collectImports(ast.imports, resolver, errorListener);
+  const { functions, constants, structs, sources } = collectImports(ast.imports, resolver, errorListener);
+  ast.structs = [...structs, ...ast.structs];
   ast.functions = [...functions, ...ast.functions];
   ast.constants = [...constants, ...ast.constants];
   ast.imports = [];
@@ -99,6 +106,7 @@ export function resolveDependencies(
 interface ImportedDefinitions {
   functions: FunctionDefinitionNode[];
   constants: ConstantDefinitionNode[];
+  structs: StructDefinitionNode[];
 }
 
 interface CollectedImports extends ImportedDefinitions {
@@ -174,8 +182,8 @@ function collectImports(
       checkVersionConstraints(parsePragmas(importedSource), file.logicalPath);
       const importedAst = parseCode(importedSource, errorListener);
 
-      // Record source provenance so debug frames can attribute to the imported file
-      [...importedAst.functions, ...importedAst.constants].forEach((definition) => {
+      // Record source provenance so debug frames and artifact struct metadata can attribute to the imported file
+      [...importedAst.functions, ...importedAst.constants, ...importedAst.structs].forEach((definition) => {
         definition.sourceFile = file.logicalPath;
       });
 
@@ -183,13 +191,17 @@ function collectImports(
       const transitiveDefinitions = collect(importedAst.imports, file);
       activePaths.delete(file.logicalPath);
 
-      return [...transitiveDefinitions, { functions: importedAst.functions, constants: importedAst.constants }];
+      return [
+        ...transitiveDefinitions,
+        { functions: importedAst.functions, constants: importedAst.constants, structs: importedAst.structs },
+      ];
     });
 
   const collected = collect(imports);
   return {
     functions: collected.flatMap((definitions) => definitions.functions),
     constants: collected.flatMap((definitions) => definitions.constants),
+    structs: collected.flatMap((definitions) => definitions.structs),
     sources,
   };
 }

@@ -1,0 +1,5 @@
+contract Test() {
+    function spend(bytes b) {
+        require(b.id == 0x01);
+    }
+}

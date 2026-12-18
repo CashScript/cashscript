@@ -6,11 +6,26 @@ export interface CompilerOptions {
 export interface AbiInput {
   name: string;
   type: string;
+  struct?: string;
 }
 
 export interface AbiFunction {
   name: string;
   inputs: readonly AbiInput[];
+}
+
+export interface ArtifactStructField {
+  name: string;
+  type: string;
+  size?: number;
+  offset: number;
+}
+
+export interface ArtifactStruct {
+  name: string;
+  fields: readonly ArtifactStructField[];
+  fixedSize: number;
+  hasDynamicTail: boolean;
 }
 
 export interface DebugInformation {
@@ -78,6 +93,7 @@ export interface Artifact {
   contractName: string;
   constructorInputs: readonly AbiInput[];
   abi: readonly AbiFunction[];
+  structs?: readonly ArtifactStruct[];
   bytecode: string;
   source: string;
   debug?: DebugInformation;

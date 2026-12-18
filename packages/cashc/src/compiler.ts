@@ -29,6 +29,7 @@ import EnsureFunctionsSafeTraversal from './semantic/EnsureFunctionsSafeTraversa
 import InjectLocktimeGuardTraversal from './semantic/InjectLocktimeGuardTraversal.js';
 import DeadCodeEliminationTraversal from './semantic/DeadCodeEliminationTraversal.js';
 import { LowerGlobalConstantsTraversal } from './semantic/LowerGlobalConstantsTraversal.js';
+import { LowerStructsTraversal } from './semantic/LowerStructsTraversal.js';
 
 export const DEFAULT_COMPILER_OPTIONS: CompilerOptions = {
   enforceFunctionParameterTypes: true,
@@ -123,6 +124,9 @@ function compileCode(
   if (mergedCompilerOptions.enforceLocktimeGuard) {
     ast = ast.accept(new InjectLocktimeGuardTraversal()) as Ast;
   }
+
+  // Lower packed commitment structs into standard bytes operations before code generation
+  ast = ast.accept(new LowerStructsTraversal(mergedCompilerOptions.enforceFunctionParameterTypes)) as Ast;
 
   // Turn global constants into synthetic zero-argument functions, so they can share reachability analysis,
   // inlining, and VM function-ID assignment with user-defined functions
