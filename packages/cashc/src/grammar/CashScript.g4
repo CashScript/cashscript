@@ -31,7 +31,16 @@ importDirective
 topLevelDefinition
     : globalFunctionDefinition
     | constantDefinition
+    | structDefinition
     | contractDefinition
+    ;
+
+structDefinition
+    : 'struct' Identifier '{' structFieldDefinition* '}'
+    ;
+
+structFieldDefinition
+    : typeName Identifier ';'
     ;
 
 globalFunctionDefinition
@@ -75,6 +84,7 @@ statement
 nonControlStatement
     : variableDefinition
     | tupleAssignment
+    | structDestructuring
     | assignStatement
     | timeOpStatement
     | requireStatement
@@ -108,6 +118,15 @@ tupleAssignment
 tupleTarget
     : typeName modifier* Identifier
     | Identifier
+    ;
+
+structDestructuring
+    : Identifier '{' (structDestructuringTarget (',' structDestructuringTarget)* ','?)? '}' '=' expression
+    ;
+
+structDestructuringTarget
+    : modifier* Identifier
+    | Identifier ':' modifier* Identifier
     ;
 
 assignStatement
@@ -178,6 +197,7 @@ expressionList
 expression
     : '(' expression ')' # Parenthesised
     | typeCast '(' castable=expression ','? ')' # Cast
+    | Identifier '(' '{' (structFieldInit (',' structFieldInit)* ','?)? '}' ')' # StructLiteral
     | functionCall # FunctionCallExpression
     | 'new' Identifier expressionList #Instantiation
     | expression '[' index=NumberLiteral ']' # TupleIndexOp
@@ -186,6 +206,8 @@ expression
     | expression op=('.reverse()' | '.length') # UnaryOp
     | left=expression op='.split' '(' right=expression ')' # BinaryOp
     | element=expression '.slice' '(' start=expression ',' end=expression ')' # Slice
+    | expression '.with' '(' '{' (structFieldInit (',' structFieldInit)* ','?)? '}' ')' # StructWith
+    | expression ('.' Identifier | memberToken) # FieldAccess
     | op=('!' | '-' | '~') expression # UnaryOp
     | left=expression op=('*' | '/' | '%') right=expression # BinaryOp
     | left=expression op=('+' | '-') right=expression # BinaryOp
@@ -201,6 +223,22 @@ expression
     | NullaryOp # NullaryOp
     | Identifier # Identifier
     | literal # LiteralExpression
+    ;
+
+structFieldInit
+    : Identifier ':' expression
+    ;
+
+memberToken
+    : '.value'
+    | '.lockingBytecode'
+    | '.outpointTransactionHash'
+    | '.outpointIndex'
+    | '.unlockingBytecode'
+    | '.sequenceNumber'
+    | '.tokenCategory'
+    | '.nftCommitment'
+    | '.tokenAmount'
     ;
 
 modifier
@@ -224,6 +262,7 @@ typeName
     : PrimitiveType
     | BoundedBytes
     | UnboundedBytes
+    | Identifier
     ;
 
 typeCast

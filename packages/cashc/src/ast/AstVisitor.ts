@@ -7,6 +7,12 @@ import {
   VariableDefinitionNode,
   FunctionDefinitionNode,
   ConstantDefinitionNode,
+  StructDefinitionNode,
+  StructFieldNode,
+  StructDestructuringNode,
+  StructLiteralNode,
+  StructFieldAccessNode,
+  StructWithNode,
   AssignNode,
   IdentifierNode,
   BranchNode,
@@ -41,9 +47,12 @@ export default abstract class AstVisitor<T> {
   abstract visitContract(node: ContractNode): T;
   abstract visitFunctionDefinition(node: FunctionDefinitionNode): T;
   abstract visitConstantDefinition(node: ConstantDefinitionNode): T;
+  abstract visitStructDefinition(node: StructDefinitionNode): T;
+  abstract visitStructField(node: StructFieldNode): T;
   abstract visitParameter(node: ParameterNode): T;
   abstract visitVariableDefinition(node: VariableDefinitionNode): T;
   abstract visitTupleAssignment(node: TupleAssignmentNode): T;
+  abstract visitStructDestructuring(node: StructDestructuringNode): T;
   abstract visitAssign(node: AssignNode): T;
   abstract visitTimeOp(node: TimeOpNode): T;
   abstract visitRequire(node: RequireNode): T;
@@ -57,6 +66,9 @@ export default abstract class AstVisitor<T> {
   abstract visitBlock(node: BlockNode): T;
   abstract visitCast(node: CastNode): T;
   abstract visitFunctionCall(node: FunctionCallNode): T;
+  abstract visitStructLiteral(node: StructLiteralNode): T;
+  abstract visitStructFieldAccess(node: StructFieldAccessNode): T;
+  abstract visitStructWith(node: StructWithNode): T;
   abstract visitInstantiation(node: InstantiationNode): T;
   abstract visitSlice(node: SliceNode): T;
   abstract visitTupleIndexOp(node: TupleIndexOpNode): T;

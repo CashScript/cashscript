@@ -1,4 +1,32 @@
-export type Type = PrimitiveType | ArrayType | TupleType | BytesType;
+export type Type = PrimitiveType | ArrayType | TupleType | BytesType | StructType;
+
+export interface StructFieldLayout {
+  name: string;
+  type: Type;
+  size?: number;
+  offset: number;
+}
+
+export class StructType {
+  constructor(
+    public name: string,
+    public fields: StructFieldLayout[] = [],
+    public fixedSize: number = 0,
+    public hasDynamicTail: boolean = false,
+  ) {}
+
+  get underlyingType(): BytesType {
+    return this.hasDynamicTail ? new BytesType() : new BytesType(this.fixedSize);
+  }
+
+  getField(name: string): StructFieldLayout | undefined {
+    return this.fields.find((field) => field.name === name);
+  }
+
+  toString(): string {
+    return this.name;
+  }
+}
 
 export class ArrayType {
   constructor(
@@ -72,6 +100,22 @@ export function explicitlyCastable(from?: Type, to?: Type): boolean {
   // Can't cast between Array and non-Array
   if (from instanceof ArrayType || to instanceof ArrayType) return false;
 
+  if (from instanceof StructType && to instanceof StructType) {
+    return from.name === to.name;
+  }
+
+  if (from instanceof StructType) {
+    return explicitlyCastable(from.underlyingType, to);
+  }
+
+  if (to instanceof StructType) {
+    if (from instanceof BytesType) {
+      if (!from.bound) return true;
+      return to.hasDynamicTail ? from.bound >= to.fixedSize : from.bound === to.fixedSize;
+    }
+    return false;
+  }
+
   if (to instanceof BytesType) {
     // Can't cast bool to bytes
     if (from === PrimitiveType.BOOL) return false;
@@ -135,6 +179,20 @@ export function implicitlyCastable(actual?: Type, expected?: Type): boolean {
   // Anything can be implicitly cast to ANY
   if (expected === PrimitiveType.ANY) return true;
 
+  if (actual instanceof StructType && expected instanceof StructType) {
+    return actual.name === expected.name;
+  }
+
+  if (expected instanceof StructType) return false;
+
+  if (actual instanceof StructType) {
+    if (expected instanceof BytesType) {
+      if (!expected.bound) return true;
+      return !actual.hasDynamicTail && actual.fixedSize === expected.bound;
+    }
+    return false;
+  }
+
   if (expected instanceof BytesType) {
     // Can't implicitly cast bool, int, string to bytes
     if (actual === PrimitiveType.BOOL) return false;
@@ -164,7 +222,10 @@ function resultingTypeForArrayElements(left: Type | undefined, right: Type | und
 
   if (implicitlyCastable(left, right)) return right;
   if (implicitlyCastable(right, left)) return left;
-  if (left instanceof BytesType && right instanceof BytesType) {
+  if (
+    (left instanceof BytesType || left instanceof StructType) &&
+    (right instanceof BytesType || right instanceof StructType)
+  ) {
     return new BytesType();
   }
   return undefined;

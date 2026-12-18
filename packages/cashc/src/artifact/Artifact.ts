@@ -1,4 +1,4 @@
-import { Artifact, CompilerOptions, DebugInformation, Script, scriptToAsm } from '@cashscript/utils';
+import { Artifact, ArtifactStruct, CompilerOptions, DebugInformation, Script, scriptToAsm } from '@cashscript/utils';
 import { version } from '../index.js';
 import { Ast } from '../ast/AST.js';
 
@@ -26,12 +26,14 @@ export function generateArtifact(
     })),
   }));
 
+  const structs = buildArtifactStructs(ast);
   const bytecode = scriptToAsm(script);
 
   return {
     contractName: contract.name,
     constructorInputs,
     abi,
+    ...(structs ? { structs } : {}),
     bytecode,
     source,
     fingerprint,
@@ -43,6 +45,28 @@ export function generateArtifact(
     },
     updatedAt: new Date().toISOString(),
   };
+}
+
+function buildArtifactStructs(ast: Ast): ArtifactStruct[] | undefined {
+  const includedStructs = ast.structs.filter(
+    (struct) => struct.sourceFile === undefined || (struct.symbol?.references.length ?? 0) > 0,
+  );
+  if (includedStructs.length === 0) return undefined;
+
+  return includedStructs.map((struct) => {
+    const structType = struct.structType!;
+    return {
+      name: structType.name,
+      fields: structType.fields.map((field) => ({
+        name: field.name,
+        type: field.type.toString(),
+        ...(field.size !== undefined ? { size: field.size } : {}),
+        offset: field.offset,
+      })),
+      fixedSize: structType.fixedSize,
+      hasDynamicTail: structType.hasDynamicTail,
+    };
+  });
 }
 
 // strip verbose debug info from artifact for production use

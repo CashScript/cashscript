@@ -1,6 +1,6 @@
 import { ParseTree, ParseTreeVisitor } from 'antlr4';
 import { hexToBin } from '@bitauth/libauth';
-import { parseType, Type } from '@cashscript/utils';
+import { parseType, StructType, Type } from '@cashscript/utils';
 import {
   Node,
   SourceFileNode,
@@ -10,6 +10,13 @@ import {
   VariableDefinitionNode,
   FunctionDefinitionNode,
   ConstantDefinitionNode,
+  StructDefinitionNode,
+  StructFieldNode,
+  StructDestructuringNode,
+  StructLiteralNode,
+  StructFieldAccessNode,
+  StructWithNode,
+  StructFieldInit,
   FunctionKind,
   AssignNode,
   IdentifierNode,
@@ -49,6 +56,14 @@ import type {
   ContractFunctionDefinitionContext,
   GlobalFunctionDefinitionContext,
   ConstantDefinitionContext,
+  StructDefinitionContext,
+  StructFieldDefinitionContext,
+  StructDestructuringContext,
+  StructLiteralContext,
+  StructWithContext,
+  FieldAccessContext,
+  StructFieldInitContext,
+  TypeNameContext,
   ReturnStatementContext,
   FunctionCallStatementContext,
   VariableDefinitionContext,
@@ -114,6 +129,7 @@ export default class AstBuilder extends ParseTreeVisitor<Node> implements CashSc
 
     const functions: FunctionDefinitionNode[] = [];
     const constants: ConstantDefinitionNode[] = [];
+    const structs: StructDefinitionNode[] = [];
     let contract: ContractNode | undefined;
 
     ctx.topLevelDefinition_list().forEach((def) => {
@@ -121,6 +137,8 @@ export default class AstBuilder extends ParseTreeVisitor<Node> implements CashSc
         functions.push(this.visit(def.globalFunctionDefinition()) as FunctionDefinitionNode);
       } else if (def.constantDefinition()) {
         constants.push(this.visit(def.constantDefinition()) as ConstantDefinitionNode);
+      } else if (def.structDefinition()) {
+        structs.push(this.visit(def.structDefinition()) as StructDefinitionNode);
       } else if (def.contractDefinition()) {
         if (contract) {
           throw new ParseError('A source file may define at most one contract', Location.fromCtx(def.contractDefinition()));
@@ -129,13 +147,29 @@ export default class AstBuilder extends ParseTreeVisitor<Node> implements CashSc
       }
     });
 
-    const sourceFileNode = new SourceFileNode(contract, functions, constants, imports, pragmas);
+    const sourceFileNode = new SourceFileNode(contract, functions, constants, imports, pragmas, structs);
     sourceFileNode.location = Location.fromCtx(ctx);
     return sourceFileNode;
   }
 
+  visitStructDefinition(ctx: StructDefinitionContext): StructDefinitionNode {
+    const name = ctx.Identifier().getText();
+    const fields = ctx.structFieldDefinition_list().map((field) => this.visit(field) as StructFieldNode);
+    const structDefinition = new StructDefinitionNode(name, fields);
+    structDefinition.location = Location.fromCtx(ctx);
+    return structDefinition;
+  }
+
+  visitStructFieldDefinition(ctx: StructFieldDefinitionContext): StructFieldNode {
+    const type = parseTypeName(ctx.typeName());
+    const name = ctx.Identifier().getText();
+    const field = new StructFieldNode(type, name);
+    field.location = Location.fromCtx(ctx);
+    return field;
+  }
+
   visitConstantDefinition(ctx: ConstantDefinitionContext): ConstantDefinitionNode {
-    const type = parseType(ctx.typeName().getText());
+    const type = parseTypeName(ctx.typeName());
     const name = ctx.Identifier().getText();
     const value = this.visit(ctx.expression()) as ExpressionNode;
     const constantDefinition = new ConstantDefinitionNode(type, name, value);
@@ -168,7 +202,7 @@ export default class AstBuilder extends ParseTreeVisitor<Node> implements CashSc
 
   visitGlobalFunctionDefinition(ctx: GlobalFunctionDefinitionContext): FunctionDefinitionNode {
     const returnTypes =
-      ctx.typeName_list().length > 0 ? ctx.typeName_list().map((typeName) => parseType(typeName.getText())) : undefined;
+      ctx.typeName_list().length > 0 ? ctx.typeName_list().map((typeName) => parseTypeName(typeName)) : undefined;
     return this.buildFunctionDefinition(ctx, FunctionKind.GLOBAL, returnTypes);
   }
 
@@ -196,7 +230,7 @@ export default class AstBuilder extends ParseTreeVisitor<Node> implements CashSc
   }
 
   visitParameter(ctx: ParameterContext): ParameterNode {
-    const type = parseType(ctx.typeName().getText());
+    const type = parseTypeName(ctx.typeName());
     const modifiers = ctx.modifier_list().map((modifier) => modifier.getText() as Modifier);
     const name = ctx.Identifier().getText();
     const parameter = new ParameterNode(type, modifiers, name);
@@ -225,7 +259,7 @@ export default class AstBuilder extends ParseTreeVisitor<Node> implements CashSc
   }
 
   visitVariableDefinition(ctx: VariableDefinitionContext): VariableDefinitionNode {
-    const type = parseType(ctx.typeName().getText());
+    const type = parseTypeName(ctx.typeName());
     const modifiers = ctx.modifier_list().map((modifier) => modifier.getText() as Modifier);
     const name = ctx.Identifier().getText();
     const expression = this.visit(ctx.expression());
@@ -242,7 +276,7 @@ export default class AstBuilder extends ParseTreeVisitor<Node> implements CashSc
       identifier.location = Location.fromToken(target.Identifier().symbol);
       return {
         identifier,
-        type: typeName ? parseType(typeName.getText()) : undefined,
+        type: typeName ? parseTypeName(typeName) : undefined,
         modifiers: target.modifier_list().map((modifier) => modifier.getText() as Modifier),
         isReassignment: !typeName,
       };
@@ -250,6 +284,30 @@ export default class AstBuilder extends ParseTreeVisitor<Node> implements CashSc
     const tupleAssignment = new TupleAssignmentNode(targets, expression);
     tupleAssignment.location = Location.fromCtx(ctx);
     return tupleAssignment;
+  }
+
+  visitStructDestructuring(ctx: StructDestructuringContext): StructDestructuringNode {
+    const structIdentifier = new IdentifierNode(ctx.Identifier().getText());
+    structIdentifier.location = Location.fromToken(ctx.Identifier().symbol);
+
+    const targets = ctx.structDestructuringTarget_list().map((target) => {
+      const identifiers = target.Identifier_list();
+      const fieldName = identifiers[0].getText();
+      const bindingToken = identifiers.length > 1 ? identifiers[1] : identifiers[0];
+      const identifier = new IdentifierNode(bindingToken.getText());
+      identifier.location = Location.fromToken(bindingToken.symbol);
+      return {
+        fieldName,
+        identifier,
+        modifiers: target.modifier_list().map((modifier) => modifier.getText() as Modifier),
+        location: Location.fromCtx(target),
+      };
+    });
+
+    const expression = this.visit(ctx.expression()) as ExpressionNode;
+    const node = new StructDestructuringNode(structIdentifier, targets, expression);
+    node.location = Location.fromCtx(ctx);
+    return node;
   }
 
   visitAssignStatement(ctx: AssignStatementContext): AssignNode {
@@ -395,6 +453,39 @@ export default class AstBuilder extends ParseTreeVisitor<Node> implements CashSc
 
   visitFunctionCallExpression(ctx: FunctionCallExpressionContext): FunctionCallNode {
     return this.visit(ctx.functionCall()) as FunctionCallNode;
+  }
+
+  visitStructLiteral(ctx: StructLiteralContext): StructLiteralNode {
+    const identifier = new IdentifierNode(ctx.Identifier().getText());
+    identifier.location = Location.fromToken(ctx.Identifier().symbol);
+    const fields = ctx.structFieldInit_list().map((fieldCtx) => this.buildStructFieldInit(fieldCtx));
+    const node = new StructLiteralNode(identifier, fields);
+    node.location = Location.fromCtx(ctx);
+    return node;
+  }
+
+  visitStructWith(ctx: StructWithContext): StructWithNode {
+    const target = this.visit(ctx.expression()) as ExpressionNode;
+    const updates = ctx.structFieldInit_list().map((fieldCtx) => this.buildStructFieldInit(fieldCtx));
+    const node = new StructWithNode(target, updates);
+    node.location = Location.fromCtx(ctx);
+    return node;
+  }
+
+  visitFieldAccess(ctx: FieldAccessContext): StructFieldAccessNode {
+    const target = this.visit(ctx.expression()) as ExpressionNode;
+    const fieldName = ctx.Identifier() ? ctx.Identifier().getText() : ctx.memberToken().getText().slice(1);
+    const node = new StructFieldAccessNode(target, fieldName);
+    node.location = Location.fromCtx(ctx);
+    return node;
+  }
+
+  private buildStructFieldInit(ctx: StructFieldInitContext): StructFieldInit {
+    return {
+      name: ctx.Identifier().getText(),
+      expression: this.visit(ctx.expression()) as ExpressionNode,
+      location: Location.fromCtx(ctx),
+    };
   }
 
   visitFunctionCall(ctx: FunctionCallContext): FunctionCallNode {
@@ -594,6 +685,11 @@ export default class AstBuilder extends ParseTreeVisitor<Node> implements CashSc
     throw new Error('Safety Warning: Unhandled node in AST builder');
   }
 }
+
+const parseTypeName = (ctx: TypeNameContext): Type => {
+  if (ctx.Identifier()) return new StructType(ctx.Identifier().getText());
+  return parseType(ctx.getText());
+};
 
 const parseNumberString = (numberString: string): bigint => {
   const cleanedNumberString = numberString.replace(/_/g, '');

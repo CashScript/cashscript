@@ -13,6 +13,20 @@ export interface AbiFunction {
   inputs: readonly AbiInput[];
 }
 
+export interface ArtifactStructField {
+  name: string;
+  type: string;
+  size?: number;
+  offset: number;
+}
+
+export interface ArtifactStruct {
+  name: string;
+  fields: readonly ArtifactStructField[];
+  fixedSize: number;
+  hasDynamicTail: boolean;
+}
+
 export interface DebugInformation {
   bytecode: string; // unlike `bytecode` property above, this is a hex-encoded binary string
   sourceMap: string; // see documentation for `generateSourceMap`
@@ -78,6 +92,7 @@ export interface Artifact {
   contractName: string;
   constructorInputs: readonly AbiInput[];
   abi: readonly AbiFunction[];
+  structs?: readonly ArtifactStruct[];
   bytecode: string;
   source: string;
   debug?: DebugInformation;
