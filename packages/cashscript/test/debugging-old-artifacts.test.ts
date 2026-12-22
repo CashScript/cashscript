@@ -31,7 +31,8 @@ describe('Debugging tests - old artifacts', () => {
 
     const transaction = new TransactionBuilder({ provider })
       .addInput(contractUtxo, contractTestLogs.unlock.spend(alicePub, new SignatureTemplate(alicePriv)))
-      .addOutput({ to: contractTestLogs.address, amount: 10000n });
+      .addOutput({ to: contractTestLogs.address, amount: 10000n })
+      .build();
 
     console.warn(transaction.getBitauthUri());
 
@@ -45,7 +46,8 @@ describe('Debugging tests - old artifacts', () => {
 
     const transaction = new TransactionBuilder({ provider })
       .addInput(contractUtxo, contractTestLogs.unlock.spend(alicePub, new SignatureTemplate(bobPriv)))
-      .addOutput({ to: contractTestLogs.address, amount: 10000n });
+      .addOutput({ to: contractTestLogs.address, amount: 10000n })
+      .build();
 
     console.warn(transaction.getBitauthUri());
 

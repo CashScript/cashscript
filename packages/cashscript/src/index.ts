@@ -1,6 +1,7 @@
 export { default as SignatureTemplate } from './SignatureTemplate.js';
 export { Contract } from './Contract.js';
-export { TransactionBuilder } from './TransactionBuilder.js';
+export { BuiltTransaction } from './BuiltTransaction.js';
+export { TransactionBuilder, type TransactionBuilderOptions } from './TransactionBuilder.js';
 export {
   type ConstructorArgument,
   type FunctionArgument,

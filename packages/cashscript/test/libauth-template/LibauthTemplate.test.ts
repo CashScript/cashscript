@@ -1,5 +1,6 @@
 import { binToHex } from '@bitauth/libauth';
 import {
+  BuiltTransaction,
   Contract,
   FailedRequireError,
   MockNetworkProvider,
@@ -15,18 +16,18 @@ import { expectNoPrivateKeysInTemplate, expectSameDebugOutcomeAsTemplate } from 
 
 describe('Libauth Template generation tests (single-contract)', () => {
   it.each(fixtures)('should generate a valid libauth template with private keys for $name', (fixture) => {
-    const generatedTemplate = fixture.transaction.getLibauthTemplate({ includePrivateKeys: true });
+    const generatedTemplate = fixture.transaction.build().getLibauthTemplate({ includePrivateKeys: true });
     // console.warn(JSON.stringify(generatedTemplate, null, 2));
-    // console.warn(fixture.transaction.getBitauthUri({ includePrivateKeys: true }));
+    // console.warn(fixture.transaction.build().getBitauthUri({ includePrivateKeys: true }));
     expect(generatedTemplate).toEqual(fixture.template);
   });
 
   it.each(fixtures)('should omit private keys from libauth template by default for $name', (fixture) => {
-    expectNoPrivateKeysInTemplate(fixture.transaction.getLibauthTemplate());
+    expectNoPrivateKeysInTemplate(fixture.transaction.build().getLibauthTemplate());
   });
 
   it.each(fixtures)('should match template debug outcome when debugging directly for $name', (fixture) => {
-    expectSameDebugOutcomeAsTemplate(fixture.transaction);
+    expectSameDebugOutcomeAsTemplate(fixture.transaction.build());
   });
 });
 
@@ -37,16 +38,18 @@ describe('Private key configuration in Bitauth templates and URIs', () => {
   const mecenasContract = new Contract(Mecenas, [alicePkh, bobPkh, 10_000n], { provider });
   const mecenasUtxo = provider.addUtxo(mecenasContract.address, randomUtxo({ satoshis: 50_000n }));
 
-  const buildP2pkhTx = (signerPriv = alicePriv): TransactionBuilder =>
+  const buildP2pkhTx = (signerPriv = alicePriv): BuiltTransaction =>
     new TransactionBuilder({ provider })
       .addInput(p2pkhUtxo, p2pkhContract.unlock.spend(alicePub, new SignatureTemplate(signerPriv)))
-      .addOutput({ to: aliceAddress, amount: 9_000n });
+      .addOutput({ to: aliceAddress, amount: 9_000n })
+      .build();
 
-  const buildMecenasTx = (): TransactionBuilder =>
+  const buildMecenasTx = (): BuiltTransaction =>
     new TransactionBuilder({ provider })
       .addInput(mecenasUtxo, mecenasContract.unlock.receive())
       .addOutput({ to: aliceAddress, amount: 10_000n })
-      .addOutput({ to: mecenasContract.address, amount: 39_000n });
+      .addOutput({ to: mecenasContract.address, amount: 39_000n })
+      .build();
 
   it('should omit private keys by default and include them when includePrivateKeys is true', () => {
     const tx = buildP2pkhTx();

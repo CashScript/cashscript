@@ -115,7 +115,7 @@ describe('SignatureTemplate', () => {
         .addInput(utxo, unlocker)
         .addOutput({ to: aliceAddress, amount: 1000n });
 
-      const transaction = decodeTransactionUnsafe(hexToBin(transactionBuilder.build()));
+      const transaction = decodeTransactionUnsafe(hexToBin(transactionBuilder.build().hex));
       const sourceOutputs = generateLibauthSourceOutputs(transactionBuilder.inputs);
 
       expect(unlocker.generateUnlockingBytecode({ transaction, sourceOutputs, inputIndex: 0 })).toEqual(

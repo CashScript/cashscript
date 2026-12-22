@@ -46,7 +46,7 @@ export default class MockNetworkProvider implements NetworkProvider {
    * Create a new MockNetworkProvider.
    *
    * @param options - Optional settings controlling UTXO-set updating and the VM target used by
-   *   `TransactionBuilder.debug`.
+   *   `BuiltTransaction.debug`.
    */
   constructor(options?: Partial<MockNetworkProviderOptions>) {
     this.options = { updateUtxoSet: true, validateTransactions: true, ...options };

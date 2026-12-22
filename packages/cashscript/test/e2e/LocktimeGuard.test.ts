@@ -33,7 +33,8 @@ describe('Locktime Guard', () => {
       const transaction = new TransactionBuilder({ provider })
         .setLocktime(0)
         .addInput(utxo, locktimeGuardContract.unlock.send())
-        .addBchChangeOutputIfNeeded({ to: locktimeGuardContract.address, feeRate: 1.0 });
+        .addBchChangeOutputIfNeeded({ to: locktimeGuardContract.address, feeRate: 1.0 })
+        .build();
 
       expect(transaction).toFailRequireWith(
         'LocktimeGuard.cash:5 Require statement failed at input 0 in contract LocktimeGuard.cash at line 5.',
@@ -45,7 +46,8 @@ describe('Locktime Guard', () => {
       const [utxo] = await locktimeGuardContract.getUtxos();
       const transaction = new TransactionBuilder({ provider })
         .addInput(utxo, locktimeGuardContract.unlock.send(), { sequence: 0xffffffff })
-        .addBchChangeOutputIfNeeded({ to: locktimeGuardContract.address, feeRate: 1.0 });
+        .addBchChangeOutputIfNeeded({ to: locktimeGuardContract.address, feeRate: 1.0 })
+        .build();
 
       expect(transaction).toFailRequireWith(
         'LocktimeGuard.cash:4 Require statement failed at input 0 in contract LocktimeGuard.cash at line 4' +
@@ -91,7 +93,7 @@ describe('Locktime Guard with function parameters', () => {
       .addInput(funderUtxo, new SignatureTemplate(bobPriv).unlockP2PKH())
       .addBchChangeOutputIfNeeded({ to: bobAddress, feeRate: 1.0 });
 
-    expect(() => builder.build()).not.toThrow();
-    expect(() => builder.debug()).not.toThrow();
+    const tx = builder.build();
+    expect(() => tx.debug()).not.toThrow();
   });
 });

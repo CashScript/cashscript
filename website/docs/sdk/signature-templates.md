@@ -28,12 +28,13 @@ In place of a signature, a `SignatureTemplate` can be passed, which will generat
 const aliceWif = 'L4vmKsStbQaCvaKPnCzdRArZgdAxTqVx8vjMGLW5nHtWdRguiRi1';
 const aliceSignatureTemplate = new SignatureTemplate(aliceWif)
 
-const transferDetails = await new TransactionBuilder({ provider })
+const tx = await new TransactionBuilder({ provider })
   .addInput(selectedContractUtxo, contract.unlock.transfer(aliceSignatureTemplate))
   .addOutput({
     to: 'bitcoincash:qrhea03074073ff3zv9whh0nggxc7k03ssh8jv9mkx',
     amount: 10000n
   })
+  .build()
   .send();
 ```
 

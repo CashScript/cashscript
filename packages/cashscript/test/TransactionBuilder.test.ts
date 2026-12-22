@@ -1,6 +1,7 @@
 import { binToHex, decodeTransactionUnsafe, hexToBin, stringify } from '@bitauth/libauth';
 import { compileString } from 'cashc';
 import {
+  BuiltTransaction,
   Contract,
   SignatureTemplate,
   ElectrumNetworkProvider,
@@ -39,11 +40,11 @@ import { TransactionBuilder } from '../src/TransactionBuilder.js';
 import { addUtxo, getTxOutputs } from './test-util.js';
 import { generateWcTransactionObjectFixture } from './fixture/walletconnect/fixtures.js';
 import {
-  FailedTransactionError,
   InputMissingLockingBytecodeError,
   InsufficientFundsError,
   OutputBchChangeLockedError,
   OutputTokenChangeLockedError,
+  PlaceholderUnlockerError,
   TokensToNonTokenAddressError,
   UnlockerLockingBytecodeMismatchError,
 } from '../src/Errors.js';
@@ -103,7 +104,7 @@ describe('Transaction Builder', () => {
         .addOutputs(outputs)
         .build();
 
-      const txOutputs = getTxOutputs(decodeTransactionUnsafe(hexToBin(tx)));
+      const txOutputs = getTxOutputs(tx);
       expect(txOutputs).toEqual(expect.arrayContaining(outputs));
     });
 
@@ -195,7 +196,7 @@ describe('Transaction Builder', () => {
           .addInput(utxo, new SignatureTemplate(carolPriv).unlockP2PKH())
           .addOutput({ to: carolAddress, amount: 100_000n - fee })
           .addOpReturnOutput([`0x${'00'.repeat(100)}`]);
-      const buildWithFee = (fee: bigint): string => createTransaction(fee).build();
+      const buildWithFee = (fee: bigint): BuiltTransaction => createTransaction(fee).build();
 
       // The OP_RETURN output makes the transaction large enough that a fee of (size - 1) satoshis is just below
       // 1 sat/byte, but rounds to 1.00, which previously passed the minimum fee check
@@ -268,6 +269,16 @@ describe('Transaction Builder', () => {
           .addOutput({ to: bobAddress, amount: 1000n })
           .build();
       }).toThrow('Input is undefined');
+    });
+    it('should reject placeholder unlockers in build()', async () => {
+      const aliceUtxos = (await provider.getUtxos(aliceAddress)).filter(isNonTokenUtxo);
+
+      const builder = new TransactionBuilder({ provider })
+        .addInput(aliceUtxos[0], placeholderP2PKHUnlocker(aliceAddress))
+        .addOutput({ to: aliceAddress, amount: 1_000n });
+
+      expect(() => builder.build()).toThrow(PlaceholderUnlockerError);
+      expect(() => builder.build()).toThrow('placeholder unlocker or signature at input #0');
     });
   });
 
@@ -395,9 +406,10 @@ describe('Transaction Builder', () => {
     const transaction = new TransactionBuilder({ provider })
       .addInput(aliceUtxos[0], sigTemplate.unlockP2PKH())
       .addInput(aliceUtxos[1], sigTemplate.unlockP2PKH())
-      .addOutput({ to: aliceAddress, amount: change });
+      .addOutput({ to: aliceAddress, amount: change })
+      .build();
 
-    await expect(transaction.send()).resolves.not.toThrow();
+    await expect(transaction.send()).resolves.toBe(transaction);
   });
 
   it('should only accept unsigned 32-bit integer locktimes', () => {
@@ -409,29 +421,20 @@ describe('Transaction Builder', () => {
     expect(transaction.setLocktime(2 ** 32 - 1).locktime).toBe(2 ** 32 - 1);
   });
 
-  it('should not report a failed transaction when the transaction cannot be retrieved after broadcasting', async () => {
-    class LookupFailingMockNetworkProvider extends MockNetworkProvider {
-      async getRawTransaction(): Promise<string> {
-        throw new Error('not found');
-      }
-    }
+  it('should resolve send() with the BuiltTransaction without polling getRawTransaction', async () => {
+    const mockProvider = new MockNetworkProvider();
+    const getRawTxSpy = vi.spyOn(mockProvider, 'getRawTransaction');
+    const contract = new Contract(p2pkhArtifact, [carolPkh], { provider: mockProvider });
+    const utxo = mockProvider.addUtxo(contract.address, randomUtxo({ satoshis: 100_000n }));
 
-    const lookupFailingProvider = new LookupFailingMockNetworkProvider();
-    const contract = new Contract(p2pkhArtifact, [carolPkh], { provider: lookupFailingProvider });
-    const utxo = lookupFailingProvider.addUtxo(contract.address, randomUtxo({ satoshis: 100_000n }));
-
-    const transaction = new TransactionBuilder({ provider: lookupFailingProvider })
+    const builtTx = new TransactionBuilder({ provider: mockProvider })
       .addInput(utxo, contract.unlock.spend(carolPub, new SignatureTemplate(carolPriv)))
-      .addOutput({ to: carolAddress, amount: 1_000n });
+      .addOutput({ to: carolAddress, amount: 1_000n })
+      .build();
 
-    // Retrieving the transaction is retried for 10 minutes
-    vi.useFakeTimers();
-    const error = transaction.send().catch((e) => e);
-    await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
-    vi.useRealTimers();
-
-    expect(await error).not.toBeInstanceOf(FailedTransactionError);
-    expect((await error).message).toMatch(/^Transaction [0-9a-f]{64} was broadcast, but its details could not be retrieved/);
+    const sentTx = await builtTx.send();
+    expect(sentTx).toBe(builtTx);
+    expect(getRawTxSpy).not.toHaveBeenCalled();
   });
 
   it('should preserve the Bitauth URI when broadcast fails', async () => {
@@ -441,7 +444,8 @@ describe('Transaction Builder', () => {
 
     const transaction = new TransactionBuilder({ provider: failingProvider })
       .addInput(utxo, contract.unlock.spend(carolPub, new SignatureTemplate(carolPriv)))
-      .addOutput({ to: carolAddress, amount: 1_000n });
+      .addOutput({ to: carolAddress, amount: 1_000n })
+      .build();
 
     await expect(transaction.send()).rejects.toMatchObject({
       reason: 'broadcast failed',
@@ -537,17 +541,17 @@ describe('Transaction Builder', () => {
             new TransactionBuilder({ provider })
               .addInput(utxo, unlocker)
               .addOutput({ to: padContract.address, amount: 10_000n })
-              .build(),
+              .build().hex,
           ),
         );
         expect(before.inputs[0].unlockingBytecode.length).toBe(252);
 
-        const afterHex = new TransactionBuilder({ provider })
+        const afterTx = new TransactionBuilder({ provider })
           .addInput(utxo, unlocker)
           .addOutput({ to: padContract.address, amount: 10_000n })
           .addBchChangeOutputIfNeeded({ to: padContract.address, feeRate: 1 })
           .build();
-        const after = decodeTransactionUnsafe(hexToBin(afterHex));
+        const after = decodeTransactionUnsafe(hexToBin(afterTx.hex));
         expect(after.inputs[0].unlockingBytecode.length).toBe(253);
       });
 
@@ -561,8 +565,8 @@ describe('Transaction Builder', () => {
           builder.addOutput({ to: bobAddress, amount: 1_000n });
         }
 
-        const txHex = builder.addBchChangeOutputIfNeeded({ to: aliceAddress, feeRate: 1 }).build();
-        const tx = decodeTransactionUnsafe(hexToBin(txHex));
+        const builtTx = builder.addBchChangeOutputIfNeeded({ to: aliceAddress, feeRate: 1 }).build();
+        const tx = decodeTransactionUnsafe(hexToBin(builtTx.hex));
         expect(tx.outputs.length).toBe(253);
       });
     });
@@ -611,7 +615,7 @@ describe('Transaction Builder', () => {
           .addTokenChangeOutputIfNeeded({ category: token.category, to: aliceTokenAddress })
           .build();
 
-        const txOutputs = getTxOutputs(decodeTransactionUnsafe(hexToBin(tx)));
+        const txOutputs = getTxOutputs(tx);
         const changeOutput = txOutputs.find((o) => o.to === aliceTokenAddress);
         expect(changeOutput).toBeDefined();
         expect(changeOutput!.token).toEqual({ amount: 600n, category: token.category });
@@ -644,7 +648,7 @@ describe('Transaction Builder', () => {
           .addTokenChangeOutputIfNeeded({ category: tokenB.category, to: carolTokenAddress })
           .build();
 
-        const txOutputs = getTxOutputs(decodeTransactionUnsafe(hexToBin(tx)));
+        const txOutputs = getTxOutputs(tx);
         const aliceChange = txOutputs.find((o) => o.to === aliceTokenAddress);
         const carolChange = txOutputs.find((o) => o.to === carolTokenAddress);
         expect(aliceChange!.token).toEqual({ amount: 300n, category: tokenA.category });
@@ -660,7 +664,7 @@ describe('Transaction Builder', () => {
           .addOutput({ to: bobTokenAddress, amount: 1000n, token: { amount: 400n, category: upperCaseCategory } })
           .addTokenChangeOutputIfNeeded({ category: upperCaseCategory, to: aliceTokenAddress });
 
-        const txOutputs = getTxOutputs(decodeTransactionUnsafe(hexToBin(builder.build())));
+        const txOutputs = getTxOutputs(builder.build());
         const changeOutput = txOutputs.find((o) => o.to === aliceTokenAddress);
         expect(changeOutput!.token).toEqual({ amount: 600n, category: token.category });
 

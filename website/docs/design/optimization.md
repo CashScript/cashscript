@@ -29,10 +29,11 @@ To get the exact contract bytesize including constructor parameters, initialise 
 
 ## Measuring Operation Cost
 
-Op-cost can only be measured for a concrete transaction, because the budget depends on the unlocking bytecode of the specific input. The [`getVmResourceUsage()`](/docs/sdk/transaction-builder#getvmresourceusage) method on the `TransactionBuilder` reports the usage per input against each of the VM limits.
+Op-cost can only be measured for a concrete transaction, because the budget depends on the unlocking bytecode of the specific input. The [`getVmResourceUsage()`](/docs/sdk/transaction-builder#getvmresourceusage) method on the [`BuiltTransaction`](/docs/sdk/transaction-builder#builttransaction) returned by `transactionBuilder.build()` reports the usage per input against each of the VM limits.
 
 ```ts
-transactionBuilder.getVmResourceUsage(true);
+const tx = transactionBuilder.build();
+tx.getVmResourceUsage(true);
 ```
 
 ```

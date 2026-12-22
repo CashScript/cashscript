@@ -51,10 +51,10 @@ describe.skipIf(Boolean(process.env.TESTS_USE_CHIPNET))('MockNetworkProvider', (
       const tx = builder.build();
 
       // try to send invalid transaction
-      await expect(provider.sendRawTransaction(tx.slice(0, -2))).rejects.toThrow('Error reading transaction.');
+      await expect(provider.sendRawTransaction(tx.hex.slice(0, -2))).rejects.toThrow('Error reading transaction.');
 
       // send valid transaction
-      const txid = await provider.sendRawTransaction(tx);
+      const txid = await provider.sendRawTransaction(tx.hex);
 
       // utxos should be removed from the provider
       expect(await provider.getUtxos(aliceAddress)).toHaveLength(0);
@@ -64,7 +64,7 @@ describe.skipIf(Boolean(process.env.TESTS_USE_CHIPNET))('MockNetworkProvider', (
       expect(await provider.getUtxos(bobAddress)).toHaveLength(1);
 
       // resubmission resolves with the same txid and doesn't change the utxo set
-      await expect(provider.sendRawTransaction(tx)).resolves.toBe(txid);
+      await expect(provider.sendRawTransaction(tx.hex)).resolves.toBe(txid);
       expect(await provider.getUtxos(aliceAddress)).toHaveLength(0);
       expect(await provider.getUtxos(p2pkhInstance.address)).toHaveLength(0);
       expect(await provider.getUtxos(bobAddress)).toHaveLength(1);
@@ -100,7 +100,7 @@ describe.skipIf(Boolean(process.env.TESTS_USE_CHIPNET))('MockNetworkProvider', (
         .addOutput({ to: aliceAddress, amount: 5000n })
         .build();
 
-      await expect(provider.sendRawTransaction(transaction)).rejects.toThrow();
+      await expect(provider.sendRawTransaction(transaction.hex)).rejects.toThrow();
 
       // the failed transaction should not have updated the utxo set
       expect(await provider.getUtxos(aliceAddress)).toHaveLength(1);
@@ -119,7 +119,7 @@ describe.skipIf(Boolean(process.env.TESTS_USE_CHIPNET))('MockNetworkProvider', (
         .addOutput({ to: aliceAddress, amount: 5000n })
         .build();
 
-      await expect(nonValidatingProvider.sendRawTransaction(transaction)).resolves.toBeTruthy();
+      await expect(nonValidatingProvider.sendRawTransaction(transaction.hex)).resolves.toBeTruthy();
     });
 
     it('should also validate transactions when updateUtxoSet is set to false', async () => {
@@ -132,7 +132,7 @@ describe.skipIf(Boolean(process.env.TESTS_USE_CHIPNET))('MockNetworkProvider', (
         .addOutput({ to: aliceAddress, amount: 5000n })
         .build();
 
-      await expect(staticProvider.sendRawTransaction(transaction)).rejects.toThrow();
+      await expect(staticProvider.sendRawTransaction(transaction.hex)).rejects.toThrow();
     });
 
     it('should reject transactions with a block height locktime above the current block height', async () => {
@@ -145,7 +145,7 @@ describe.skipIf(Boolean(process.env.TESTS_USE_CHIPNET))('MockNetworkProvider', (
           .setLocktime(locktime)
           .addInput(utxo, new SignatureTemplate(alicePriv).unlockP2PKH(), { sequence })
           .addOutput({ to: aliceAddress, amount: 5000n })
-          .build();
+          .build().hex;
       };
 
       await expect(heightProvider.sendRawTransaction(buildWithLocktime(1001))).rejects.toThrow(
@@ -173,7 +173,7 @@ describe.skipIf(Boolean(process.env.TESTS_USE_CHIPNET))('MockNetworkProvider', (
         .addOutput({ to: aliceAddress, amount: 5000n })
         .build();
 
-      await expect(provider.sendRawTransaction(transaction)).resolves.toBeTruthy();
+      await expect(provider.sendRawTransaction(transaction.hex)).resolves.toBeTruthy();
     });
   });
 
@@ -216,7 +216,7 @@ describe.skipIf(Boolean(process.env.TESTS_USE_CHIPNET))('MockNetworkProvider', (
 
       const tx = builder.build();
 
-      await expect(provider.sendRawTransaction(tx)).resolves.not.toThrow();
+      await expect(provider.sendRawTransaction(tx.hex)).resolves.not.toThrow();
 
       // utxos should not be removed from the provider
       expect(await provider.getUtxos(aliceAddress)).toHaveLength(1);

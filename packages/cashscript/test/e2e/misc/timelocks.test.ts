@@ -47,6 +47,7 @@ describe('Timelocks', () => {
         .addInput(p2pkhUtxos[0], p2pkhInstance.unlock.spend(carolPub, new SignatureTemplate(carolPriv)))
         .addOutput({ to: p2pkhInstance.address, amount })
         .setLocktime(blockHeight + 100)
+        .build()
         .send();
 
       await expect(txPromise).rejects.toThrow(/non-final transaction/);
@@ -69,6 +70,7 @@ describe('Timelocks', () => {
         .addInput(p2pkhUtxos[0], p2pkhInstance.unlock.spend(carolPub, new SignatureTemplate(carolPriv)))
         .addOutput({ to: p2pkhInstance.address, amount })
         .setLocktime(blockHeight - 100)
+        .build()
         .send();
 
       const txOutputs = getTxOutputs(tx);

@@ -38,6 +38,7 @@ describe('TransferWithTimeout', () => {
         .addInputs(utxos, twtInstancePast.unlock.transfer(new SignatureTemplate(alicePriv)))
         .addOutput({ to, amount })
         .addOutput({ to, amount: changeAmount })
+        .build()
         .send();
 
       // then
@@ -59,6 +60,7 @@ describe('TransferWithTimeout', () => {
         .addInputs(utxos, twtInstancePast.unlock.timeout(new SignatureTemplate(bobPriv)))
         .addOutput({ to, amount })
         .addOutput({ to, amount: changeAmount })
+        .build()
         .send();
 
       // then
@@ -80,6 +82,7 @@ describe('TransferWithTimeout', () => {
         .addInputs(utxos, twtInstanceFuture.unlock.timeout(new SignatureTemplate(alicePriv)))
         .addOutput({ to, amount })
         .addOutput({ to, amount: changeAmount })
+        .build()
         .send();
 
       // then
@@ -101,6 +104,7 @@ describe('TransferWithTimeout', () => {
         .addInputs(utxos, twtInstancePast.unlock.transfer(new SignatureTemplate(bobPriv)))
         .addOutput({ to, amount })
         .addOutput({ to, amount: changeAmount })
+        .build()
         .send();
 
       // then
@@ -119,6 +123,7 @@ describe('TransferWithTimeout', () => {
         .addInputs(utxos, twtInstanceFuture.unlock.transfer(new SignatureTemplate(bobPriv)))
         .addOutput({ to, amount })
         .addOutput({ to, amount: changeAmount })
+        .build()
         .send();
 
       // then
@@ -139,6 +144,7 @@ describe('TransferWithTimeout', () => {
         .addOutput({ to, amount })
         .addOutput({ to, amount: changeAmount })
         .setLocktime(blockHeight)
+        .build()
         .send();
 
       // then

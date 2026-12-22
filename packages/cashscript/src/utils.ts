@@ -236,7 +236,7 @@ export function libauthTokenDetailsToCashScriptTokenDetails(token: LibauthTokenD
   };
 }
 
-export function generateLibauthSourceOutputs(inputs: UnlockableUtxo[]): LibauthOutput[] {
+export function generateLibauthSourceOutputs(inputs: readonly UnlockableUtxo[]): LibauthOutput[] {
   const sourceOutputs = inputs.map((input) => {
     const sourceOutput = {
       amount: input.satoshis,
@@ -508,5 +508,3 @@ export const isFungibleTokenUtxo = (utxo: Utxo): boolean =>
   utxo.token !== undefined && utxo.token.amount > 0n && utxo.token.nft === undefined;
 
 export const isNonTokenUtxo = (utxo: Utxo): boolean => utxo.token === undefined;
-
-export const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));

@@ -52,16 +52,17 @@ Using the CashScript SDK, you can import contract artifact files, create new ins
   // Calculate the change amount, accounting for a miner fee of 1000 satoshis
   const changeAmount = contractUtxos[0].satoshis - sendAmount - 1000n;
 
-  // Construct a transaction with the transaction builder
-  const txDetails = await transactionBuilder
+  // Construct, build, and broadcast a transaction with the transaction builder
+  const tx = await transactionBuilder
     // Add a contract input that spends from the contract using the 'spend' function
     .addInput(contractUtxos[0], contract.unlock.spend(pk, new SignatureTemplate(keypair)))
     // Add an output that sends 0. 000 100 00 BCH back to the destination address
     .addOutput({ to: destinationAddress, amount: sendAmount })
     // Add a change output that sends the change back to the contract's address
     .addOutput({ to: contract.address, amount: changeAmount })
+    .build()
     .send();
 
-  console.log(txDetails);
+  console.log(tx.txid);
 ...
 ```

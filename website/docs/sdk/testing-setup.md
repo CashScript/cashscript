@@ -66,6 +66,7 @@ describe('Example contract', () => {
     const transaction = new TransactionBuilder({ provider })
       .addInput(contractUtxo, contract.unlock.exampleFunction(1000n))
       .addOutput({ to: contract.address, amount: 10000n })
+      .build();
     expect(transaction).toLog('passed parameter: 1000');
   });
 });
@@ -89,6 +90,7 @@ describe('Example contract', () => {
     const transaction = new TransactionBuilder({ provider })
       .addInput(contractUtxo, contract.unlock.exampleFunction(999n))
       .addOutput({ to: contract.address, amount: 10000n })
+      .build();
     expect(transaction).toFailRequireWith('passed parameter is not 1000');
   });
 
@@ -96,6 +98,7 @@ describe('Example contract', () => {
     const transaction = new TransactionBuilder({ provider })
       .addInput(contractUtxo, contract.unlock.exampleFunction(1000n))
       .addOutput({ to: contract.address, amount: 10000n })
+      .build();
     expect(transaction).not.toFailRequire();
   });
 });
@@ -126,6 +129,7 @@ describe('Example contract', () => {
     const transaction = new TransactionBuilder({ provider })
       .addInput(contractUtxo, contract.unlock.exampleFunction(1000n))
       .addOutput({ to: contract.address, amount: 10000n })
+      .build();
     expect(transaction).toLog('passed parameter: 1000');
   });
 
@@ -133,6 +137,7 @@ describe('Example contract', () => {
     const transaction = new TransactionBuilder({ provider })
       .addInput(contractUtxo, contract.unlock.exampleFunction(999n))
       .addOutput({ to: contract.address, amount: 10000n })
+      .build();
     expect(transaction).toFailRequireWith('passed parameter is not 1000');
   });
 
@@ -140,6 +145,7 @@ describe('Example contract', () => {
     const transaction = new TransactionBuilder({ provider })
       .addInput(contractUtxo, contract.unlock.exampleFunction(1000n))
       .addOutput({ to: contract.address, amount: 10000n })
+      .build();
     expect(transaction).not.toFailRequire();
   });
 });

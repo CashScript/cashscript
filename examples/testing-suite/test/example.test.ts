@@ -12,7 +12,8 @@ describe('test example contract functions', () => {
   it('should succeed when correct parameter is passed', () => {
     const transaction = new TransactionBuilder({ provider })
       .addInput(contractUtxo, contract.unlock.test(1n))
-      .addOutput({ to: contract.address, amount: 10000n });
+      .addOutput({ to: contract.address, amount: 10000n })
+      .build();
 
     expect(transaction).toLog(/1 test/);
     expect(transaction).not.toFailRequire();
@@ -21,7 +22,8 @@ describe('test example contract functions', () => {
   it('should fail require statement and log when incorrect parameter is passed', () => {
     const transaction = new TransactionBuilder({ provider })
       .addInput(contractUtxo, contract.unlock.test(0n))
-      .addOutput({ to: contract.address, amount: 10000n });
+      .addOutput({ to: contract.address, amount: 10000n })
+      .build();
 
     expect(transaction).toLog(/0 test/);
     expect(transaction).toFailRequireWith(/Wrong value passed/);
