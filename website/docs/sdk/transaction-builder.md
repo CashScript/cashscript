@@ -172,7 +172,7 @@ transactionBuilder.addBchChangeOutputIfNeeded(changeOutputOptions: BchChangeOutp
 
 Adds a change output to the transaction if the transaction has enough funds to cover the transaction fee rate. The `changeOutputOptions` object can be used to specify the fee rate for the change output. Note that this is only for BCH change. Use `addTokenChangeOutputIfNeeded()` to add a fungible token change output.
 
-After a BCH change output has been added, no more inputs or outputs can be added to the transaction. This is enforced by the SDK to prevent accidentally invalidating the change calculation.
+No further inputs or outputs can be added after calling this method, so the change calculation cannot be invalidated.
 
 ```ts
 interface BchChangeOutputOptions {
@@ -188,7 +188,7 @@ transactionBuilder.addTokenChangeOutputIfNeeded(changeOutputOptions: TokenChange
 
 For the configured fungible token category, adds a single change output to the configured token address. The change output is given the dust-minimum BCH amount, so this method should be called before `addBchChangeOutputIfNeeded()`. NFT inputs are not handled by this method; if you need to keep an NFT, add an explicit output for it.
 
-After a token change output for a category has been added, no more inputs or outputs with that token category can be added to the transaction. This is enforced by the SDK to prevent accidentally invalidating the change calculation.
+No further inputs or outputs for that token category can be added after calling this method, so the change calculation cannot be invalidated.
 
 ```ts
 interface TokenChangeOutputOptions {
@@ -328,7 +328,7 @@ transactionBuilder.getVmResourceUsage(verbose: boolean = false): Array<VmResourc
 
 The `getVmResourceUsage()` function allows you to get the VM resource usage for the transaction. This can be useful for debugging and optimization. The VM resource usage is calculated for each input individually so the result is an array of `VmResourceUsage` results corresponding to each of the transaction inputs.
 
-Inputs that exceed their operation cost, hashing, or signature check budgets are still measured (up to the maximum achievable within the unlocking bytecode size limit) and reported against their real limits, so you can see how far over budget an input is and how many additional bytes of `unused` padding are needed (`requiredPaddingBytes`). Other failures (such as a failing `require` or exceeding a non-scalable VM limit) still throw as usual.
+Inputs that exceed their operation cost, hashing, or signature check budgets are still measured against their actual limits and report how many extra bytes of `unused` padding are needed (`requiredPaddingBytes`). Other evaluation failures still throw, such as a failing `require` or a cost above the maximum achievable budget.
 
 ```ts
 interface VmResourceUsage {
@@ -472,7 +472,7 @@ interface GenerateUnlockingBytecodeOptions {
 }
 ```
 
-When `usePlaceholderSignatures` is `true`, the TransactionBuilder is estimating transaction size for [`addBchChangeOutputIfNeeded()`](#addbchchangeoutputifneeded). Because ECDSA signatures vary in length, a custom unlocker that uses them should return placeholder signatures using [`SignatureTemplate.generatePlaceholderSignature()`][SignatureTemplate]; otherwise the fee can end up slightly below `feeRate` and trigger a `TransactionFeePerByteTooLowError`.
+When `usePlaceholderSignatures` is `true`, the builder is estimating transaction size (e.g. for [`addBchChangeOutputIfNeeded()`](#addbchchangeoutputifneeded)). Custom unlockers using ECDSA signatures should return fixed-length placeholders via [`SignatureTemplate.generatePlaceholderSignature()`][SignatureTemplate] so the fee estimate isn't undersized.
 
 #### Example
 ```ts

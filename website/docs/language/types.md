@@ -231,7 +231,7 @@ unsafe_bool(intValue); // (type = bool, content = 25 / 0x19)
 ```
 
 ## Operators
-An overview of all supported operators and their precedence is included below. Notable is a lack of exponentiation, since these operations are not supported by the underlying Bitcoin Script.
+An overview of all supported operators and their precedence is included below. Notable is a lack of exponentiation, since it is not supported by the underlying Bitcoin Script.
 
 | Precedence | Description                         | Operator                 |
 | ---------- | ----------------------------------- | ------------------------ |
@@ -259,23 +259,20 @@ An overview of all supported operators and their precedence is included below. N
 
 ### Bitshift and arithmetic shift
 
-The shifting operators `<<` and `>>` are available for both `int` and `bytes` types, but they are different operations based on the type.
+The shift operators `<<` and `>>` behave differently depending on whether they are applied to `int` or `bytes`.
 
-When applied to `int`, the operation is an arithmetic shift, which means that the value is multiplied or divided by `2^n` where `n` is the number of bits to shift.
-
-When applied to `bytes`, the operation is a bitwise shift, which means that the value is shifted by `n` bits, and the bits that are shifted off the left end are dropped. So that means that the byte size of the result is the same as the byte size of the input.
 :::caution
-Be mindful what the type of the input is when using the shift operators, so you know which of these operations is being performed. On the same underlying value (but different types), arithmetic and bitwise shift will produce different results.
+Be mindful of the operand type when using shift operators: arithmetic and bitwise shifts produce different results on the same underlying value.
 :::
 
-**Arithmetic shift (`int`)** — the value is multiplied (`<<`) or divided (`>>`) by `2^n`:
+**Arithmetic shift (`int`)** — multiplies (`<<`) or divides (`>>`) by `2^n`:
 
 | Expression | Result | Equivalent value          |
 | ---------- | ------ | ------------------------- |
 | `3 << 4`   | `48`   | `3 * 2^4`                 |
 | `100 >> 4` | `6`    | `100 / 2^4` (rounds down) |
 
-**Bitwise shift (`bytes`)** — the bits move within a fixed-width buffer and any bits shifted past either end fall off. Note that the result keeps the same byte length as the input:
+**Bitwise shift (`bytes`)** — shifts bits within a fixed-width buffer, dropping any bits shifted past either end while keeping the original byte length:
 
 | Expression    | Input bits          | Result bits         | Result   |
 | ------------- | ------------------- | ------------------- | -------- |

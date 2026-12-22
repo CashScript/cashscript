@@ -50,10 +50,10 @@ If an input is close to its op-cost budget, see [buying compute budget](/docs/co
 
 Before hand-tuning your code, it helps to know what `cashc` already does:
 
-- **Inlining of functions and global constants**: the compiler decides per function and per constant whether to inline it or to share it with the VM's `OP_DEFINE` and `OP_INVOKE` opcodes, picking whichever produces fewer bytes. See [Sharing code](#sharing-code-with-functions-and-constants) below.
-- **Peephole optimizations**: the compiler rewrites common opcode sequences into shorter equivalents, for example `OP_SHA256 OP_SHA256` into `OP_HASH256`, or `OP_1 OP_ADD` into `OP_1ADD`.
+- **Inlining of functions and global constants**: for each definition, the compiler automatically chooses between inlining it and sharing it via `OP_DEFINE`/`OP_INVOKE`, picking whichever produces fewer bytes. Small or single-use definitions are always inlined with zero overhead.
+- **Peephole optimizations**: the compiler rewrites common opcode sequences into shorter equivalents (e.g. `OP_SHA256 OP_SHA256` → `OP_HASH256`, `OP_1 OP_ADD` → `OP_1ADD`).
 
-What the compiler does *not* do is reorder your declarations. The order of constructor arguments, contract functions and local variable declarations is preserved as you wrote it, so this ordering remains something you control by hand.
+The compiler preserves the order of constructor arguments, contract functions, and local variable declarations as written, so declaration ordering remains a manual optimization lever.
 
 :::note
 Function parameters are the one exception: they may be reordered by the compiler when enforcing [function parameter types](/docs/language/contracts#function-arguments).
@@ -97,15 +97,11 @@ A local variable can only deduplicate a value within a single contract function.
     }
 ```
 
-The version using the global constant compiles to 65 bytes, against 89 bytes for the version repeating the value in each function, because the 32-byte category is stored once and invoked from both functions.
-
-:::note
-Global constants are not automatically cheaper than a local variable. The compiler compares the cost of a shared definition against the cost of inlining the value at each use, and picks the smaller one. Small values such as `int constant MIN_VALUE = 1000;` are simply inlined everywhere, and a constant used only once is inlined too. There is no overhead for writing a constant that turns out not to be worth sharing.
-:::
+The version using the global constant compiles to 65 bytes versus 89 bytes for the repeated version, since the 32-byte category is stored once and shared across both functions.
 
 ### User-defined functions
 
-Logic that is repeated across contract functions can be extracted into a user-defined function. As with constants, the compiler inlines the body when that is smaller, and shares it with `OP_DEFINE` and `OP_INVOKE` when sharing is smaller.
+Logic repeated across contract functions can be extracted into a user-defined function:
 
 ```solidity title="Example CashScript code"
     // do this
@@ -142,19 +138,15 @@ Logic that is repeated across contract functions can be extracted into a user-de
     }
 ```
 
-The shared version compiles to 44 bytes against 56 bytes for the spelled-out version, and the gap widens as the shared body grows or gains more call sites.
-
-:::tip
-Extracting a helper function is free when it turns out not to be worth sharing. A small function that is used once compiles to exactly the same bytecode as writing its body inline, so you can structure your contract for readability first and let the compiler decide.
-:::
+The shared version compiles to 44 bytes versus 56 bytes for the repeated version, and the savings grow with the body size and number of call sites.
 
 :::caution
-A contract function must still end in a `require` statement, so a call to a void user-defined function cannot be the final statement of a contract function. Either have the helper return a `bool` and wrap the call in a `require`, as in the example above, or follow the call with another `require`.
+A contract function must still end with a `require` statement, so a call to a void user-defined function cannot be its final statement. Return a `bool` and wrap the call in `require` (as above), or follow the call with another `require`.
 :::
 
 ### Importing shared code
 
-Functions and constants can be moved into separate files and pulled in with an [`import` directive](/docs/language/contracts#importing-functions-and-constants-from-other-files), including from npm packages. Imports do not change the compiled output compared to declaring the same functions locally, so this is purely a way to reuse and organise code across contracts.
+Functions and constants can be moved into separate files (or npm packages) and imported with [`import`](/docs/language/contracts#importing-functions-and-constants-from-other-files), producing the exact same bytecode as declaring them locally.
 
 ## Optimization Tips
 
@@ -236,7 +228,7 @@ When destructuring into a mix of new and existing variables inside a loop or a b
     (int fresh, current, next) = step(current, next);
 ```
 
-Reassigning an existing variable inside a loop or branch means rolling the new value back down to the variable's slot, which gets more expensive the deeper that slot is. Fresh declarations are parked on the altstack as soon as they are handled, so putting them last keeps the stack shallower for the reassignments that follow.
+This keeps the stack shallower when rolling reassigned values into place, avoiding extra stack operations.
 
 ### 6. Trial & Error
 
@@ -286,7 +278,7 @@ There's two ways to go about this, either you create a custom `Artifact` so you 
 
 ### Note on Premature Optimizations
 
-It's worth considering whether hand-optimizing the contract is necessary at all. If the contract works and there is no glaring inefficiency in the bytecode, perhaps the best optimization is to not to obsess prematurely about the transaction size with Bitcoin Cash's negligible fees.
+It's worth considering whether hand-optimizing the contract is necessary at all. If the contract works and there is no glaring inefficiency in the bytecode, perhaps the best optimization is not to obsess prematurely about the transaction size with Bitcoin Cash's negligible fees.
 
 >We should forget about small efficiencies, say about 97% of the time: premature optimization is the root of all evil. Yet we should not pass up our opportunities in that critical 3%.
 
@@ -298,8 +290,7 @@ When optimizing the bytecode of your contract to ensure it is the smallest possi
 
 To manually optimize a CashScript contract's bytecode, you need to overwrite the `bytecode` key of your contract artifact.
 
-If you manually overwrite the `bytecode` in the artifact, the auto generated 2-way-mapping generated by the compiler becomes obsolete. You are no longer compiling high-level CashScript code into BCH script, instead you are writing BCH script by hand.
-This causes the link of the BCH opcodes to your original CashScript code will be entirely lost for debugging.
+If you manually overwrite the `bytecode` in the artifact, the auto-generated two-way mapping from the compiler becomes obsolete — you are writing BCH Script by hand, so the link between opcodes and your original CashScript code is lost for debugging.
 
 
 ```typescript

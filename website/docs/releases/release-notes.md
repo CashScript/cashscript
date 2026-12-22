@@ -105,7 +105,7 @@ This release contains several breaking changes, please refer to the [migration n
 - :sparkles: Add support for bitwise and arithmetic shift operators (`<<`, `>>`) and bitwise inversion (`~`).
 - :sparkles: Add `fingerprint` field to artifact to allow for fingerprinting of the contract bytecode.
 - :sparkles: Add `unsafe_bool()` and `unsafe_int()` casting for semantic-only casts.
-- :sparkles: Add support for narrowing bytes types after `x.length == N` and checks in require or if statements.
+- :sparkles: Add support for narrowing bytes types after `x.length == N` checks in `require` or `if` statements.
 - :hammer_and_wrench: **BREAKING**: Automatically inject `require(tx.time >= tx.locktime)` when a function uses `tx.locktime` without a `tx.time` check in scope, ensuring the spending input is non-final so `nLockTime` is enforced. This can be disabled with the `enforceLocktimeGuard: false` compiler option (CLI: `--skip-enforce-locktime-guard`).
 - :hammer_and_wrench: **BREAKING**: Function parameter types are now strictly enforced (bounded bytes and boolean values). This can be disabled with the `enforceFunctionParameterTypes: false` compiler option (CLI: `--skip-enforce-function-parameter-types`).
 - :hammer_and_wrench: Add source tag annotations for compiler-injected opcodes.
@@ -122,9 +122,9 @@ This release contains several breaking changes, please refer to the [migration n
 - :sparkles: Add support for `p2s` contract type.
 - :sparkles: Add `addBchChangeOutputIfNeeded()` method to `TransactionBuilder` class.
 - :sparkles: Add `addTokenChangeOutputIfNeeded()` method to `TransactionBuilder` class for adding a fungible token change output for a specific category.
-- :sparkles: Add `getTransactionSize` method to `TransactionBuilder` class.
+- :sparkles: Add `getTransactionSize()` method to `TransactionBuilder` class.
 - :sparkles: Add `lockingBytecode` property to `Contract` class.
-- :sparkles: Add `getUtxosForLockingBytecode()` method to `ElectrumNetworkProvider` class and `MockNetworkProvider` interface.
+- :sparkles: Add `getUtxosForLockingBytecode()` method to `ElectrumNetworkProvider`, `MockNetworkProvider`, and the `NetworkProvider` interface.
 - :sparkles: In the `MockNetworkProvider`, `addUtxo()` now also allows UTXOs to be added by locking bytecode.
 - :sparkles: Add `gatherBchUtxos()` and `gatherFungibleTokenUtxos()` functions to the SDK for gathering UTXOs.
 - :sparkles: Add specific network error classes to standardise error handling in network providers.

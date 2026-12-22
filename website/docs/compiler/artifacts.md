@@ -27,9 +27,9 @@ interface Artifact {
     logs: LogEntry[] // log entries generated from `console.log` statements
     requires: RequireStatement[] // messages for failing `require` statements
     sourceTags?: string // semantic tags for opcodes (e.g. loop update/condition ranges)
-    functions?: DebugFrame[] // debug metadata for each global definition (defined frames first, then inlined ones)
-    sources?: Record<string, string> // source code of every imported file, in the format of compileString's `files` option
-    inlineRanges?: string // "startIp:endIp:name;..." — runs where inlined callables' bodies were emitted
+    functions?: DebugFrame[] // debug metadata for top-level functions and constants
+    sources?: Record<string, string> // source code of imported files (same keys as compileString's `files`)
+    inlineRanges?: string // "startIp:endIp:name;..." ranges where inlined definitions were emitted
   }
   updatedAt: string // Last datetime this artifact was updated (in ISO format)
   fingerprint?: string // SHA256 of the normalized bytecode pattern (BCH bytecode fingerprinting standard)
@@ -65,17 +65,17 @@ interface RequireStatement {
 }
 
 interface DebugFrame {
-  id?: number; // the function's id, as used with OP_DEFINE / OP_INVOKE in the bytecode (absent for inlined callables)
-  name: string; // the source definition's name
-  kind?: 'constant'; // present when the VM function implements a global constant; absent for regular functions
-  inputs: AbiInput[]; // the function's parameters (name and type)
-  bytecode: string; // hex-encoded bytecode of the function body (exactly what OP_DEFINE stores)
-  sourceMap: string; // source map of the function body (instruction pointers starting from 0)
+  id?: number; // function id used by OP_DEFINE / OP_INVOKE (absent when inlined)
+  name: string; // function or constant name
+  kind?: 'constant'; // set for global constants; absent for functions
+  inputs: AbiInput[]; // function parameters
+  bytecode: string; // hex-encoded function body bytecode
+  sourceMap: string; // source map of the function body (ips starting from 0)
   sourceTags?: string; // semantic tags for opcodes within the function body
-  sourceFile?: string; // key of the file the function is imported from in `debug.sources` (absent for the contract's own file)
+  sourceFile?: string; // key in `debug.sources` for imported definitions (absent for the main file)
   logs: LogEntry[]; // log entries within the function body
   requires: RequireStatement[]; // messages for failing `require` statements within the function body
-  inlineRanges?: string; // runs where inlined callables' bodies were emitted within this body (frame-local ips)
+  inlineRanges?: string; // ranges where inlined definitions were emitted within this body
 }
 
 interface CompilerOptions {

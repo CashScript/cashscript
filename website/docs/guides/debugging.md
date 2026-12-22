@@ -60,15 +60,13 @@ It's also possible to export the transaction for step-by-step debugging in the B
 const uri = transactionBuilder.getBitauthUri();
 ```
 
-By default, BitAuth URIs embed the generated signatures rather than private keys so real private keys are not exposed. If you are working on chipnet or with test keys and want BitAuth IDE to re-sign the transaction as you edit bytecode in-place, you can opt in via `getBitauthUri({ includePrivateKeys: true })`.
+By default, BitAuth URIs embed the generated signatures rather than private keys. When working with test keys on chipnet and wanting BitAuth IDE to re-sign the transaction as you edit bytecode, pass `{ includePrivateKeys: true }`.
 
 :::caution
 Do not enable `includePrivateKeys` for mainnet transactions using real private keys, as those private keys will be exposed in the BitAuth URI and transmitted to BitAuth IDE.
 :::
 
-The Bitauth IDE will show you the two-way mapping between the CashScript contract code and the generated opcodes. User-defined functions are included with the same mapping: each function definition is rendered as a push group annotated with the function's own source lines, and imported functions are annotated with the file they are imported from.
-
-Here is [a Bitauth IDE link][BitauthIDE] for an example `HalfTimeVault` contract, which uses a `halfRoundedUp()` function imported from `math.cash`. Note the source-mapped function definition (`OP_DEFINE`) at the top, the `OP_INVOKE` call sites, and the `>>>` annotation rows. Functions that are small enough to be inlined more cheaply are compiled directly into the contract code instead, so they don't show up as a separate definition.
+The BitAuth IDE shows the two-way mapping between your CashScript source and the generated opcodes, including user-defined and imported functions. Here is [a BitAuth IDE link][BitauthIDE] for a `HalfTimeVault` contract that imports `halfRoundedUp()` from `math.cash` (shared via `OP_DEFINE`/`OP_INVOKE`; small single-use functions are inlined directly instead):
 
 ```js
 // "HalfTimeVault" contract constructor parameters

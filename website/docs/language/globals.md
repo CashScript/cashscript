@@ -36,7 +36,7 @@ require(this.age >= <expression>);
 To access the value of the `nSequence` field for variable assignment, use the [`sequenceNumber` introspection variable](#txinputsisequencenumber).
 :::
 
-Because of the way time locks work, **a corresponding `sequence` must be passed explicitly** via [`addInput()`][addInput()] (the default `0xfffffffe` disables relative time locks). It maps directly to the input's raw `nSequence`: plain numbers for blocks, or with bit 22 set for 512-second chunks.
+Because of the way time locks work, **a corresponding `sequence` must be passed explicitly** via [`addInput()`][addInput()] (the default `0xfffffffe` disables relative time locks).
 
 ## Introspection variables
 Introspection functionality is used to create *covenant* contracts. Covenants are a technique used to put constraints on spending the money inside a smart contract. The main use case of this is limiting the addresses where money can be sent and the amount sent. To explore the possible uses of covenants inside smart contracts, read the [CashScript Covenants Guide][covenants-guide].
@@ -74,10 +74,8 @@ Represents the `nLocktime` field of the transaction. This is similar to the [`tx
  The use case for `tx.locktime` is to read the `nLocktime` value and add to the local state. Example usage for this is demonstrated in the [Sablier example](/docs/design/covenants#keeping-local-state-in-nfts).
 :::
 
-Using `tx.locktime` in a contract requires a non-final sequence number on the spending input. A `require(tx.time >= ...)` check enforces a non-final sequence number. As a safety measure, the CashScript compiler automatically injects a check for this when no such check is present.
-
 :::info
-The automatically injected check uses a synthetic `require(tx.time >= tx.locktime, "Using tx.locktime requires a non-final sequence number on the spending input.")`. This automatically enforces a non-final sequence number when `tx.locktime` is used.
+Using `tx.locktime` requires a non-final sequence number on the spending input so the network enforces `nLockTime`. When no `require(tx.time >= ...)` check is present, the compiler automatically injects `require(tx.time >= tx.locktime)` as a safety guard (see [`enforceLocktimeGuard`](/docs/compiler#enforcelocktimeguard)).
 :::
 
 ### tx.inputs
@@ -247,7 +245,7 @@ Creates new P2SH32 locking bytecode for the script hash, where `scriptHash` is t
 new LockingBytecodeNullData(bytes[] chunks): bytes
 ```
 
-Creates new OP_RETURN locking bytecode with `chunks` as its OP_RETURN data. Each chunk is pushed the same way as in the SDK's `addOpReturnOutput()`: with `OP_PUSHDATA1` for empty chunks and chunks of 76-255 bytes, and with a direct push for chunks of 1-75 bytes. Chunks larger than 255 bytes are not supported: they cause a compile error when their size is known at compile time, and fail the contract's execution otherwise.
+Creates new `OP_RETURN` locking bytecode from `chunks`, using the same push encoding as the SDK's `addOpReturnOutput()`. Chunks larger than 255 bytes are not supported (they cause a compile error when their size is statically known, or fail at runtime otherwise).
 
 :::note
 `LockingBytecodeNullData` outputs are provably unspendable, so any BCH sent there would be burned. For these outputs no dust-minimum is enforced so often `LockingBytecodeNullData` outputs have 0 BCH on them.
@@ -255,7 +253,7 @@ Creates new OP_RETURN locking bytecode with `chunks` as its OP_RETURN data. Each
 
 ## Globally available units
 
-An integer literal can take a suffix of either monetary or temporary units to add semantic value to these integers and to simplify arithmetic. When these units are used, the underlying integer is automatically multiplied by the value of the unit.
+An integer literal can take a suffix of either monetary or time units to add semantic value to these integers and to simplify arithmetic. When these units are used, the underlying integer is automatically multiplied by the value of the unit.
 
 ### BCH Units
 

@@ -24,19 +24,13 @@ As covered in the [Transaction Lifecycle](/docs/guides/lifecycle) guide, Bitcoin
 
 The simplest way to avoid UTXO contention is to avoid shared UTXOs entirely. In a **peer-to-peer contract**, each contract instance is created between specific participants with predetermined terms. Only those participants can spend the UTXO, so there is no public competition for it and no concurrency problem.
 
-Many common contract types are naturally peer-to-peer: escrows, vaults, multisig wallets, and derivatives contracts. These don't need threading — each instance is independent by design. For example, [AnyHedge][anyhedge] is a derivatives protocol where two parties agree on terms, lock BCH into a shared contract UTXO, and settle based on an oracle price at maturity — thousands of these contracts can exist simultaneously without any contention because each is a private UTXO between two specific parties.
+Many common contract types — escrows, vaults, multisig wallets, and derivatives — are naturally peer-to-peer and don't need threading. For example, [AnyHedge][anyhedge] locks BCH between two parties with predetermined terms, so thousands of independent contracts can exist simultaneously without contention.
 
-Peer-to-peer contracts are the right choice when:
-
-- The contract involves a **fixed set of participants** known at creation time.
-- There is **no shared resource** (like a liquidity pool) that many users need to access concurrently.
-- The contract's terms are **predetermined** — users agree on parameters before funding.
-
-When a contract *does* need to serve arbitrary public users against shared state, peer-to-peer design won't work and you need the threading patterns described below.
+Peer-to-peer design works when the participants and terms are fixed up front and there is no shared resource. When a contract must serve arbitrary public users against shared state, use the threading patterns below.
 
 ## Solution: Multi-Threaded Contracts
 
-The key insight is to create **multiple identical contract UTXOs**, each acting as an independent "thread". Users interact with different threads in parallel without conflicts.
+Create **multiple identical contract UTXOs**, each acting as an independent "thread". Because each thread is a separate UTXO, users can spend different threads in parallel without conflicting:
 
 ```
 Thread 0  ──→  User A mints here
@@ -45,8 +39,6 @@ Thread 2  ──→  User C mints here
 Thread 3  ──→  (available)
 Thread 4  ──→  (available)
 ```
-
-Each thread is a separate UTXO locked to the same contract. Because they are independent UTXOs, spending one does not affect the others. This is the UTXO-model equivalent of concurrent processing.
 
 ### Stateless vs Stateful Threads
 
@@ -83,9 +75,9 @@ Random selection is the simplest approach and works well for client-side applica
 
 ### Handling Collisions
 
-Even with random selection, collisions will occasionally happen. When they do, the network provider returns an error indicating the selected UTXO was already spent by another transaction. Your application needs to detect this specific error and distinguish it from other failures like insufficient fees or invalid transactions, in order to retry the transaction. The key detail is that the entire transaction must be rebuilt on retry — re-fetching UTXOs from the network gives you a fresh set where the conflicting UTXO is no longer available.
+Collisions still happen occasionally, causing the network provider to reject the transaction because the chosen UTXO is already spent. Detect this error (e.g. `NetworkProviderMempoolConflictError` or `NetworkProviderMissingInputsError`), re-fetch the UTXOs, select a different thread, and rebuild the entire transaction.
 
-This retry pattern applies when the dapp or server broadcasts the transaction directly. In a [WalletConnect](/docs/guides/walletconnect) setup with `broadcast: true`, the user's wallet handles broadcasting and will encounter the mempool conflict error instead. The dapp cannot catch and retry automatically — the user would need to retry the action, at which point the dapp should re-fetch UTXOs and select a new thread.
+Note that in a [WalletConnect](/docs/guides/walletconnect) flow with `broadcast: true`, the user's wallet handles broadcasting and sees the conflict error directly, so the user will need to retry the action in the dapp.
 
 ## Modular Contract Functions
 
@@ -115,11 +107,7 @@ Depending on your contract design, the number of threads may be fixed at deploym
 
 ### Cost Considerations
 
-The one-time cost of creating thread UTXOs (dust amount per output) is negligible. The real cost to consider is **ongoing transaction fees for stateful threads that require regular updates**. Each stateful thread UTXO needs its own transaction to update its state, and these fees multiply with the number of threads.
-
-For example, a price oracle contract that updates every 10 minutes results in ~52,560 update transactions per year, per thread. With 5 price oracle threads, that's over 260,000 transactions annually. While individual Bitcoin Cash transaction fees are very low, this adds up and should factor into your thread count decision.
-
-Stateless threads have no ongoing cost — they only incur fees when users interact with them, and those fees are typically paid by the user. The cost consideration primarily applies to stateful threads that a service must keep up to date.
+The one-time dust cost of creating thread UTXOs is negligible, and stateless threads have no ongoing maintenance cost since users pay fees when interacting with them. The main cost to plan for is **ongoing update fees for stateful threads** maintained by a service — for example, 5 oracle threads updated every 10 minutes require over 260,000 transactions per year.
 
 ## Managing State Drift
 
@@ -143,7 +131,10 @@ Users ───┤─── Thread 1 ──── orders ───┤──→ M
          └─── Thread 3 ──── orders ───┘
 ```
 
-This model introduces a few ideas that are useful beyond DEX design. **Offloading state to users**: rather than tracking per-user data in the covenant, users receive receipt NFTs with their order details in the commitment. The settlement covenant can compute what each user is owed from just the receipt and the settlement price. **Ephemeral child covenants**: instead of maintaining historical data, a new payout covenant is spawned per settlement period. Users redeem their receipts against it at any time, and the main covenant never accumulates unbounded state.
+This model highlights two patterns useful beyond DEXes:
+
+- **Offloading state to users**: users receive receipt NFTs containing their order details, so settlement only needs the receipt and settlement price rather than tracking per-user state on-chain.
+- **Ephemeral child covenants**: a new payout covenant is spawned per settlement period so users can redeem at any time without accumulating unbounded state in the main covenant.
 
 :::tip
 Accumulate-and-merge suits systems that must reconcile against shared state (like a liquidity pool). For systems where threads stay independent, persistent threads are simpler.
@@ -155,23 +146,13 @@ The [CashNinjas minting contract][cashninjas-mint] is an open-source production 
 
 ## Putting It Together
 
-A well-designed concurrent contract system combines these patterns:
+A concurrent contract system typically combines these steps:
 
-1. **Identify bottlenecks**: Which contracts will see concurrent usage? Which must be single-threaded?
-2. **Split into threads**: Create multiple UTXOs for parallel contracts during deployment.
-3. **Separate concerns**: Use modular function contracts to maximize the parallel surface area.
-4. **Random selection**: Clients randomly pick from available threads to distribute load.
-5. **Manage drift**: Analyze and mitigate the impact of state drift across stateful threads.
-
-```
-                      ┌─── Thread 0 ───┐
-         random  ──→  ├─── Thread 1 ───┤──→ All produce valid,
-Users ── select  ──→  ├─── Thread 2 ───┤    independent results
-                      ├─── Thread 3 ───┤
-                      └─── Thread 4 ───┘
-```
-
-These patterns have been proven in production systems handling concurrent interactions on Bitcoin Cash. The UTXO model's explicit state makes reasoning about concurrency straightforward: if two transactions don't share any inputs, they cannot conflict.
+1. **Identify bottlenecks**: determine which contracts see concurrent usage and which must stay single-threaded.
+2. **Split into threads**: create multiple UTXOs for parallel contracts at deployment.
+3. **Separate concerns**: use modular function contracts to maximize parallel surface area.
+4. **Random selection**: pick randomly from available threads on the client side and retry on conflict.
+5. **Manage drift**: analyze and mitigate state drift across stateful threads.
 
 For adversarial considerations around multi-threaded systems — such as intentional double-spends or targeted contention attacks — see the [Adversarial Analysis](/docs/guides/adversarial) guide.
 

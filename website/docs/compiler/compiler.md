@@ -83,7 +83,7 @@ const P2PKH = compileFile(new URL('p2pkh.cash', import.meta.url));
 ```
 
 :::note
-If the contract uses `import` directives to pull in [user-defined functions](/docs/language/contracts#user-defined-functions) from other files, `compileFile` resolves those imports relative to the source file's directory automatically. Package imports such as `import "@example/math-lib/math.cash"` are resolved from `node_modules` directories, walking up from the importing file's directory like Node.js module resolution.
+Imports in the source file are resolved from the filesystem: relative paths against the importing file's directory, and package imports from `node_modules`.
 :::
 
 ### compileString()
@@ -124,10 +124,10 @@ const Doubler = compileString(source, { files: { './math.cash': mathSource } });
 ```
 
 :::note
-Imports inside imported files are resolved relative to the *importing* file, but their keys in `files` remain relative to the main source. For example, if `lib/a.cash` contains `import "./b.cash";`, that file must be provided under the key `lib/b.cash`. Files from [npm packages](/docs/language/contracts#importing-from-npm-packages) are provided under their package import path prefixed with `package:`, so `import "@example/math-lib/math.cash";` requires a key of `package:@example/math-lib/math.cash`. Relative imports inside a package file stay inside that package, so if that file contains `import "./utils.cash";`, it must be provided as `package:@example/math-lib/utils.cash`.
+Keys in `files` are always relative to the main source, even when referenced from a nested imported file (e.g. `lib/b.cash` if `lib/a.cash` imports `./b.cash`). [Package imports](/docs/language/contracts#importing-from-npm-packages) use a `package:` prefix (e.g. `package:@example/math-lib/math.cash`, and `package:@example/math-lib/utils.cash` for relative imports inside that package).
 :::
 
-Artifacts store the source code of every imported file in `debug.sources`, using the same keys as the `files` option. So a contract with imports can always be recompiled from its artifact, for example to verify that an artifact matches its source code:
+Artifacts store every imported file in `debug.sources` using the same keys as `files`, so a contract with imports can be recompiled directly from its artifact:
 
 ```ts
 const recompiled = compileString(artifact.source, { ...artifact.compiler.options, files: artifact.debug?.sources });
@@ -135,7 +135,7 @@ const recompiled = compileString(artifact.source, { ...artifact.compiler.options
 
 ### Compilation Warnings
 
-Some issues, such as unused variables that are not marked [`unused`](/docs/language/contracts#intentionally-unused-values), do not prevent compilation but produce a compiler warning instead. By default these warnings are printed with `console.warn`. When compiling from JavaScript, a custom `warningListener` can be passed as a compiler option to capture the structured warnings instead. It is called for each warning. The default listener is exported as `defaultWarningListener`, so a custom listener can compose with it to keep the standard console output.
+Non-fatal issues, such as unused variables that are not marked [`unused`](/docs/language/contracts#intentionally-unused-values), produce compiler warnings printed via `console.warn`. Pass a `warningListener` option to capture structured warnings programmatically, optionally calling `defaultWarningListener` to keep the console output.
 
 ```ts
 import { compileString, defaultWarningListener } from 'cashc';
@@ -158,14 +158,12 @@ interface CompilerOptions {
 
 #### enforceFunctionParameterTypes
 
-The `enforceFunctionParameterTypes` option is used to enforce function parameter types, such as byte length of `bytes20` or `bytes32` types and `bool` values. By default, it is set to `true`.
+Enforces function parameter types at runtime — byte lengths for bounded bytes (e.g. `bytes20`, `bytes32`) and boolean conversion for `bool` (default: `true`).
 
-If set to `false`, the compiler will not enforce function parameter types. This means that it is possible for `bytes20` values to have a different length at runtime than the expected 20 bytes. Or that `bool` values are not actually booleans, but integers.
-
-This option is useful if you are certain that passing in incorrect function parameter types will not cause runtime vulnerabilities, and you want to save on the extra opcodes that are added to the script to enforce the types.
+When set to `false`, the compiler omits these runtime checks, saving opcodes if you are certain invalid argument lengths or non-boolean values cannot cause vulnerabilities.
 
 #### enforceLocktimeGuard
 
-The `enforceLocktimeGuard` option controls whether the compiler injects a `require(tx.time >= tx.locktime)` check when `tx.locktime` is used in a function without a `require(tx.time >= ...)` (or in some cases, `require(this.age >= ...)`) check already in scope. By default, it is set to `true`.
+Injects a `require(tx.time >= tx.locktime)` check when `tx.locktime` is used without an existing `tx.time` (or applicable `this.age`) check in scope (default: `true`).
 
-If set to `false`, the compiler will not inject this guard. Without a guard, the value of `tx.locktime` is not guaranteed to be enforced by the network, which makes any comparison against `tx.locktime` meaningless and can bypass time-based restrictions in the contract.
+When set to `false`, this guard is omitted. Without it, `tx.locktime` is not guaranteed to be enforced by the network, which can allow time-based checks to be bypassed.
