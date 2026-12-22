@@ -4,6 +4,7 @@ import {
   implicitlyCastable,
   implicitlyCastableSignature,
   arrayType,
+  commonType,
   ArrayType,
   TupleType,
   BytesType,
@@ -59,7 +60,7 @@ import {
 import { BinaryOperator, NullaryOperator, UnaryOperator } from '../ast/Operator.js';
 import { Class, GlobalFunction } from '../ast/Globals.js';
 import { Symbol } from '../ast/SymbolTable.js';
-import { functionReturnType, getCompileTimeByteLength, resultingTypeForBinaryOp } from '../utils.js';
+import { functionReturnType, getCompileTimeByteLength } from '../utils.js';
 
 export default class TypeCheckTraversal extends AstTraversal {
   private currentFunctionReturnTypes: Type[] = [];
@@ -313,71 +314,8 @@ export default class TypeCheckTraversal extends AstTraversal {
   visitBinaryOp(node: BinaryOpNode): Node {
     node.left = this.visit(node.left);
     node.right = this.visit(node.right);
-
-    const resType = resultingTypeForBinaryOp(node.operator, node.left.type!, node.right.type!);
-    if (!resType) {
-      throw new UnequalTypeError(node);
-    }
-
-    switch (node.operator) {
-      case BinaryOperator.PLUS:
-        expectAnyOfTypes(node, resType, [PrimitiveType.INT, PrimitiveType.STRING, new BytesType()]);
-        node.type = resType;
-        // Infer new bounded bytes type if both operands are bounded bytes types
-        if (node.left.type instanceof BytesType && node.right.type instanceof BytesType) {
-          if (node.left.type.bound && node.right.type.bound) {
-            node.type = new BytesType(node.left.type.bound + node.right.type.bound);
-          }
-        }
-        return node;
-      case BinaryOperator.MUL:
-      case BinaryOperator.DIV:
-      case BinaryOperator.MOD:
-      case BinaryOperator.MINUS:
-        expectInt(node, resType);
-        node.type = resType;
-        return node;
-      case BinaryOperator.LT:
-      case BinaryOperator.LE:
-      case BinaryOperator.GT:
-      case BinaryOperator.GE:
-        expectInt(node, resType);
-        node.type = PrimitiveType.BOOL;
-        return node;
-      case BinaryOperator.EQ:
-      case BinaryOperator.NE:
-        expectSingleValue(node.left, node.left.type);
-        expectCompatibleBytesBounds(node, node.left.type, node.right.type);
-        node.type = PrimitiveType.BOOL;
-        return node;
-      case BinaryOperator.AND:
-      case BinaryOperator.OR:
-        expectBool(node, resType);
-        node.type = PrimitiveType.BOOL;
-        return node;
-      case BinaryOperator.BIT_AND:
-      case BinaryOperator.BIT_OR:
-      case BinaryOperator.BIT_XOR:
-        expectSameSizeBytes(node, node.left.type, node.right.type);
-        node.type = node.left.type;
-        return node;
-      case BinaryOperator.SHIFT_LEFT:
-      case BinaryOperator.SHIFT_RIGHT:
-        expectAnyOfTypes(node, node.left.type, [new BytesType(), PrimitiveType.INT]);
-        expectInt(node, node.right.type);
-        if (node.right instanceof IntLiteralNode && Number(node.right.value) < 0) {
-          throw new BitshiftBitcountNegativeError(node, Number(node.right.value));
-        }
-        node.type = node.left.type;
-        return node;
-      case BinaryOperator.SPLIT:
-        expectAnyOfTypes(node, node.left.type, [new BytesType(), PrimitiveType.STRING]);
-        expectInt(node, node.right.type);
-        node.type = inferTupleType(node);
-        return node;
-      default:
-        return node;
-    }
+    node.type = inferBinaryOpType(node);
+    return node;
   }
 
   visitUnaryOp(node: UnaryOpNode): Node {
@@ -473,6 +411,79 @@ export default class TypeCheckTraversal extends AstTraversal {
     node.type = node.symbol.type;
     return node;
   }
+}
+
+function inferBinaryOpType(node: BinaryOpNode): Type {
+  switch (node.operator) {
+    case BinaryOperator.PLUS:
+      return inferPlusType(node);
+    case BinaryOperator.MUL:
+    case BinaryOperator.DIV:
+    case BinaryOperator.MOD:
+    case BinaryOperator.MINUS:
+      expectInt(node, expectCommonType(node));
+      return PrimitiveType.INT;
+    case BinaryOperator.LT:
+    case BinaryOperator.LE:
+    case BinaryOperator.GT:
+    case BinaryOperator.GE:
+      expectInt(node, expectCommonType(node));
+      return PrimitiveType.BOOL;
+    case BinaryOperator.EQ:
+    case BinaryOperator.NE:
+      expectCommonType(node);
+      expectSingleValue(node.left, node.left.type);
+      expectCompatibleBytesBounds(node, node.left.type, node.right.type);
+      return PrimitiveType.BOOL;
+    case BinaryOperator.AND:
+    case BinaryOperator.OR:
+      expectBool(node, expectCommonType(node));
+      return PrimitiveType.BOOL;
+    case BinaryOperator.BIT_AND:
+    case BinaryOperator.BIT_OR:
+    case BinaryOperator.BIT_XOR:
+      expectCommonType(node);
+      expectSameSizeBytes(node, node.left.type, node.right.type);
+      return node.left.type!;
+    case BinaryOperator.SHIFT_LEFT:
+    case BinaryOperator.SHIFT_RIGHT:
+      return inferShiftType(node);
+    case BinaryOperator.SPLIT:
+      expectAnyOfTypes(node, node.left.type, [new BytesType(), PrimitiveType.STRING]);
+      expectInt(node, node.right.type);
+      return inferTupleType(node);
+  }
+}
+
+function inferPlusType(node: BinaryOpNode): Type {
+  const operandType = expectCommonType(node);
+  expectAnyOfTypes(node, operandType, [PrimitiveType.INT, PrimitiveType.STRING, new BytesType()]);
+
+  // Infer new bounded bytes type if both operands are bounded bytes types
+  const { type: left } = node.left;
+  const { type: right } = node.right;
+  if (left instanceof BytesType && right instanceof BytesType && left.bound && right.bound) {
+    return new BytesType(left.bound + right.bound);
+  }
+
+  return operandType;
+}
+
+function inferShiftType(node: BinaryOpNode): Type {
+  expectAnyOfTypes(node, node.left.type, [new BytesType(), PrimitiveType.INT]);
+  expectInt(node, node.right.type);
+  if (node.right instanceof IntLiteralNode && Number(node.right.value) < 0) {
+    throw new BitshiftBitcountNegativeError(node, Number(node.right.value));
+  }
+
+  return node.left.type!;
+}
+
+// Most binary operators require both operands to be of the same type (after implicit casting)
+function expectCommonType(node: BinaryOpNode): Type {
+  const operandType = commonType(node.left.type, node.right.type);
+  if (!operandType) throw new UnequalTypeError(node);
+  return operandType;
 }
 
 type ExpectedNode = BinaryOpNode | UnaryOpNode | TimeOpNode | TupleIndexOpNode | SliceNode;
