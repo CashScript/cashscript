@@ -1,16 +1,19 @@
 import type SignatureTemplate from '../SignatureTemplate.js';
 
+type BytesType = Uint8Array | string;
+type SignatureType = SignatureTemplate | BytesType;
+
 type TypeMap = {
-  [k: `bytes${number}`]: Uint8Array | string; // Matches any "bytes<number>" pattern
+  [k: `bytes${number}`]: BytesType; // Matches any "bytes<number>" pattern
 } & {
-  byte: Uint8Array | string;
-  bytes: Uint8Array | string;
+  byte: BytesType;
+  bytes: BytesType;
   bool: boolean;
   int: bigint;
   string: string;
-  pubkey: Uint8Array | string;
-  sig: SignatureTemplate | Uint8Array | string;
-  datasig: Uint8Array | string;
+  pubkey: BytesType;
+  sig: SignatureType;
+  datasig: BytesType;
 };
 
 // Helper type to process a single parameter by mapping its `type` to a value in `TypeMap`.
@@ -19,11 +22,7 @@ type TypeMap = {
 // - If `Param` is a known type, it maps the `type` to `TypeMap[Type]`.
 // - If `Param` has an unknown `type`, it defaults to `any`.
 // - If `Param` is not an object with `type`, it defaults to `any`.
-type ProcessParam<Param> = Param extends { type: infer Type }
-  ? Type extends keyof TypeMap
-    ? TypeMap[Type]
-    : any
-  : any;
+type ProcessParam<Param> = Param extends { type: infer Type } ? (Type extends keyof TypeMap ? TypeMap[Type] : any) : any;
 
 // Main type to recursively convert an array of parameter definitions into a tuple.
 // Example: [{ type: "pubkey" }, { type: "int" }] -> [Uint8Array, bigint]
@@ -44,8 +43,8 @@ export type ParamsToTuple<Params> = Params extends readonly [infer Head, ...infe
 // - Branch 2: If `Function` does not match the expected shape, it returns an empty object.
 type ProcessFunction<Function, ReturnType> = Function extends { name: string; inputs: readonly any[] }
   ? {
-    [functionName in Function['name']]: (...functionParameters: ParamsToTuple<Function['inputs']>) => ReturnType;
-  }
+      [functionName in Function['name']]: (...functionParameters: ParamsToTuple<Function['inputs']>) => ReturnType;
+    }
   : {};
 
 // Recursively converts an ABI into a function map with parameter typings and return type.

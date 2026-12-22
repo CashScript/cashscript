@@ -1,11 +1,29 @@
 {
-  "extends": "./tsconfig.build.json",
-
   "compilerOptions": {
-    "outDir": "./dist",
+    "rootDir": ".",
+    "target": "es2021",
+    "module": "nodenext",
+    "declaration": true,
+    "lib": [
+      "es2023",
+      "dom"
+    ],
+    "types": [
+      "node",
+      "vitest/globals"
+    ],
+    "sourceMap": true,
+    "strict": true,
+    "strictPropertyInitialization": false,
+    "experimentalDecorators": true,
+    "moduleResolution": "nodenext",
+    "resolveJsonModule": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
   },
-
-  "include": [
-    "src/**/*",
+  "exclude": [
+    "node_modules",
+    "dist",
+    "taksks",
   ],
 }

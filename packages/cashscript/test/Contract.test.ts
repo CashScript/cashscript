@@ -1,4 +1,4 @@
-import { hexToBin } from '@bitauth/libauth';
+import { binToHex, decodeTransactionUnsafe, hexToBin } from '@bitauth/libauth';
 import { placeholder } from '@cashscript/utils';
 import {
   Contract,
@@ -6,38 +6,52 @@ import {
   MockNetworkProvider,
   Network,
   randomUtxo,
+  SignatureAlgorithm,
   SignatureTemplate,
+  TransactionBuilder,
 } from '../src/index.js';
-import {
-  alicePkh, alicePriv, alicePub, bobPriv,
-} from './fixture/vars.js';
-import p2pkhArtifact from './fixture/p2pkh.json' with { type: 'json' };
-import twtArtifact from './fixture/transfer_with_timeout.json' with { type: 'json' };
-import hodlVaultArtifact from './fixture/hodl_vault.json' with { type: 'json' };
-import mecenasArtifact from './fixture/mecenas.json' with { type: 'json' };
+import { aliceAddress, alicePkh, alicePriv, alicePub, bobPriv, bobPub } from './fixture/vars.js';
+import { addUtxo } from './test-util.js';
+import { generateLibauthSourceOutputs } from '../src/utils.js';
+import p2pkhArtifact from './fixture/p2pkh.artifact.js';
+import twtArtifact from './fixture/transfer_with_timeout.artifact.js';
+import hodlVaultArtifact from './fixture/hodl_vault.artifact.js';
+import mecenasArtifact from './fixture/mecenas.artifact.js';
 import deprecatedMecenasArtifact from './fixture/deprecated/mecenas-v0.6.0.json' with { type: 'json' };
-import boundedBytesArtifact from './fixture/bounded_bytes.json' with { type: 'json' };
+import boundedBytesArtifact from './fixture/bounded_bytes.artifact.js';
 
 describe('Contract', () => {
   describe('new', () => {
     it('should fail with incorrect constructor args', () => {
       const provider = new ElectrumNetworkProvider(Network.CHIPNET);
 
+      // @ts-expect-error invalid constructor type
       expect(() => new Contract(p2pkhArtifact, [], { provider })).toThrow();
+      // @ts-expect-error invalid constructor type
       expect(() => new Contract(p2pkhArtifact, [20n], { provider })).toThrow();
       expect(
+        // @ts-expect-error invalid constructor type
         () => new Contract(p2pkhArtifact, [placeholder(20), placeholder(20)], { provider }),
       ).toThrow();
       expect(() => new Contract(p2pkhArtifact, [placeholder(19)], { provider })).toThrow();
       expect(() => new Contract(p2pkhArtifact, [placeholder(21)], { provider })).toThrow();
     });
 
+    it('should fail with malformed hex string constructor args', () => {
+      const provider = new MockNetworkProvider();
+
+      // An odd number of digits or non-hex characters would otherwise silently produce different bytes
+      expect(() => new Contract(p2pkhArtifact, [`0x${'ab'.repeat(19)}a`], { provider })).toThrow(/valid hex string/);
+      expect(() => new Contract(p2pkhArtifact, ['zz'.repeat(20)], { provider })).toThrow(/valid hex string/);
+    });
+
     it('should fail with artifact compiled with unsupported compiler version', async () => {
       const provider = new ElectrumNetworkProvider(Network.CHIPNET);
       const constructorArgs = [placeholder(20), placeholder(20), 1000000n];
 
-      expect(() => new Contract(deprecatedMecenasArtifact, constructorArgs, { provider }))
-        .toThrow(/unsupported compiler version/);
+      expect(() => new Contract(deprecatedMecenasArtifact, constructorArgs, { provider })).toThrow(
+        /unsupported compiler version/,
+      );
     });
 
     it('should fail with incomplete artifact', () => {
@@ -45,9 +59,7 @@ describe('Contract', () => {
 
       expect(() => new Contract({ ...p2pkhArtifact, abi: undefined } as any, [], { provider })).toThrow();
       expect(() => new Contract({ ...p2pkhArtifact, bytecode: undefined } as any, [], { provider })).toThrow();
-      expect(
-        () => new Contract({ ...p2pkhArtifact, constructorInputs: undefined } as any, [], { provider }),
-      ).toThrow();
+      expect(() => new Contract({ ...p2pkhArtifact, constructorInputs: undefined } as any, [], { provider })).toThrow();
       expect(() => new Contract({ ...p2pkhArtifact, contractName: undefined } as any, [], { provider })).toThrow();
     });
 
@@ -56,46 +68,43 @@ describe('Contract', () => {
       const instance = new Contract(p2pkhArtifact, [placeholder(20)], { provider });
 
       expect(typeof instance.address).toBe('string');
-      expect(typeof instance.functions.spend).toBe('function');
+      expect(typeof instance.unlock.spend).toBe('function');
       expect(instance.name).toEqual(p2pkhArtifact.contractName);
     });
 
     it('should create new TransferWithTimeout instance', () => {
       const provider = new ElectrumNetworkProvider(Network.CHIPNET);
-      const constructorArgs = [placeholder(65), placeholder(65), 1000000n];
-      const instance = new Contract(twtArtifact, constructorArgs, { provider });
+      const instance = new Contract(twtArtifact, [placeholder(65), placeholder(65), 1000000n], { provider });
 
       expect(typeof instance.address).toBe('string');
-      expect(typeof instance.functions.transfer).toBe('function');
-      expect(typeof instance.functions.timeout).toBe('function');
+      expect(typeof instance.unlock.transfer).toBe('function');
+      expect(typeof instance.unlock.timeout).toBe('function');
       expect(instance.name).toEqual(twtArtifact.contractName);
     });
 
     it('should create new HodlVault instance', () => {
       const provider = new ElectrumNetworkProvider(Network.CHIPNET);
-      const constructorArgs = [placeholder(65), placeholder(65), 1000000n, 10000n];
-      const instance = new Contract(hodlVaultArtifact, constructorArgs, { provider });
+      const instance = new Contract(hodlVaultArtifact, [placeholder(65), placeholder(65), 1000000n, 10000n], { provider });
 
       expect(typeof instance.address).toBe('string');
-      expect(typeof instance.functions.spend).toBe('function');
+      expect(typeof instance.unlock.spend).toBe('function');
       expect(instance.name).toEqual(hodlVaultArtifact.contractName);
     });
 
     it('should create new Mecenas instance', () => {
       const provider = new ElectrumNetworkProvider(Network.CHIPNET);
-      const constructorArgs = [placeholder(20), placeholder(20), 1000000n];
-      const instance = new Contract(mecenasArtifact, constructorArgs, { provider });
+      const instance = new Contract(mecenasArtifact, [placeholder(20), placeholder(20), 1000000n], { provider });
 
       expect(typeof instance.address).toBe('string');
-      expect(typeof instance.functions.receive).toBe('function');
-      expect(typeof instance.functions.reclaim).toBe('function');
+      expect(typeof instance.unlock.receive).toBe('function');
+      expect(typeof instance.unlock.reclaim).toBe('function');
       expect(instance.name).toEqual(mecenasArtifact.contractName);
     });
 
     it('should create a P2SH20 contract when specified in the constructor arguments', () => {
       const provider = new ElectrumNetworkProvider(Network.CHIPNET);
-      const p2sh20Instance = new Contract(p2pkhArtifact, [placeholder(20)], { provider, addressType: 'p2sh20' });
-      const p2sh32Instance = new Contract(p2pkhArtifact, [placeholder(20)], { provider, addressType: 'p2sh32' });
+      const p2sh20Instance = new Contract(p2pkhArtifact, [placeholder(20)], { provider, contractType: 'p2sh20' });
+      const p2sh32Instance = new Contract(p2pkhArtifact, [placeholder(20)], { provider, contractType: 'p2sh32' });
 
       const P2SH20_ADDRESS_SIZE = 42;
       const P2SH32_ADDRESS_SIZE = 61;
@@ -105,16 +114,19 @@ describe('Contract', () => {
   });
 
   describe('getBalance', () => {
+    const provider = process.env.TESTS_USE_CHIPNET
+      ? new ElectrumNetworkProvider(Network.CHIPNET)
+      : new MockNetworkProvider();
+
     // Not very robust, as this depends on the example P2PKH contract having balance
     it('should return balance for existing contract', async () => {
-      const provider = new ElectrumNetworkProvider(Network.CHIPNET);
       const instance = new Contract(p2pkhArtifact, [alicePkh], { provider });
+      await addUtxo(provider, instance.address, randomUtxo());
 
       expect(await instance.getBalance()).toBeGreaterThan(0n);
     });
 
     it('should return zero balance for new contract', async () => {
-      const provider = new ElectrumNetworkProvider(Network.CHIPNET);
       const instance = new Contract(p2pkhArtifact, [placeholder(20)], { provider });
 
       expect(await instance.getBalance()).toBe(0n);
@@ -134,34 +146,101 @@ describe('Contract', () => {
       expect(utxos).toHaveLength(1);
       expect(utxos).toEqual(utxosFromProvider);
     });
+
+    it('should return utxos for existing p2s contract on mocknet', async () => {
+      const provider = new MockNetworkProvider();
+      const instance = new Contract(p2pkhArtifact, [alicePkh], { provider, contractType: 'p2s' });
+      const utxo = provider.addUtxo(instance.lockingBytecode, randomUtxo());
+
+      expect(await instance.getUtxos()).toEqual([utxo]);
+    });
   });
 
-  describe('Contract functions', () => {
+  describe('Contract unlockers', () => {
+    let provider: MockNetworkProvider;
     let instance: Contract;
     let bbInstance: Contract;
+
     beforeEach(() => {
-      const provider = new ElectrumNetworkProvider(Network.CHIPNET);
+      provider = new MockNetworkProvider();
       instance = new Contract(p2pkhArtifact, [alicePkh], { provider });
       bbInstance = new Contract(boundedBytesArtifact, [], { provider });
     });
 
-    it('can\'t call spend with incorrect signature', () => {
-      expect(() => instance.functions.spend()).toThrow();
-      expect(() => instance.functions.spend(0n, 1n)).toThrow();
-      expect(() => instance.functions.spend(alicePub, new SignatureTemplate(alicePriv), 0n)).toThrow();
-      expect(() => bbInstance.functions.spend(hexToBin('e803'), 1000n)).toThrow();
-      expect(() => bbInstance.functions.spend(hexToBin('e803000000'), 1000n)).toThrow();
+    it("can't call spend with incorrect signature", () => {
+      expect(() => instance.unlock.spend()).toThrow();
+      expect(() => instance.unlock.spend(0n, 1n)).toThrow();
+      expect(() => instance.unlock.spend(alicePub, new SignatureTemplate(alicePriv), 0n)).toThrow();
+      expect(() => bbInstance.unlock.spend(hexToBin('e803'), 1000n)).toThrow();
+      expect(() => bbInstance.unlock.spend(hexToBin('e803000000'), 1000n)).toThrow();
+      expect(() => instance.unlock.spend(alicePkh, placeholder(65))).toThrow(
+        "Found type 'bytes20' where type 'pubkey' was expected",
+      );
     });
 
     it('can call spend with incorrect arguments', () => {
-      expect(() => instance.functions.spend(alicePub, new SignatureTemplate(bobPriv))).not.toThrow();
-      expect(() => instance.functions.spend(alicePkh, placeholder(65))).not.toThrow();
-      expect(() => bbInstance.functions.spend(hexToBin('e8031234'), 1000n)).not.toThrow();
+      expect(() => instance.unlock.spend(alicePub, new SignatureTemplate(bobPriv))).not.toThrow();
+      expect(() => instance.unlock.spend(bobPub, placeholder(65))).not.toThrow();
+      expect(() => bbInstance.unlock.spend(hexToBin('e8031234'), 1000n)).not.toThrow();
     });
 
     it('can call spend with correct arguments', () => {
-      expect(() => instance.functions.spend(alicePub, new SignatureTemplate(alicePriv))).not.toThrow();
-      expect(() => bbInstance.functions.spend(hexToBin('e8030000'), 1000n)).not.toThrow();
+      expect(() => instance.unlock.spend(alicePub, new SignatureTemplate(alicePriv))).not.toThrow();
+      expect(() => bbInstance.unlock.spend(hexToBin('e8030000'), 1000n)).not.toThrow();
+    });
+
+    it('generates correct locking bytecode', () => {
+      expect(instance.lockingBytecode).toEqual('aa2034d9ffce86b4d136ca74e9db6f6433d3548966a6be064052e728a4c1d16aa3a587');
+    });
+
+    it('can spend from a p2s contract', async () => {
+      const p2sInstance = new Contract(p2pkhArtifact, [alicePkh], { provider, contractType: 'p2s' });
+      const utxo = provider.addUtxo(p2sInstance.lockingBytecode, randomUtxo({ satoshis: 100_000n }));
+
+      const transaction = new TransactionBuilder({ provider })
+        .addInput(utxo, p2sInstance.unlock.spend(alicePub, new SignatureTemplate(alicePriv)))
+        .addOutput({ to: aliceAddress, amount: 1_000n });
+
+      await expect(transaction.send()).resolves.toBeDefined();
+    });
+
+    it('generates correct unlocking bytecode', () => {
+      const utxo = {
+        txid: 'e5ac1aa9730d7514b541895e466c987327a4b0c57fcbbd50fc73788f5c0f65d9',
+        vout: 4,
+        satoshis: 102745n,
+        lockingBytecode: instance.lockingBytecode,
+      };
+
+      const unlocker = instance.unlock.spend(alicePub, new SignatureTemplate(alicePriv));
+      const transactionBuilder = new TransactionBuilder({ provider })
+        .addInput(utxo, unlocker)
+        .addOutput({ to: aliceAddress, amount: 1000n });
+
+      const transaction = decodeTransactionUnsafe(hexToBin(transactionBuilder.build()));
+      const sourceOutputs = generateLibauthSourceOutputs(transactionBuilder.inputs);
+
+      expect(unlocker.generateUnlockingBytecode({ transaction, sourceOutputs, inputIndex: 0 })).toEqual(
+        hexToBin(
+          '4135fac4118af15e0d66f30548dd0c31e1108f3389af96bb9db4f2305706e18fe52cc7163f6440fae98c48332d09c30380527a90604f14b4b3fc0c3aa0884c9c0a61210373cc07b54c22da627b572a387a20ea190c9382e5e6d48c1d5b89c5cea2c4c0881914512dbb2c8c02efbac8d92431aa0ac33f6b0bf97078a988ac',
+        ),
+      );
+    });
+
+    it('uses placeholder signatures when usePlaceholderSignatures is true', () => {
+      const ecdsaTemplate = new SignatureTemplate(alicePriv, undefined, SignatureAlgorithm.ECDSA);
+      const signSpy = vi.spyOn(ecdsaTemplate, 'generateSignature');
+      const unlocker = instance.unlock.spend(alicePub, ecdsaTemplate);
+
+      const placeholderScript = unlocker.generateUnlockingBytecode({
+        transaction: { inputs: [], locktime: 0, outputs: [], version: 2 },
+        sourceOutputs: [],
+        inputIndex: 0,
+        usePlaceholderSignatures: true,
+      });
+
+      expect(signSpy).not.toHaveBeenCalled();
+      expect(placeholderScript).toEqual(hexToBin(`48${'00'.repeat(72)}21${binToHex(alicePub)}19${instance.bytecode}`));
     });
   });
 });

@@ -1,0 +1,15 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 125,
+  "singleQuote": true,
+  "trailingComma": "all",
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/grammar/**",
+    "**/fixture/**",
+    "**/fixtures/**",
+    "**/import-fixtures/**",
+    "**/fixtures.ts",
+    "**/*.fixture.ts"
+  ]
+}

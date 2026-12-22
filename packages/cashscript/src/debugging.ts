@@ -1,160 +1,293 @@
-import { AuthenticationErrorCommon, AuthenticationInstruction, AuthenticationProgramCommon, AuthenticationProgramStateCommon, AuthenticationVirtualMachine, ResolvedTransactionCommon, WalletTemplate, binToHex, createCompiler, createVirtualMachineBch2025, encodeAuthenticationInstruction, walletTemplateToCompilerConfiguration } from '@bitauth/libauth';
-import { Artifact, LogEntry, Op, PrimitiveType, StackItem, bytecodeToAsm, decodeBool, decodeInt, decodeString } from '@cashscript/utils';
+import {
+  AuthenticationErrorBch2025Additions,
+  AuthenticationErrorCommon,
+  AuthenticationInstruction,
+  AuthenticationProgramCommon,
+  AuthenticationProgramStateCommon,
+  TransactionBch,
+  binToHex,
+  decodeAuthenticationInstructions,
+  encodeAuthenticationInstruction,
+} from '@bitauth/libauth';
+import {
+  Artifact,
+  LogData,
+  LogEntry,
+  Op,
+  PrimitiveType,
+  StackItem,
+  asmToBytecode,
+  bytecodeToAsm,
+  decodeBool,
+  decodeInt,
+  decodeString,
+} from '@cashscript/utils';
 import { findLastIndex, toRegExp } from './utils.js';
 import { FailedRequireError, FailedTransactionError, FailedTransactionEvaluationError } from './Errors.js';
-import { getBitauthUri } from './LibauthTemplate.js';
-
-// evaluates the fully defined template, throws upon error
-export const evaluateTemplate = (template: WalletTemplate): boolean => {
-  const { vm, program } = createProgram(template);
-
-  const verifyResult = vm.verify(program);
-  if (typeof verifyResult === 'string') {
-    throw new FailedTransactionError(verifyResult, getBitauthUri(template));
-  }
-
-  return verifyResult;
-};
+import { attributeLogEntry, buildCallStack, getActiveBytecode, resolveFrame } from './debug-frame.js';
+import { VM } from './libauth-template/virtual-machine.js';
+import { isContractUnlocker, LibauthOutput, UnlockableUtxo } from './interfaces.js';
 
 export type DebugResult = AuthenticationProgramStateCommon[];
+export type DebugResults = DebugResult[];
 
-// debugs the template, optionally logging the execution data
-export const debugTemplate = (template: WalletTemplate, artifact: Artifact): DebugResult => {
-  const { vm, program } = createProgram(template);
+// Debugs each input directly against the VM without compiling a libauth template;
+// the Bitauth IDE URI is only built lazily when an error is thrown.
+export const debugTransaction = (
+  transaction: TransactionBch,
+  sourceOutputs: LibauthOutput[],
+  inputs: UnlockableUtxo[],
+  vm: VM,
+  getErrorBitauthUri: () => string,
+): DebugResults => {
+  const results = inputs.map((input, inputIndex) => {
+    const artifact = isContractUnlocker(input.unlocker) ? input.unlocker.contract.artifact : undefined;
+    const program: AuthenticationProgramCommon = { inputIndex, sourceOutputs, transaction };
+    return debugSingleInput(vm, program, artifact, getErrorBitauthUri);
+  });
 
+  verifyFullTransaction(vm, transaction, sourceOutputs, getErrorBitauthUri);
+
+  return results;
+};
+
+const debugSingleInput = (
+  vm: VM,
+  program: AuthenticationProgramCommon,
+  artifact: Artifact | undefined,
+  getErrorBitauthUri: () => string,
+): DebugResult => {
   const fullDebugSteps = vm.debug(program);
+
+  // Libauth's vm.debug() appends the final evaluation result after the step trace (repeating the last
+  // step, or adding a post-script error like cleanstack). Separate it so each trace step appears once.
+  const finalDebugStep = fullDebugSteps[fullDebugSteps.length - 1];
+  const traceSteps = fullDebugSteps.slice(0, -1);
 
   // P2SH executions have 3 phases, we only want the last one (locking script execution)
   // https://libauth.org/types/AuthenticationVirtualMachine.html#__type.debug
-  const lockingScriptDebugResult = fullDebugSteps.slice(findLastIndex(fullDebugSteps, (state) => state.ip === 0));
+  // We additionally require an empty control stack: an invoked function body (OP_INVOKE) also starts at
+  // ip 0, but always with a saved return frame on the control stack.
+  const lockingScriptStartIndex = findLastIndex(traceSteps, (state) => state.ip === 0 && state.controlStack.length === 0);
+  const lockingScriptDebugResult = lockingScriptStartIndex === -1 ? [] : traceSteps.slice(lockingScriptStartIndex);
 
-  // The controlStack determines whether the current debug step is in the executed branch
+  // Keep only steps that actually completed: exclude skipped branches (any 'false' in controlStack)
+  // and errored steps (whose instruction did not complete).
   // https://libauth.org/types/AuthenticationProgramStateControlStack.html
-  const executedDebugSteps = lockingScriptDebugResult
-    .filter((debugStep) => debugStep.controlStack.every(item => item === true));
+  // https://github.com/bitjson/bch-loops#control-stack
+  const executedDebugSteps = lockingScriptDebugResult.filter(
+    (debugStep) => !debugStep.error && debugStep.controlStack.every((item) => item !== false),
+  );
 
-  const executedLogs = (artifact.debug?.logs ?? [])
-    .filter((debugStep) => executedDebugSteps.some((log) => log.ip === debugStep.ip));
+  // P2PKH inputs do not have an artifact, so we skip the console.log handling
+  if (artifact) {
+    // Try to match each executed debug step to a log entry if it exists. Notes:
+    // - inside loops, the same log statement may be executed multiple times in different debug steps
+    // - the same ip may be executed by multiple function frames, so they are matched against the active frame's logs.
+    // - multiple log statements may exist for the same ip, so we need to handle all of them.
+    const executedLogs = executedDebugSteps.flatMap((debugStep, index) => {
+      const frame = resolveFrame(artifact, debugStep);
+      const logEntries = frame.logs.filter((log) => log.ip === debugStep.ip);
+      if (logEntries.length === 0) return [];
 
-  for (const log of executedLogs) {
-    logConsoleLogStatement(log, executedDebugSteps, artifact);
+      const reversedPriorDebugSteps = executedDebugSteps.slice(0, index + 1).reverse();
+      const frameBytecode = getActiveBytecode(debugStep.instructions);
+
+      return logEntries.map((logEntry) => {
+        const decodedLogData = logEntry.data.map((dataEntry) =>
+          decodeLogDataEntry(dataEntry, reversedPriorDebugSteps, vm, frameBytecode),
+        );
+
+        return { ...attributeLogEntry(artifact, frame, logEntry), decodedLogData };
+      });
+    });
+
+    for (const { logEntry, decodedLogData, sourceName } of executedLogs) {
+      logConsoleLogStatement(logEntry, decodedLogData, sourceName, program.inputIndex);
+    }
   }
 
-  const lastExecutedDebugStep = executedDebugSteps[executedDebugSteps.length - 1];
-
-  // If an error is present in the last step, that means a require statement in the middle of the function failed
-  if (lastExecutedDebugStep.error) {
+  // If an error is present in the final step, that means an instruction failed (including a require
+  // statement in the middle of the function, or a resource limit reached on a skipped branch)
+  if (finalDebugStep.error) {
     // In Libauth any thrown error gets registered in the instruction that happens right *after* the instruction that
     // caused the error (in other words the OP_VERIFY). We need to decrement the instruction pointer to get the correct
-    // failing instruction.
-    const failingIp = lastExecutedDebugStep.ip - 1;
+    // failing instruction. When OP_INVOKE triggers a post-operation error (e.g. control stack overflow or op-cost limit),
+    // Libauth has already entered the callee at ip 0 with the caller's frame on top of the control stack.
+    const topControlItem = finalDebugStep.controlStack.at(-1);
+    const failingStep = finalDebugStep.ip === 0 && typeof topControlItem === 'object' ? topControlItem : finalDebugStep;
 
-    // Generally speaking, an error is thrown by the OP_VERIFY opcode, but for NULLFAIL, the error is thrown in the
-    // preceding OP_CHECKSIG opcode. The error message is registered in the next instruction, so we need to increment
-    // the instruction pointer to get the correct error message from the require messages in the artifact.
-    // Note that we do NOT use this adjusted IP when passing the failing IP into the FailedRequireError
-    const isNullFail = lastExecutedDebugStep.error.includes(AuthenticationErrorCommon.nonNullSignatureFailure);
-    const requireStatementIp = failingIp + (isNullFail ? 1 : 0);
+    const failingIp = failingStep.ip - 1;
+    const failingInstruction = failingStep.instructions[failingIp];
 
-    const requireStatement = (artifact.debug?.requires ?? [])
-      .find((statement) => statement.ip === requireStatementIp);
+    // With optimisations, the OP_CHECKSIG and OP_VERIFY instructions are merged into a single opcode (OP_CHECKSIGVERIFY).
+    // However, for the final verify, the OP_VERIFY is not present. In most cases, the implicit final VERIFY is checked
+    // later in the code. However, for NULLFAIL, the error is thrown in the OP_CHECKSIG opcode, rather than in the
+    // implicit final VERIFY. The error message is registered in the next instruction, so we need to increment the
+    // instruction pointer to get the correct error message from the require messages in the artifact.
+    // Note that we do NOT use this adjusted IP when passing the failing IP into the FailedRequireError.
+    const isNullFail = finalDebugStep.error.includes(AuthenticationErrorCommon.nonNullSignatureFailure);
+    const requireStatementIp = failingIp + (isNullFail && isSignatureCheckWithoutVerify(failingInstruction) ? 1 : 0);
 
-    const { program: { inputIndex }, error } = lastExecutedDebugStep;
+    const {
+      program: { inputIndex },
+      error,
+    } = finalDebugStep;
+
+    // If there is no artifact, this is a P2PKH or custom unlocker debug error, for P2PKH the error can occur when
+    // final CHECKSIG fails with NULLFAIL or when public key does not match pkh in EQUALVERIFY
+    // Note: due to P2PKHUnlocker implementation, the CHECKSIG cannot fail in practice, only the EQUALVERIFY can fail
+    if (!artifact) {
+      throw new FailedTransactionError(error, getErrorBitauthUri(), inputIndex);
+    }
+
+    const frame = resolveFrame(artifact, failingStep);
+    // A resource limit can run out on any instruction, including the one a require statement ends in, so it is never
+    // attributed to that require: its condition did not fail, the transaction ran out of budget
+    const requireStatement = isResourceLimitError(error)
+      ? undefined
+      : frame.requires.find((statement) => statement.ip === requireStatementIp);
 
     if (requireStatement) {
+      const callStack = buildCallStack(artifact, finalDebugStep, frame, requireStatement, failingIp);
+
       // Note that we use failingIp here rather than requireStatementIp, see comment above
       throw new FailedRequireError(
-        artifact, failingIp, requireStatement, inputIndex, getBitauthUri(template), error,
+        artifact,
+        failingIp,
+        requireStatement,
+        inputIndex,
+        getErrorBitauthUri(),
+        error,
+        frame,
+        callStack,
       );
     }
 
     // Note that we use failingIp here rather than requireStatementIp, see comment above
-    throw new FailedTransactionEvaluationError(
-      artifact, failingIp, inputIndex, getBitauthUri(template), error,
-    );
+    throw new FailedTransactionEvaluationError(artifact, failingIp, inputIndex, getErrorBitauthUri(), error, frame);
   }
 
-  const evaluationResult = vm.verify(program);
+  // Evaluate the final program state to see if it evaluated successfully
+  const evaluationResult = vm.stateSuccess(finalDebugStep);
 
+  // Check if the evaluation failed matches any of the possible failure cases
   if (failedFinalVerify(evaluationResult)) {
-    const finalExecutedVerifyIp = getFinalExecutedVerifyIp(executedDebugSteps);
+    // Only consider steps in the final frame; steps inside OP_INVOKE'd functions have their own instructions and ips
+    const finalFrameSteps = executedDebugSteps.filter((step) => step.instructions === finalDebugStep.instructions);
+    const finalExecutedVerifyIp = getFinalExecutedVerifyIp(finalFrameSteps);
 
     // The final executed verify instruction points to the "implicit" VERIFY that is added at the end of the script.
     // This instruction does not exist in the sourcemap, so we need to decrement the instruction pointer to get the
     // actual final executed statement (which is *not* the require statement, but the evaluation within)
     const sourcemapInstructionPointer = finalExecutedVerifyIp - 1;
 
-    // logDebugSteps(executedDebugSteps, lastExecutedDebugStep.instructions);
+    // logDebugSteps(executedDebugSteps, finalDebugStep.instructions);
     // console.warn('message', finalExecutedVerifyIp);
     // console.warn(artifact.debug?.requires);
 
-    const requireStatement = (artifact.debug?.requires ?? [])
-      .find((message) => message.ip === finalExecutedVerifyIp);
+    const {
+      program: { inputIndex },
+    } = finalDebugStep;
 
-    const { program: { inputIndex } } = lastExecutedDebugStep;
+    // If there is no artifact, this is a P2PKH or custom unlocker debug error, for P2PKH the final verify can only occur
+    // when final CHECKSIG failed
+    // Note: due to P2PKHUnlocker implementation, this cannot happen in practice
+    if (!artifact) {
+      throw new FailedTransactionError(evaluationResult, getErrorBitauthUri(), inputIndex);
+    }
+
+    const frame = resolveFrame(artifact, finalDebugStep);
+    const requireStatement = frame.requires.find((message) => message.ip === finalExecutedVerifyIp);
 
     if (requireStatement) {
+      const callStack = buildCallStack(artifact, finalDebugStep, frame, requireStatement, sourcemapInstructionPointer);
+
       throw new FailedRequireError(
-        artifact, sourcemapInstructionPointer, requireStatement, inputIndex, getBitauthUri(template),
+        artifact,
+        sourcemapInstructionPointer,
+        requireStatement,
+        inputIndex,
+        getErrorBitauthUri(),
+        undefined,
+        frame,
+        callStack,
       );
     }
 
     throw new FailedTransactionEvaluationError(
-      artifact, sourcemapInstructionPointer, inputIndex, getBitauthUri(template), evaluationResult,
+      artifact,
+      sourcemapInstructionPointer,
+      inputIndex,
+      getErrorBitauthUri(),
+      evaluationResult,
+      frame,
     );
   }
 
   return fullDebugSteps;
 };
 
-type VM = AuthenticationVirtualMachine<
-ResolvedTransactionCommon,
-AuthenticationProgramCommon,
-AuthenticationProgramStateCommon
->;
-type Program = AuthenticationProgramCommon;
-type CreateProgramResult = { vm: VM, program: Program };
-
-// internal util. instantiates the virtual machine and compiles the template into a program
-const createProgram = (template: WalletTemplate): CreateProgramResult => {
-  const configuration = walletTemplateToCompilerConfiguration(template);
-  const vm = createVirtualMachineBch2025();
-  const compiler = createCompiler(configuration);
-
-  const scenarioGeneration = compiler.generateScenario({
-    debug: true,
-    lockingScriptId: undefined,
-    unlockingScriptId: 'unlock_lock',
-    scenarioId: 'evaluate_function',
-  });
-
-  if (typeof scenarioGeneration === 'string') {
-    throw new FailedTransactionError(scenarioGeneration, getBitauthUri(template));
-  }
-
-  if (typeof scenarioGeneration.scenario === 'string') {
-    throw new FailedTransactionError(scenarioGeneration.scenario, getBitauthUri(template));
-  }
-
-  return { vm, program: scenarioGeneration.scenario.program };
-};
-
 const logConsoleLogStatement = (
   log: LogEntry,
-  debugSteps: AuthenticationProgramStateCommon[],
-  artifact: Artifact,
+  decodedLogData: Array<string | bigint | boolean>,
+  sourceName: string,
+  inputIndex: number,
 ): void => {
-  let line = `${artifact.contractName}.cash:${log.line}`;
-  const decodedData = log.data.map((element) => {
-    if (typeof element === 'string') return element;
-
-    const debugStep = debugSteps.find((step) => step.ip === element.ip)!;
-    return decodeStackItem(element, debugStep.stack);
-  });
-  console.log(`${line} ${decodedData.join(' ')}`);
+  console.log(`[Input #${inputIndex}] ${sourceName}:${log.line} ${decodedLogData.join(' ')}`);
 };
 
-const decodeStackItem = (element: StackItem, stack: Uint8Array[]): any => {
+const decodeLogDataEntry = (
+  dataEntry: LogData,
+  reversedPriorDebugSteps: AuthenticationProgramStateCommon[],
+  vm: VM,
+  frameBytecode: string,
+): string | bigint | boolean => {
+  if (typeof dataEntry === 'string') return dataEntry;
+
+  const dataEntryDebugStep = reversedPriorDebugSteps.find(
+    (step) => step.ip === dataEntry.ip && getActiveBytecode(step.instructions) === frameBytecode,
+  );
+
+  if (!dataEntryDebugStep) {
+    throw new Error(`Should not happen: corresponding data entry debug step not found for entry at ip ${dataEntry.ip}`);
+  }
+
+  const transformedDebugStep = applyStackItemTransformations(dataEntry, dataEntryDebugStep, vm);
+  return decodeStackItem(dataEntry, transformedDebugStep.stack);
+};
+
+const applyStackItemTransformations = (
+  element: StackItem,
+  debugStep: AuthenticationProgramStateCommon,
+  vm: VM,
+): AuthenticationProgramStateCommon => {
+  if (!element.transformations) return debugStep;
+
+  const transformationsBytecode = asmToBytecode(element.transformations);
+  const transformationsAuthenticationInstructions = decodeAuthenticationInstructions(transformationsBytecode);
+
+  const transformationsStartState: AuthenticationProgramStateCommon = {
+    alternateStack: [...debugStep.alternateStack],
+    controlStack: [],
+    ip: 0,
+    lastCodeSeparator: -1,
+    metrics: {} as any,
+    stack: [...debugStep.stack],
+    operationCount: 0,
+    instructions: transformationsAuthenticationInstructions,
+    signedMessages: [],
+    program: { ...debugStep.program },
+    functionTable: debugStep.functionTable ?? {},
+    functionCount: debugStep.functionCount ?? 0,
+  };
+
+  const transformationsEndState = vm.stateEvaluate(transformationsStartState);
+
+  return transformationsEndState;
+};
+
+const decodeStackItem = (element: StackItem, stack: Uint8Array[]): string | bigint | boolean => {
   // Reversed since stack is in reverse order
   const stackItem = [...stack].reverse()[element.stackIndex];
 
@@ -184,9 +317,14 @@ const failedFinalVerify = (evaluationResult: string | true): evaluationResult is
 };
 
 const calculateCleanupSize = (instructions: Array<AuthenticationInstruction | undefined>): number => {
-  // OP_NIP is used for cleanup at the end of a function, OP_ENDIF and OP_ELSE are the end of branches
-  // We need to remove all of these to get to the actual last executed instruction of a function
-  const cleanupOpcodes = [Op.OP_ENDIF, Op.OP_NIP, Op.OP_ELSE];
+  // OP_NIP (or OP_DROP/OP_2DROP in optimised bytecode) is used for cleanup at the end of a function,
+  // OP_ENDIF and OP_ELSE are the end of branches. We need to remove all of these to get to the actual last
+  // executed instruction of a function
+  // Note that in the case where we re-add OP_1 because we cannot optimise the final explicit VERIFY into an implicit one
+  // (like when dealing with if-statements, or with CHECKLOCKTIMEVERIFY), it is impossible to run into an implicit final
+  // verify failure. That is why OP_1 does not need to be included in the cleanup opcodes.
+  // TODO: Perhaps we also do not need to add OP_DROP/OP_2DROP either, because they only occur together with OP_1
+  const cleanupOpcodes = [Op.OP_ENDIF, Op.OP_NIP, Op.OP_ELSE, Op.OP_DROP, Op.OP_2DROP];
 
   let cleanupSize = 0;
   for (const instruction of [...instructions].reverse()) {
@@ -203,10 +341,7 @@ const calculateCleanupSize = (instructions: Array<AuthenticationInstruction | un
 };
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-const logDebugSteps = (
-  debugSteps: AuthenticationProgramStateCommon[],
-  instructions: AuthenticationInstruction[],
-): void => {
+const logDebugSteps = (debugSteps: AuthenticationProgramStateCommon[], instructions: AuthenticationInstruction[]): void => {
   debugSteps.map((step) => {
     const opcode = instructions[step.ip] ? bytecodeToAsm(encodeAuthenticationInstruction(instructions[step.ip])) : 'null';
     console.warn(step.ip, opcode, step.stack, step.error);
@@ -227,3 +362,32 @@ const getFinalExecutedVerifyIp = (executedDebugSteps: AuthenticationProgramState
   const finalExecutedVerifyIp = finalExecutedNonCleanupStep.ip + 1;
   return finalExecutedVerifyIp;
 };
+
+// After debugging, we want to verify the full transaction to ensure it is valid (this catches any errors that are not
+// necessarily script errors)
+const verifyFullTransaction = (
+  vm: VM,
+  transaction: TransactionBch,
+  sourceOutputs: LibauthOutput[],
+  getErrorBitauthUri: () => string,
+): void => {
+  const verificationResult = vm.verify({ sourceOutputs, transaction });
+
+  if (typeof verificationResult === 'string') {
+    throw new FailedTransactionError(verificationResult, getErrorBitauthUri());
+  }
+};
+
+const isSignatureCheckWithoutVerify = (instruction: AuthenticationInstruction): boolean => {
+  return [Op.OP_CHECKSIG, Op.OP_CHECKMULTISIG, Op.OP_CHECKDATASIG].includes(instruction.opcode);
+};
+
+// Budgets that are counted per operation, so they can run out on the instruction a require statement ends in
+const RESOURCE_LIMIT_ERRORS: string[] = [
+  AuthenticationErrorBch2025Additions.excessiveOperationCost,
+  AuthenticationErrorBch2025Additions.excessiveHashing,
+  AuthenticationErrorCommon.exceededMaximumSignatureCheckCount,
+  AuthenticationErrorCommon.exceededMaximumOperationCount,
+];
+
+const isResourceLimitError = (error: string): boolean => RESOURCE_LIMIT_ERRORS.some((limit) => error.includes(limit));

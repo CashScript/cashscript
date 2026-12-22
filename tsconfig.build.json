@@ -1,15 +1,21 @@
 {
   "compilerOptions": {
     "target": "es2021",
-    "module": "esnext",
+    "module": "nodenext",
     "declaration": true,
-    "lib": ["es2021", "dom"],
-    "types": ["node", "jest"],
+    "lib": [
+      "es2023",
+      "dom"
+    ],
+    "types": [
+      "node",
+      "vitest/globals"
+    ],
     "sourceMap": true,
     "strict": true,
     "strictPropertyInitialization": false,
     "experimentalDecorators": true,
-    "moduleResolution": "node",
+    "moduleResolution": "nodenext",
     "resolveJsonModule": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
@@ -17,6 +23,6 @@
   "exclude": [
     "node_modules",
     "dist",
-    "**/dist-test",
+    "website",
   ],
 }

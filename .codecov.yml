@@ -2,3 +2,11 @@ ignore:
   - packages/cashc/src/grammar/
   - '**/test/'
   - examples/
+coverage:
+  status:
+    project:
+      default:
+        target: 85%
+    patch:
+      default:
+        target: 90%

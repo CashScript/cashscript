@@ -1,0 +1,59 @@
+{
+  "name": "@cashscript/chaingraph-provider",
+  "version": "0.14.1",
+  "private": true,
+  "description": "CashScript network provider for Chaingraph",
+  "keywords": [
+    "bitcoin cash",
+    "cashscript",
+    "cashtokens",
+    "chaingraph"
+  ],
+  "homepage": "https://cashscript.org",
+  "bugs": {
+    "url": "https://github.com/CashScript/cashscript/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/CashScript/cashscript.git"
+  },
+  "license": "MIT",
+  "author": "Rosco Kalis <roscokalis@gmail.com>",
+  "contributors": [
+    "PHCitizen",
+    "Mathieu Geukens <mr-zwets@protonmail.com>"
+  ],
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "type": "module",
+  "sideEffects": false,
+  "directories": {
+    "lib": "src",
+    "test": "test"
+  },
+  "scripts": {
+    "build": "pnpm clean && pnpm compile",
+    "clean": "rm -rf ./dist",
+    "compile": "tsc -p tsconfig.build.json",
+    "lint": "oxlint -c ../../.oxlintrc.json",
+    "prepack": "pnpm build",
+    "prepublishOnly": "pnpm test && pnpm lint",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@bitauth/libauth": "^3.1.0-next.8",
+    "chaingraph-ts": "^0.3.1"
+  },
+  "peerDependencies": {
+    "cashscript": "workspace:^"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "^5.1.2",
+    "cashscript": "workspace:^",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

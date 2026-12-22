@@ -27,17 +27,22 @@ npm install -g cashc
 ### Usage
 
 ```bash
-Usage: cashc [options] [source_file]
+Usage: cashc [options] <source_file>
+
+Arguments:
+  source_file                                  The source file to compile.
 
 Options:
-  -V, --version          Output the version number.
-  -o, --output <path>    Specify a file to output the generated artifact.
-  -h, --hex              Compile the contract to hex format rather than a full artifact.
-  -A, --asm              Compile the contract to ASM format rather than a full artifact.
-  -c, --opcount          Display the number of opcodes in the compiled bytecode.
-  -s, --size             Display the size in bytes of the compiled bytecode.
-  -f, --format <format>  Specify the format of the output. (choices: "json", "ts", default: "json")
-  -?, --help             Display help
+  -V, --version                                Output the version number.
+  -o, --output <path>                          Specify a file to output the generated artifact.
+  -h, --hex                                    Compile the contract to hex format rather than a full artifact.
+  -A, --asm                                    Compile the contract to ASM format rather than a full artifact.
+  -c, --opcount                                Display the number of opcodes in the compiled bytecode.
+  -s, --size                                   Display the size in bytes of the compiled bytecode.
+  -S, --skip-enforce-function-parameter-types  Do not enforce function parameter types.
+  -L, --skip-enforce-locktime-guard            Do not inject a tx.time guard when tx.locktime is used.
+  -f, --format <format>                        Specify the format of the output. (choices: "json", "ts", default: "json")
+  -?, --help                                   Display help
 ```
 
 ## The CashScript SDK
@@ -64,24 +69,33 @@ Using the CashScript SDK, you can import contract artifact files, create new ins
   import P2PKH from './p2pkh-artifact.json' with { type: 'json' };
 
   // Instantiate a network provider for CashScript's network operations
-  const provider = new ElectrumNetworkProvider('mainnet');
+  const provider = new ElectrumNetworkProvider('chipnet');
 
   // Create a new P2PKH contract with constructor arguments: { pkh: pkh }
-  const contract = new Contract(P2PKH, [pkh], provider);
+  const contract = new Contract(P2PKH, [pkh], {provider});
 
-  // Get contract balance & output address + balance
+  // Fetch contract utxos
+  const contractUtxos = await contract.getUtxos();
+
+  // Log contract output address + contract utxos
   console.log('contract address:', contract.address);
-  console.log('contract balance:', await contract.getBalance());
+  console.log('contract utxos', contractUtxos);
 
+  // Specify the contract UTXO
+  const selectedContractUtxo = contractUtxos[0]
+
+  // Start building the transaction
   // Call the spend function with the owner's signature
   // And use it to send 0. 000 100 00 BCH back to the contract's address
-  const txDetails = await contract.functions
-    .spend(pk, new SignatureTemplate(keypair))
-    .to(contract.address, 10000)
+  const txDetails = await new TransactionBuilder({ provider })
+    .addInput(selectedContractUtxo, contract.unlock.spend(new SignatureTemplate(keypair)))
+    .addOutput({
+      to: contract.address,
+      amount: 10000n
+    })
     .send();
 
   console.log(txDetails);
-...
 ```
 
 ## Examples
@@ -92,12 +106,12 @@ The "Hello World" of CashScript contracts is defining the P2PKH pattern inside a
 
 ### Running the examples
 
-To run the examples, clone this repository and navigate to the `examples/` directory. Since the examples depend on the SDK, be sure to run `npm install` or `yarn` inside the `examples/` directory, which installs all required packages.
+To run the examples, clone this repository and navigate to the `examples/` directory. The examples are part of this repository's [pnpm](https://pnpm.io/) workspace and use the local version of the SDK, so be sure to run `pnpm install` inside the `examples/` directory, which installs all required packages and builds the SDK.
 
 ```bash
 git clone git@github.com:CashScript/cashscript.git
 cd cashscript/examples
-npm install
+pnpm install
 ```
 
 All `.ts` files in the [`examples/`](/examples) directory can then be executed with `tsx`.

@@ -1,10 +1,15 @@
 {
   "extends": "../../tsconfig.build.json",
-
   "compilerOptions": {
+    "rootDir": "./src",
     "outDir": "./dist",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "types": [
+      "node",
+      "vitest/globals"
+    ]
   },
-
   "include": [
     "src/**/*",
   ],

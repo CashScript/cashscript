@@ -9,7 +9,7 @@ It can be difficult to fully grasp the intricacies of time locks, so if you're s
 
 
 ### tx.time
-`tx.time` is used to create *absolute* time locks. The value of `tx.time` can either represent the block number of the spending transaction or its timestamp. When comparing it with values below `500,000,000`, it is treated as a blocknumber, while higher values are treated as a timestamp.
+`tx.time` is used to create an *absolute* time lock on the transaction. The value of `tx.time` can either represent the block number of the spending transaction or its timestamp. When comparing it with values below `500,000,000`, it is treated as a blocknumber, while higher values are treated as a timestamp.
 
 `tx.time` corresponds to the `nLocktime` field of the current transaction using the `OP_CHECKLOCKTIMEVERIFY` opcode. Because of this `tx.time` can only be used in the following way:
 
@@ -21,22 +21,22 @@ require(tx.time >= <expression>);
 To access the value of the `nLocktime` field for assignment, use the `tx.locktime` introspection variable.
 :::
 
-Because of the way time locks work, **a corresponding time lock needs to be added to the transaction**. The CashScript SDK automatically sets this *transaction level* time lock to the most recent block number, as this is the most common use case. If you need to use a different block number or timestamp, this should be passed into the CashScript SDK using the [`withTime()`][withTime()] function. If the default matches your use case, **no additional actions are required**.
+Because of the way time locks work, **a corresponding time lock needs to be added to the transaction**. This can be done with the CashScript SDK by calling [`setLocktime()`][setLocktime()] on the `TransactionBuilder` instance.
 
-### tx.age
-`tx.age` is used to create *relative* time locks. The value of `tx.age` can either represent a number of blocks, or a number of *chunks*, which are 512 seconds. The corresponding *transaction level* time lock determines which of the two options is used.
+### this.age
+`this.age` creates a *relative* time lock on a UTXO: a plain number represents blocks (up to 65535), while setting the BIP68 type flag (bit 22) represents 512-second *chunks*. The input's `nSequence` must use the same type.
 
-`tx.age` corresponds to the `nSequence` field of the current *UTXO* using the `OP_CHECKSEQUENCEVERIFY` opcode. Because of this `tx.age` can only be used in the following way:
+`this.age` corresponds to the `nSequence` field of the current evaluated *UTXO* using the `OP_CHECKSEQUENCEVERIFY` opcode. Because of this `this.age` can only be used in the following way:
 
 ```solidity
-require(tx.age >= <expression>);
+require(this.age >= <expression>);
 ```
 
 :::note
-To access the value of the `nSequence` field for assignment, use the `tx.inputs[i].sequenceNumber` introspection variable.
+To access the value of the `nSequence` field for variable assignment, use the [`sequenceNumber` introspection variable](#txinputsisequencenumber).
 :::
 
-Because of the way time locks work, **a corresponding time lock needs to be added to the transaction**. This can be done in the CashScript SDK using the [`withAge()`][withAge()] function. However, the value passed into this function will always be treated as a number of blocks, so **it is currently not supported to use `tx.age` as a number of second chunks**.
+Because of the way time locks work, **a corresponding `sequence` must be passed explicitly** via [`addInput()`][addInput()] (the default `0xfffffffe` disables relative time locks). It maps directly to the input's raw `nSequence`: plain numbers for blocks, or with bit 22 set for 512-second chunks.
 
 ## Introspection variables
 Introspection functionality is used to create *covenant* contracts. Covenants are a technique used to put constraints on spending the money inside a smart contract. The main use case of this is limiting the addresses where money can be sent and the amount sent. To explore the possible uses of covenants inside smart contracts, read the [CashScript Covenants Guide][covenants-guide].
@@ -71,7 +71,13 @@ int tx.locktime
 Represents the `nLocktime` field of the transaction. This is similar to the [`tx.time`][tx.time] global variable but `tx.time` can only be used in `require` statements, not for variable declaration.
 
 :::tip
- The use case for `tx.locktime` is to read the `nLocktime` value and add to the local state. Example usage for this is demonstrated in the [Sablier example](/docs/guides/covenants#keeping-local-state-in-nfts).
+ The use case for `tx.locktime` is to read the `nLocktime` value and add to the local state. Example usage for this is demonstrated in the [Sablier example](/docs/design/covenants#keeping-local-state-in-nfts).
+:::
+
+Using `tx.locktime` in a contract requires a non-final sequence number on the spending input. A `require(tx.time >= ...)` check enforces a non-final sequence number. As a safety measure, the CashScript compiler automatically injects a check for this when no such check is present.
+
+:::info
+The automatically injected check uses a synthetic `require(tx.time >= tx.locktime, "Using tx.locktime requires a non-final sequence number on the spending input.")`. This automatically enforces a non-final sequence number when `tx.locktime` is used.
 :::
 
 ### tx.inputs
@@ -124,17 +130,17 @@ Represents the outpoint index where a specific input was initially locked.
 int tx.inputs[i].sequenceNumber
 ```
 
-Represents the `nSequence` number of a specific input.
+Represents the `nSequence` number of a specific input. This value of the input's `sequenceNumber` is only consensus-enforced as a relative timelock when using transaction version 2.
 
 #### tx.inputs[i].tokenCategory
 ```solidity
 bytes tx.inputs[i].tokenCategory
 ```
 
-Represents the `tokenCategory` of a specific input. Returns 0 when that specific input contains no tokens. When the input contains an NFT with a capability, the 32-byte `tokenCategory` is concatenated together with `0x01` for a mutable NFT and `0x02` for a minting NFT.
+Represents the `tokenCategory` of a specific input. Returns `0x` when that specific input contains no tokens. When the input contains an NFT with a capability, the 32-byte `tokenCategory` is concatenated together with `0x01` for a mutable NFT and `0x02` for a minting NFT.
 
-:::note
-The `tokenCategory` is returned in the original unreversed order. Explorers and wallets change the byte order by default but for CashScript you need to be careful to use the unreversed order.
+:::caution
+The `tokenCategory` introspection variable returns the tokenCategory in the original unreversed order, this is unlike wallets and explorers which use the reversed byte-order. So be careful about the byte-order of `tokenCategory` when working with BCH smart contracts.
 :::
 
 #### tx.inputs[i].nftCommitment
@@ -149,7 +155,7 @@ Represents the NFT commitment data of a specific input.
 int tx.inputs[i].tokenAmount
 ```
 
-Represents the amount of fungible tokens of a specific input.
+Represents the amount of fungible tokens of a specific input. Maximum size for a `tokenAmount` is a 64-bit integer.
 
 ### tx.outputs
 Represents the list of outputs of the evaluated transaction. This is an array, and cannot be used on itself. You need to access an output with a specific index and specify the properties you want to access.
@@ -175,30 +181,30 @@ bytes tx.outputs[i].lockingBytecode
 
 Represents the locking bytecode (`scriptPubKey`) of a specific output.
 
-#### tx.output[i].tokenCategory
+#### tx.outputs[i].tokenCategory
 ```solidity
-bytes tx.output[i].tokenCategory
+bytes tx.outputs[i].tokenCategory
 ```
 
-Represents the `tokenCategory` of a specific output. Returns 0 when that specific output contains no tokens. When the output contains an NFT with a capability, the 32-byte `tokenCategory` is concatenated together with `0x01` for a mutable NFT and `0x02` for a minting NFT.
+Represents the `tokenCategory` of a specific output. Returns `0x` when that specific output contains no tokens. When the output contains an NFT with a capability, the 32-byte `tokenCategory` is concatenated together with `0x01` for a mutable NFT and `0x02` for a minting NFT.
 
-:::note
-The `tokenCategory` is returned in the original unreversed order. Explorers and wallets change the byte order by default but for CashScript you need to be careful to use the unreversed order.
+:::caution
+The `tokenCategory` introspection variable returns the tokenCategory in the original unreversed order, this is unlike wallets and explorers which use the reversed byte-order. So be careful about the byte-order of `tokenCategory` when working with BCH smart contracts.
 :::
 
-#### tx.output[i].nftCommitment
+#### tx.outputs[i].nftCommitment
 ```solidity
-bytes tx.output[i].nftCommitment
+bytes tx.outputs[i].nftCommitment
 ```
 
 Represents the NFT commitment data of a specific output.
 
-#### tx.output[i].tokenAmount
+#### tx.outputs[i].tokenAmount
 ```solidity
-int tx.output[i].tokenAmount
+int tx.outputs[i].tokenAmount
 ```
 
-Represents the amount of fungible tokens of a specific output.
+Represents the amount of fungible tokens of a specific output. Maximum size for a `tokenAmount` is a 64-bit integer.
 
 ## Constructing locking bytecode
 One of the main use cases of covenants is enforcing transaction outputs (where money is sent). To assist with enforcing these outputs, there is a number of `LockingBytecode` objects that can be instantiated. These locking bytecodes can then be compared to the locking bytecodes of transaction outputs.
@@ -206,7 +212,7 @@ One of the main use cases of covenants is enforcing transaction outputs (where m
 #### Example
 ```solidity
 bytes25 lockingBytecode = new LockingBytecodeP2PKH(pkh);
-int value = 10000;
+int value = 10_000;
 require(tx.outputs[0].lockingBytecode == lockingBytecode);
 require(tx.outputs[0].value == value);
 ```
@@ -241,7 +247,11 @@ Creates new P2SH32 locking bytecode for the script hash, where `scriptHash` is t
 new LockingBytecodeNullData(bytes[] chunks): bytes
 ```
 
-Creates new OP_RETURN locking bytecode with `chunks` as its OP_RETURN data.
+Creates new OP_RETURN locking bytecode with `chunks` as its OP_RETURN data. Each chunk is pushed the same way as in the SDK's `addOpReturnOutput()`: with `OP_PUSHDATA1` for empty chunks and chunks of 76-255 bytes, and with a direct push for chunks of 1-75 bytes. Chunks larger than 255 bytes are not supported: they cause a compile error when their size is known at compile time, and fail the contract's execution otherwise.
+
+:::note
+`LockingBytecodeNullData` outputs are provably unspendable, so any BCH sent there would be burned. For these outputs no dust-minimum is enforced so often `LockingBytecodeNullData` outputs have 0 BCH on them.
+:::
 
 ## Globally available units
 
@@ -264,7 +274,9 @@ require(1 bitcoin == 1e8);
 The units `seconds`, `minutes`, `hours`, `days` and `weeks` can be used to denote time.
 
 :::caution
-Be careful when using these units in precise calendar calculations though, because not every year equals 365 days and not even every minute has 60 seconds because of [leap seconds](https://en.wikipedia.org/wiki/Leap_second).
+Time units convert to seconds, not what time locks take: `require(tx.time >= 2 hours)` checks block height 7200, and `require(this.age >= 30 days)` does not enforce 30 days. Write time locks in blocks (~144 per day).
+
+Also note these units are fixed multiples and do not account for leap years or [leap seconds](https://en.wikipedia.org/wiki/Leap_second).
 :::
 
 #### Example
@@ -277,7 +289,7 @@ require(1 weeks == 7 days);
 ```
 
 [bip68]: https://github.com/bitcoin/bips/blob/master/bip-0068.mediawiki
-[withAge()]: /docs/sdk/transactions#withage
-[withTime()]: /docs/sdk/transactions#withtime
-[covenants-guide]: /docs/guides/covenants
+[addInput()]: /docs/sdk/transaction-builder#addinput
+[setLocktime()]: /docs/sdk/transaction-builder#setlocktime
+[covenants-guide]: /docs/design/covenants
 [tx.time]: #txtime

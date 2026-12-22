@@ -1,127 +1,192 @@
-import { binToHex } from '@bitauth/libauth';
+import { binToHex, hexToBin, isHex } from '@bitauth/libauth';
 import { sha256 } from '@cashscript/utils';
-import {
-  ElectrumCluster,
-  ElectrumTransport,
-  ClusterOrder,
-  RequestResponse,
-} from 'electrum-cash';
-import { Utxo, Network } from '../interfaces.js';
+import { ElectrumClient, type RequestResponse, type ElectrumClientEvents } from '@electrum-cash/network';
+import { SpendableUtxo, Network } from '../interfaces.js';
 import NetworkProvider from './NetworkProvider.js';
 import { addressToLockScript } from '../utils.js';
+import {
+  NetworkProviderMissingInputsError,
+  NetworkProviderMempoolConflictError,
+  NetworkProviderTransactionAlreadySubmittedError,
+  NetworkProviderAbsoluteTimelockError,
+  NetworkProviderRelativeTimelockError,
+} from './errors.js';
 
+interface OptionsBase {
+  manualConnectionManagement?: boolean;
+}
+
+interface CustomHostNameOptions extends OptionsBase {
+  hostname: string;
+}
+
+interface CustomElectrumOptions extends OptionsBase {
+  electrum: ElectrumClient<ElectrumClientEvents>;
+}
+
+type Options = OptionsBase | CustomHostNameOptions | CustomElectrumOptions;
+
+// Electrum protocol 1.5.0 introduced both the `include_tokens` filter on blockchain.scripthash.listunspent
+// and blockchain.headers.get_tip, so this is the lowest version the provider's requests are defined for.
+const ELECTRUM_PROTOCOL_VERSION = '1.5.0';
+
+/**
+ * A `NetworkProvider` implementation backed by an Electrum Cash server. By default it manages
+ * its own connection lifecycle, connecting on demand and disconnecting when idle; for long-lived
+ * clients, pass `manualConnectionManagement: true` and call `connect` / `disconnect` explicitly.
+ */
 export default class ElectrumNetworkProvider implements NetworkProvider {
-  private electrum: ElectrumCluster;
+  private electrum: ElectrumClient<ElectrumClientEvents>;
   private concurrentRequests: number = 0;
+  private manualConnectionManagement: boolean;
 
+  /**
+   * Create a new ElectrumNetworkProvider.
+   *
+   * @param network - The BCH network to connect to. Defaults to `Network.MAINNET`.
+   * @param options - Optional hostname, pre-configured `ElectrumClient`, and/or
+   *   `manualConnectionManagement` flag.
+   */
   constructor(
     public network: Network = Network.MAINNET,
-    electrum?: ElectrumCluster,
-    private manualConnectionManagement?: boolean,
+    options: Options = {},
   ) {
-    // If a custom Electrum Cluster is passed, we use it instead of the default.
-    if (electrum) {
-      this.electrum = electrum;
-      return;
-    }
+    this.electrum = this.instantiateElectrumClient(network, options);
+    this.manualConnectionManagement = options?.manualConnectionManagement ?? false;
+  }
 
-    if (network === Network.MAINNET) {
-      // Initialise a 2-of-3 Electrum Cluster with 6 reliable hardcoded servers
-      // using the first three servers as "priority" servers
-      this.electrum = new ElectrumCluster('CashScript Application', '1.4.1', 2, 3, ClusterOrder.PRIORITY);
-      this.electrum.addServer('bch.imaginary.cash', 50004, ElectrumTransport.WSS.Scheme, false);
-      this.electrum.addServer('blackie.c3-soft.com', 50004, ElectrumTransport.WSS.Scheme, false);
-      this.electrum.addServer('electroncash.de', 60002, ElectrumTransport.WSS.Scheme, false);
-      this.electrum.addServer('electroncash.dk', 50004, ElectrumTransport.WSS.Scheme, false);
-      this.electrum.addServer('bch.loping.net', 50004, ElectrumTransport.WSS.Scheme, false);
-      this.electrum.addServer('electrum.imaginary.cash', 50004, ElectrumTransport.WSS.Scheme, false);
-    } else if (network === Network.TESTNET3) {
-      // Initialise a 1-of-2 Electrum Cluster with 2 hardcoded servers
-      this.electrum = new ElectrumCluster('CashScript Application', '1.4.1', 1, 2, ClusterOrder.PRIORITY);
-      this.electrum.addServer('blackie.c3-soft.com', 60004, ElectrumTransport.WSS.Scheme, false);
-      this.electrum.addServer('electroncash.de', 60004, ElectrumTransport.WSS.Scheme, false);
-      // this.electrum.addServer('bch.loping.net', 60004, ElectrumTransport.WSS.Scheme, false);
-      // this.electrum.addServer('testnet.imaginary.cash', 50004, ElectrumTransport.WSS.Scheme);
-    } else if (network === Network.TESTNET4) {
-      this.electrum = new ElectrumCluster('CashScript Application', '1.4.1', 1, 1, ClusterOrder.PRIORITY);
-      this.electrum.addServer('testnet4.imaginary.cash', 50004, ElectrumTransport.WSS.Scheme, false);
-    } else if (network === Network.CHIPNET) {
-      this.electrum = new ElectrumCluster('CashScript Application', '1.4.1', 1, 1, ClusterOrder.PRIORITY);
-      this.electrum.addServer('chipnet.imaginary.cash', 50004, ElectrumTransport.WSS.Scheme, false);
-    } else {
-      throw new Error(`Tried to instantiate an ElectrumNetworkProvider for unsupported network ${network}`);
+  private instantiateElectrumClient(network: Network, options: Options): ElectrumClient<ElectrumClientEvents> {
+    if ('electrum' in options) return options.electrum;
+    const server = 'hostname' in options ? options.hostname : this.getServerForNetwork(network);
+    return new ElectrumClient('CashScript Application', ELECTRUM_PROTOCOL_VERSION, server);
+  }
+
+  // Get Electrum server based on network
+  private getServerForNetwork(network: Network): string {
+    switch (network) {
+      case Network.MAINNET:
+        return 'bch.imaginary.cash';
+      case Network.TESTNET3:
+        return 'testnet.imaginary.cash';
+      case Network.TESTNET4:
+        return 'testnet4.imaginary.cash';
+      case Network.CHIPNET:
+        return 'chipnet.bch.ninja';
+      default:
+        throw new Error(`Unsupported network: ${network}`);
     }
   }
 
-  async getUtxos(address: string): Promise<Utxo[]> {
-    const scripthash = addressToElectrumScriptHash(address);
+  async getUtxos(address: string): Promise<SpendableUtxo[]> {
+    const lockingBytecode = addressToLockScript(address);
+    return this.getUtxosForLockingBytecode(lockingBytecode);
+  }
 
+  async getUtxosForLockingBytecode(lockingBytecode: Uint8Array | string): Promise<SpendableUtxo[]> {
+    if (typeof lockingBytecode === 'string' && !isHex(lockingBytecode)) {
+      throw new Error(`Invalid locking bytecode: ${lockingBytecode} is not a valid hex string`);
+    }
+
+    const lockingBytecodeBin = typeof lockingBytecode === 'string' ? hexToBin(lockingBytecode) : lockingBytecode;
+    const scriptHash = lockingBytecodeToElectrumScriptHash(lockingBytecodeBin);
     const filteringOption = 'include_tokens';
-    const result = await this.performRequest('blockchain.scripthash.listunspent', scripthash, filteringOption) as ElectrumUtxo[];
+    const result = (await this.performRequest(
+      'blockchain.scripthash.listunspent',
+      scriptHash,
+      filteringOption,
+    )) as ElectrumUtxo[];
 
     const utxos = result.map((utxo) => ({
       txid: utxo.tx_hash,
       vout: utxo.tx_pos,
       satoshis: BigInt(utxo.value),
-      token: utxo.token_data ? {
-        ...utxo.token_data,
-        amount: BigInt(utxo.token_data.amount),
-      } : undefined,
+      lockingBytecode: binToHex(lockingBytecodeBin),
+      token: utxo.token_data
+        ? {
+            ...utxo.token_data,
+            amount: BigInt(utxo.token_data.amount),
+          }
+        : undefined,
     }));
 
     return utxos;
   }
 
   async getBlockHeight(): Promise<number> {
-    const { height } = await this.performRequest('blockchain.headers.subscribe') as BlockHeader;
+    const { height } = (await this.performRequest('blockchain.headers.get_tip')) as BlockHeader;
     return height;
   }
 
   async getRawTransaction(txid: string): Promise<string> {
-    return await this.performRequest('blockchain.transaction.get', txid) as string;
+    return (await this.performRequest('blockchain.transaction.get', txid)) as string;
   }
 
   async sendRawTransaction(txHex: string): Promise<string> {
-    return await this.performRequest('blockchain.transaction.broadcast', txHex) as string;
-  }
-
-  async connectCluster(): Promise<void[]> {
     try {
-      return await this.electrum.startup();
-    } catch (e) {
-      return [];
+      return (await this.performRequest('blockchain.transaction.broadcast', txHex)) as string;
+    } catch (e: any) {
+      const errorMessage = e.message ?? String(e);
+      throw classifyNetworkProviderError(errorMessage);
     }
   }
 
-  async disconnectCluster(): Promise<boolean[]> {
-    return this.electrum.shutdown();
+  /**
+   * Manually open the underlying Electrum connection. Only allowed when the provider was created
+   * with `manualConnectionManagement: true`.
+   *
+   * @throws If manual connection management is disabled.
+   */
+  async connect(): Promise<void> {
+    if (!this.manualConnectionManagement) {
+      throw new Error('Manual connection management is disabled');
+    }
+
+    return this.electrum.connect();
   }
 
-  async performRequest(
-    name: string,
-    ...parameters: (string | number | boolean)[]
-  ): Promise<RequestResponse> {
-    // Only connect the cluster when no concurrent requests are running
+  /**
+   * Manually close the underlying Electrum connection. Only allowed when the provider was created
+   * with `manualConnectionManagement: true`.
+   *
+   * @throws If manual connection management is disabled.
+   * @returns Whether the connection was disconnected successfully.
+   */
+  async disconnect(): Promise<boolean> {
+    if (!this.manualConnectionManagement) {
+      throw new Error('Manual connection management is disabled');
+    }
+
+    return this.electrum.disconnect();
+  }
+
+  /**
+   * Perform an arbitrary Electrum JSON-RPC request against the underlying server. Automatically
+   * manages the connection lifecycle unless `manualConnectionManagement` was set.
+   *
+   * @param name - The Electrum method name (e.g. `blockchain.transaction.get`).
+   * @param parameters - Parameters passed to the method.
+   * @returns The raw Electrum server response.
+   */
+  async performRequest(name: string, ...parameters: (string | number | boolean)[]): Promise<RequestResponse> {
+    // Only connect the electrum client when no concurrent requests are running
     if (this.shouldConnect()) {
-      this.connectCluster();
+      await this.electrum.connect();
     }
 
     this.concurrentRequests += 1;
-
-    await this.electrum.ready();
 
     let result;
     try {
       result = await this.electrum.request(name, ...parameters);
     } finally {
-      // Always disconnect the cluster, also if the request fails
+      this.concurrentRequests -= 1;
+
+      // Always disconnect the electrum client, also if the request fails
       // as long as no other concurrent requests are running
       if (this.shouldDisconnect()) {
-        await this.disconnectCluster();
+        await this.electrum.disconnect();
       }
     }
-
-    this.concurrentRequests -= 1;
 
     if (result instanceof Error) throw result;
 
@@ -136,7 +201,7 @@ export default class ElectrumNetworkProvider implements NetworkProvider {
 
   private shouldDisconnect(): boolean {
     if (this.manualConnectionManagement) return false;
-    if (this.concurrentRequests !== 1) return false;
+    if (this.concurrentRequests !== 0) return false;
     return true;
   }
 }
@@ -161,25 +226,42 @@ interface BlockHeader {
   hex: string;
 }
 
-/**
- * Helper function to convert an address to an electrum-cash compatible scripthash.
- * This is necessary to support electrum versions lower than 1.4.3, which do not
- * support addresses, only script hashes.
- *
- * @param address Address to convert to an electrum scripthash
- *
- * @returns The corresponding script hash in an electrum-cash compatible format
- */
-function addressToElectrumScriptHash(address: string): string {
-  // Retrieve locking script
-  const lockScript = addressToLockScript(address);
+const MISSING_INPUTS_PATTERNS = ['Missing inputs', 'bad-txns-inputs-missingorspent', 'bad-txns-inputs-spent'];
 
-  // Hash locking script
-  const scriptHash = sha256(lockScript);
+const MEMPOOL_CONFLICT_PATTERNS = ['txn-mempool-conflict'];
 
-  // Reverse scripthash
+const ALREADY_SUBMITTED_PATTERNS = ['transaction already in block chain', 'txn-already-known', 'txn-already-in-mempool'];
+
+const ABSOLUTE_TIMELOCK_PATTERNS = ['bad-txns-nonfinal'];
+
+const RELATIVE_TIMELOCK_PATTERNS = ['non-BIP68-final'];
+
+function classifyNetworkProviderError(errorMessage: string): Error {
+  if (MISSING_INPUTS_PATTERNS.some((pattern) => errorMessage.includes(pattern))) {
+    return new NetworkProviderMissingInputsError(errorMessage);
+  }
+
+  if (MEMPOOL_CONFLICT_PATTERNS.some((pattern) => errorMessage.includes(pattern))) {
+    return new NetworkProviderMempoolConflictError(errorMessage);
+  }
+
+  if (ALREADY_SUBMITTED_PATTERNS.some((pattern) => errorMessage.includes(pattern))) {
+    return new NetworkProviderTransactionAlreadySubmittedError(errorMessage);
+  }
+
+  if (ABSOLUTE_TIMELOCK_PATTERNS.some((pattern) => errorMessage.includes(pattern))) {
+    return new NetworkProviderAbsoluteTimelockError(errorMessage);
+  }
+
+  if (RELATIVE_TIMELOCK_PATTERNS.some((pattern) => errorMessage.includes(pattern))) {
+    return new NetworkProviderRelativeTimelockError(errorMessage);
+  }
+
+  return new Error(errorMessage);
+}
+
+function lockingBytecodeToElectrumScriptHash(lockingBytecode: Uint8Array): string {
+  const scriptHash = sha256(lockingBytecode);
   scriptHash.reverse();
-
-  // Return scripthash as a hex string
   return binToHex(scriptHash);
 }

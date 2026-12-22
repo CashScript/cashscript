@@ -1,21 +1,37 @@
-import { type Transaction } from '@bitauth/libauth';
+import { AuthenticationProgramStateResourceLimits, type Transaction } from '@bitauth/libauth';
 import type { NetworkProvider } from './network/index.js';
 import type SignatureTemplate from './SignatureTemplate.js';
+import { Contract } from './Contract.js';
+import { AbiFunction } from '@cashscript/utils';
+import { FunctionArgument } from './Argument.js';
 
 export interface Utxo {
   txid: string;
   vout: number;
   satoshis: bigint;
   token?: TokenDetails;
+  lockingBytecode?: string;
 }
 
-export interface UnlockableUtxo extends Utxo {
+export interface SpendableUtxo extends Utxo {
+  lockingBytecode: string;
+}
+
+export interface UnlockableUtxo extends SpendableUtxo {
   unlocker: Unlocker;
   options?: InputOptions;
 }
 
+export interface StandardUnlockableUtxo extends UnlockableUtxo {
+  unlocker: StandardUnlocker;
+}
+
 export function isUnlockableUtxo(utxo: Utxo): utxo is UnlockableUtxo {
   return 'unlocker' in utxo;
+}
+
+export function isStandardUnlockableUtxo(utxo: UnlockableUtxo): utxo is StandardUnlockableUtxo {
+  return isStandardUnlocker(utxo.unlocker);
 }
 
 export interface InputOptions {
@@ -26,19 +42,43 @@ export interface GenerateUnlockingBytecodeOptions {
   transaction: Transaction;
   sourceOutputs: LibauthOutput[];
   inputIndex: number;
+  usePlaceholderSignatures?: boolean;
 }
 
 export interface Unlocker {
-  generateLockingBytecode: () => Uint8Array;
   generateUnlockingBytecode: (options: GenerateUnlockingBytecodeOptions) => Uint8Array;
 }
 
-export interface UtxoP2PKH extends Utxo {
+export interface ContractUnlocker extends Unlocker {
+  contract: Contract;
+  params: FunctionArgument[];
+  abiFunction: AbiFunction;
+}
+
+export interface P2PKHUnlocker extends Unlocker {
   template: SignatureTemplate;
 }
 
-export function isUtxoP2PKH(utxo: Utxo): utxo is UtxoP2PKH {
-  return 'template' in utxo;
+export type StandardUnlocker = ContractUnlocker | P2PKHUnlocker;
+
+export type PlaceholderP2PKHUnlocker = Unlocker & { placeholder: true; lockingBytecode: string };
+
+export type ContractFunctionUnlocker = (...args: FunctionArgument[]) => ContractUnlocker;
+
+export function isContractUnlocker(unlocker: Unlocker): unlocker is ContractUnlocker {
+  return 'contract' in unlocker;
+}
+
+export function isP2PKHUnlocker(unlocker: Unlocker): unlocker is P2PKHUnlocker {
+  return 'template' in unlocker;
+}
+
+export function isStandardUnlocker(unlocker: Unlocker): unlocker is StandardUnlocker {
+  return isContractUnlocker(unlocker) || isP2PKHUnlocker(unlocker);
+}
+
+export function isPlaceholderUnlocker(unlocker: Unlocker): unlocker is PlaceholderP2PKHUnlocker {
+  return 'placeholder' in unlocker;
 }
 
 export interface Recipient {
@@ -51,6 +91,24 @@ export interface Output {
   to: string | Uint8Array;
   amount: bigint;
   token?: TokenDetails;
+}
+
+export interface BchChangeOutputOptions {
+  to: string | Uint8Array;
+  feeRate: number;
+}
+
+export interface TokenChangeOutputOptions {
+  category: string;
+  to: string | Uint8Array;
+}
+
+export interface BitauthTemplateOptions {
+  /**
+   * Whether to embed private keys from contract `SignatureTemplate` arguments so bytecode can be
+   * edited in-place in Bitauth IDE. Defaults to `false`, embedding the generated signatures instead.
+   */
+  includePrivateKeys?: boolean;
 }
 
 export interface TokenDetails {
@@ -88,7 +146,7 @@ export enum SignatureAlgorithm {
   SCHNORR = 0x01,
 }
 
-export enum HashType {
+export enum SighashType {
   SIGHASH_ALL = 0x01,
   SIGHASH_NONE = 0x02,
   SIGHASH_SINGLE = 0x03,
@@ -110,14 +168,28 @@ export const Network = {
 
 export type Network = (typeof Network)[keyof typeof Network];
 
+export const VmTarget = {
+  BCH_2023_05: literal('BCH_2023_05'),
+  BCH_2025_05: literal('BCH_2025_05'),
+  BCH_2026_05: literal('BCH_2026_05'),
+  BCH_SPEC: literal('BCH_SPEC'),
+};
+
+export type VmTarget = (typeof VmTarget)[keyof typeof VmTarget];
+
 export interface TransactionDetails extends Transaction {
   txid: string;
   hex: string;
 }
 
-export interface ContractOptions {
-  provider?: NetworkProvider,
-  addressType?: AddressType,
+export interface ContractOptions<TContractType extends ContractType = ContractType> {
+  provider: NetworkProvider;
+  contractType?: TContractType;
 }
 
+export type ContractType = 'p2sh20' | 'p2sh32' | 'p2s';
 export type AddressType = 'p2sh20' | 'p2sh32';
+
+export type VmResourceUsage = AuthenticationProgramStateResourceLimits['metrics'] & {
+  requiredPaddingBytes: number;
+};

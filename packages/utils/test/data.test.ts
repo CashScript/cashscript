@@ -2,9 +2,11 @@ import { hexToBin, VmNumberError } from '@bitauth/libauth';
 import {
   decodeBool,
   decodeInt,
+  decodeIntFromFixedBytes,
   decodeString,
   encodeBool,
   encodeInt,
+  encodeIntAsFixedBytes,
   encodeString,
   placeholder,
 } from '../src/index.js';
@@ -60,6 +62,7 @@ describe('data utils', () => {
       expect(decodeInt(hexToBin('e803'))).toEqual(1000n);
       expect(decodeInt(hexToBin('e883'))).toEqual(BigInt(-1000));
       expect(decodeInt(hexToBin('00407a10f35a'))).toEqual(100000000000000n);
+      expect(decodeInt(hexToBin('00000000000000000001'))).toEqual(4722366482869645213696n);
     });
 
     it('should throw if the integer is not minimally encoded', () => {
@@ -71,8 +74,22 @@ describe('data utils', () => {
 
     it('should throw if the integer is too large', () => {
       const expectedError = VmNumberError.outOfRange;
-      expect(() => decodeInt(hexToBin('00000000000000000001'))).toThrow(expectedError);
+      expect(() => decodeInt(hexToBin('00000000000000000001'), 8)).toThrow(expectedError);
       expect(() => decodeInt(hexToBin('000001'), 2)).toThrow(expectedError);
+    });
+  });
+
+  describe('decodeIntFromFixedBytes()', () => {
+    it('should round-trip fixed-width encoded integers', () => {
+      expect(decodeIntFromFixedBytes(encodeIntAsFixedBytes(0n, 4), 4)).toEqual(0n);
+      expect(decodeIntFromFixedBytes(encodeIntAsFixedBytes(1n, 4), 4)).toEqual(1n);
+      expect(decodeIntFromFixedBytes(encodeIntAsFixedBytes(-1000n, 4), 4)).toEqual(-1000n);
+      expect(decodeIntFromFixedBytes(encodeIntAsFixedBytes(4722366482869645213696n, 16))).toEqual(4722366482869645213696n);
+      expect(decodeIntFromFixedBytes(hexToBin('00000080'))).toEqual(0n);
+    });
+
+    it('should throw when byteLength does not match', () => {
+      expect(() => decodeIntFromFixedBytes(encodeIntAsFixedBytes(1n, 4), 8)).toThrow('Expected 8 bytes, got 4');
     });
   });
 

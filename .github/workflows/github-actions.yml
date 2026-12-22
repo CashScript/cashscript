@@ -7,9 +7,9 @@ on:
       - 'master'
       # - 'next'
 
-  # pull_request:
-  #   branches:
-  #     - '*'
+  pull_request:
+    branches:
+      - '*'
 
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
@@ -23,22 +23,31 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v3
 
-      - name: Setup node
-        uses: actions/setup-node@v3
+      # Installs the pnpm version from the packageManager field in package.json
+      - name: Setup pnpm and node
+        uses: pnpm/setup@v3
         with:
-          node-version: 20
+          runtime: node@22
+          cache: true
+          install: false
 
       - name: Install dependencies
-        run: yarn
+        run: pnpm install
 
       - name: Run tests
-        run: TESTS_USE_MOCKNET=true yarn test -- -- --coverage --coverageProvider=v8
+        run: pnpm test --coverage --coverage.provider=v8
 
       - name: Run linter
-        run: yarn lint
+        run: pnpm lint
+
+      - name: Run typechecker
+        run: pnpm typecheck
+
+      - name: Check formatting
+        run: pnpm format:check
 
       - name: Run spellchecker
-        run: yarn spellcheck
+        run: pnpm spellcheck
 
       - name: Upload coverage reports to Codecov
         uses: codecov/codecov-action@v5

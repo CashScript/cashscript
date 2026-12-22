@@ -1,5 +1,5 @@
 import { Type, PrimitiveType, BytesType } from '@cashscript/utils';
-import { TimeOp } from './Globals.js';
+import { Modifier, TimeOp } from './Globals.js';
 import AstVisitor from './AstVisitor.js';
 import { BinaryOperator, NullaryOperator, UnaryOperator } from './Operator.js';
 import { Location } from './Location.js';
@@ -21,15 +21,56 @@ export interface Typed {
   type: Type;
 }
 
+export enum FunctionKind {
+  CONTRACT = 'contract',
+  GLOBAL = 'global',
+}
+
 export class SourceFileNode extends Node {
+  // The source file's scope: the table of global definitions (shared definitions carry a VM function-table id).
+  symbolTable?: SymbolTable;
+
   constructor(
-    public contract: ContractNode,
+    public contract?: ContractNode,
+    public functions: FunctionDefinitionNode[] = [],
+    public constants: ConstantDefinitionNode[] = [],
+    public imports: ImportNode[] = [],
+    public pragmas: string[] = [],
   ) {
     super();
   }
 
   accept<T>(visitor: AstVisitor<T>): T {
     return visitor.visitSourceFile(this);
+  }
+}
+
+export class ConstantDefinitionNode extends Node implements Named, Typed {
+  // Source provenance for debugging. Set on imported constants, left undefined for constants in the contract's own file.
+  sourceFile?: string;
+
+  modifiers = [Modifier.CONSTANT];
+
+  constructor(
+    public type: Type,
+    public name: string,
+    public value: ExpressionNode,
+  ) {
+    super();
+  }
+
+  accept<T>(visitor: AstVisitor<T>): T {
+    return visitor.visitConstantDefinition(this);
+  }
+}
+
+export class ImportNode extends Node {
+  constructor(public path: string) {
+    super();
+  }
+
+  accept<T>(visitor: AstVisitor<T>): T {
+    return visitor.visitImport(this);
   }
 }
 
@@ -53,10 +94,18 @@ export class FunctionDefinitionNode extends Node implements Named {
   symbolTable?: SymbolTable;
   opRolls: Map<string, IdentifierNode> = new Map();
 
+  // Set when this is the synthetic zero-argument function used to lower a global constant.
+  constant?: ConstantDefinitionNode;
+
+  // Source provenance for debugging. Set on imported functions, left undefined for functions in the contract's own file.
+  sourceFile?: string;
+
   constructor(
+    public kind: FunctionKind,
     public name: string,
     public parameters: ParameterNode[],
     public body: BlockNode,
+    public returnTypes?: Type[],
   ) {
     super();
   }
@@ -67,8 +116,11 @@ export class FunctionDefinitionNode extends Node implements Named {
 }
 
 export class ParameterNode extends Node implements Named, Typed {
+  symbol?: Symbol;
+
   constructor(
     public type: Type,
+    public modifiers: Modifier[],
     public name: string,
   ) {
     super();
@@ -79,12 +131,18 @@ export class ParameterNode extends Node implements Named, Typed {
   }
 }
 
-export abstract class StatementNode extends Node {}
+export type DefinitionNode = VariableDefinitionNode | ConstantDefinitionNode | FunctionDefinitionNode | ParameterNode;
 
-export class VariableDefinitionNode extends StatementNode implements Named, Typed {
+export abstract class StatementNode extends Node {}
+export abstract class ControlStatementNode extends StatementNode {}
+export abstract class NonControlStatementNode extends StatementNode {}
+
+export class VariableDefinitionNode extends NonControlStatementNode implements Named, Typed {
+  symbol?: Symbol;
+
   constructor(
     public type: Type,
-    public modifier: string[],
+    public modifiers: Modifier[],
     public name: string,
     public expression: ExpressionNode,
   ) {
@@ -96,10 +154,16 @@ export class VariableDefinitionNode extends StatementNode implements Named, Type
   }
 }
 
-export class TupleAssignmentNode extends StatementNode {
+export interface TupleAssignmentTarget {
+  identifier: IdentifierNode;
+  type?: Type;
+  modifiers: Modifier[];
+  isReassignment?: boolean;
+}
+
+export class TupleAssignmentNode extends NonControlStatementNode {
   constructor(
-    public var1: { name: string, type: Type },
-    public var2: { name: string, type: Type },
+    public targets: TupleAssignmentTarget[],
     public tuple: ExpressionNode,
   ) {
     super();
@@ -110,7 +174,7 @@ export class TupleAssignmentNode extends StatementNode {
   }
 }
 
-export class AssignNode extends StatementNode {
+export class AssignNode extends NonControlStatementNode {
   constructor(
     public identifier: IdentifierNode,
     public expression: ExpressionNode,
@@ -123,7 +187,10 @@ export class AssignNode extends StatementNode {
   }
 }
 
-export class TimeOpNode extends StatementNode {
+export class TimeOpNode extends NonControlStatementNode {
+  // True for the compiler-injected `tx.locktime` guard (no user source); see InjectLocktimeGuardTraversal.
+  isGuard = false;
+
   constructor(
     public timeOp: TimeOp,
     public expression: ExpressionNode,
@@ -137,7 +204,7 @@ export class TimeOpNode extends StatementNode {
   }
 }
 
-export class RequireNode extends StatementNode {
+export class RequireNode extends NonControlStatementNode {
   constructor(
     public expression: ExpressionNode,
     public message?: string,
@@ -150,7 +217,37 @@ export class RequireNode extends StatementNode {
   }
 }
 
-export class BranchNode extends StatementNode {
+export class ConsoleStatementNode extends NonControlStatementNode {
+  constructor(public parameters: ConsoleParameterNode[]) {
+    super();
+  }
+
+  accept<T>(visitor: AstVisitor<T>): T {
+    return visitor.visitConsoleStatement(this);
+  }
+}
+
+export class FunctionCallStatementNode extends NonControlStatementNode {
+  constructor(public functionCall: FunctionCallNode) {
+    super();
+  }
+
+  accept<T>(visitor: AstVisitor<T>): T {
+    return visitor.visitFunctionCallStatement(this);
+  }
+}
+
+export class ReturnNode extends NonControlStatementNode {
+  constructor(public expressions: ExpressionNode[]) {
+    super();
+  }
+
+  accept<T>(visitor: AstVisitor<T>): T {
+    return visitor.visitReturn(this);
+  }
+}
+
+export class BranchNode extends ControlStatementNode {
   constructor(
     public condition: ExpressionNode,
     public ifBlock: BlockNode,
@@ -164,12 +261,53 @@ export class BranchNode extends StatementNode {
   }
 }
 
-export class BlockNode extends Node {
+export class DoWhileNode extends ControlStatementNode {
+  constructor(
+    public condition: ExpressionNode,
+    public block: BlockNode,
+  ) {
+    super();
+  }
+
+  accept<T>(visitor: AstVisitor<T>): T {
+    return visitor.visitDoWhile(this);
+  }
+}
+
+export class WhileNode extends ControlStatementNode {
+  constructor(
+    public condition: ExpressionNode,
+    public block: BlockNode,
+  ) {
+    super();
+  }
+
+  accept<T>(visitor: AstVisitor<T>): T {
+    return visitor.visitWhile(this);
+  }
+}
+
+export class ForNode extends ControlStatementNode {
   symbolTable?: SymbolTable;
 
   constructor(
-    public statements?: StatementNode[],
+    public init: VariableDefinitionNode | AssignNode,
+    public condition: ExpressionNode,
+    public update: AssignNode,
+    public block: BlockNode,
   ) {
+    super();
+  }
+
+  accept<T>(visitor: AstVisitor<T>): T {
+    return visitor.visitFor(this);
+  }
+}
+
+export class BlockNode extends Node {
+  symbolTable?: SymbolTable;
+
+  constructor(public statements?: StatementNode[]) {
     super();
   }
 
@@ -186,7 +324,7 @@ export class CastNode extends ExpressionNode implements Typed {
   constructor(
     public type: Type,
     public expression: ExpressionNode,
-    public size?: ExpressionNode,
+    public isUnsafe: boolean,
   ) {
     super();
   }
@@ -235,6 +373,20 @@ export class TupleIndexOpNode extends ExpressionNode {
   }
 }
 
+export class SliceNode extends ExpressionNode {
+  constructor(
+    public element: ExpressionNode,
+    public start: ExpressionNode,
+    public end: ExpressionNode,
+  ) {
+    super();
+  }
+
+  accept<T>(visitor: AstVisitor<T>): T {
+    return visitor.visitSlice(this);
+  }
+}
+
 export class BinaryOpNode extends ExpressionNode {
   constructor(
     public left: ExpressionNode,
@@ -263,9 +415,7 @@ export class UnaryOpNode extends ExpressionNode {
 }
 
 export class NullaryOpNode extends ExpressionNode {
-  constructor(
-    public operator: NullaryOperator,
-  ) {
+  constructor(public operator: NullaryOperator) {
     super();
   }
 
@@ -275,9 +425,7 @@ export class NullaryOpNode extends ExpressionNode {
 }
 
 export class ArrayNode extends ExpressionNode {
-  constructor(
-    public elements: ExpressionNode[],
-  ) {
+  constructor(public elements: ExpressionNode[]) {
     super();
   }
 
@@ -287,11 +435,9 @@ export class ArrayNode extends ExpressionNode {
 }
 
 export class IdentifierNode extends ExpressionNode implements Named {
-  definition?: Symbol;
+  symbol?: Symbol;
 
-  constructor(
-    public name: string,
-  ) {
+  constructor(public name: string) {
     super();
   }
 
@@ -303,15 +449,16 @@ export class IdentifierNode extends ExpressionNode implements Named {
 export abstract class LiteralNode<T = any> extends ExpressionNode {
   public value: T;
 
+  // Set when this is the synthetic literal node used to represent a global constant
+  constant?: ConstantDefinitionNode;
+
   toString(): string {
     return `${this.value}`;
   }
 }
 
 export class BoolLiteralNode extends LiteralNode<boolean> {
-  constructor(
-    public value: boolean,
-  ) {
+  constructor(public value: boolean) {
     super();
     this.type = PrimitiveType.BOOL;
   }
@@ -322,9 +469,7 @@ export class BoolLiteralNode extends LiteralNode<boolean> {
 }
 
 export class IntLiteralNode extends LiteralNode<bigint> {
-  constructor(
-    public value: bigint,
-  ) {
+  constructor(public value: bigint) {
     super();
     this.type = PrimitiveType.INT;
   }
@@ -349,9 +494,7 @@ export class StringLiteralNode extends LiteralNode<string> {
 }
 
 export class HexLiteralNode extends LiteralNode<Uint8Array> {
-  constructor(
-    public value: Uint8Array,
-  ) {
+  constructor(public value: Uint8Array) {
     super();
     this.type = new BytesType(value.byteLength);
   }
@@ -362,18 +505,6 @@ export class HexLiteralNode extends LiteralNode<Uint8Array> {
 
   accept<T>(visitor: AstVisitor<T>): T {
     return visitor.visitHexLiteral(this);
-  }
-}
-
-export class ConsoleStatementNode extends Node {
-  constructor(
-    public parameters: ConsoleParameterNode[],
-  ) {
-    super();
-  }
-
-  accept<T>(visitor: AstVisitor<T>): T {
-    return visitor.visitConsoleStatement(this);
   }
 }
 

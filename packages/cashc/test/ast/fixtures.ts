@@ -6,6 +6,7 @@ import {
   Ast,
   ParameterNode,
   FunctionDefinitionNode,
+  FunctionKind,
   BlockNode,
   RequireNode,
   BinaryOpNode,
@@ -25,6 +26,9 @@ import {
   UnaryOpNode,
   InstantiationNode,
   ConsoleStatementNode,
+  DoWhileNode,
+  WhileNode,
+  ForNode,
 } from '../../src/ast/AST.js';
 import { BinaryOperator, NullaryOperator, UnaryOperator } from '../../src/ast/Operator.js';
 import { Class, TimeOp } from '../../src/ast/Globals.js';
@@ -40,12 +44,13 @@ export const fixtures: Fixture[] = [
     ast: new SourceFileNode(
       new ContractNode(
         'P2PKH',
-        [new ParameterNode(new BytesType(20), 'pkh')],
+        [new ParameterNode(new BytesType(20), [], 'pkh')],
         [new FunctionDefinitionNode(
+          FunctionKind.CONTRACT,
           'spend',
           [
-            new ParameterNode(PrimitiveType.PUBKEY, 'pk'),
-            new ParameterNode(PrimitiveType.SIG, 's'),
+            new ParameterNode(PrimitiveType.PUBKEY, [], 'pk'),
+            new ParameterNode(PrimitiveType.SIG, [], 's'),
           ],
           new BlockNode([
             new RequireNode(
@@ -71,10 +76,11 @@ export const fixtures: Fixture[] = [
     ast: new SourceFileNode(
       new ContractNode(
         'Reassignment',
-        [new ParameterNode(PrimitiveType.INT, 'x'), new ParameterNode(PrimitiveType.STRING, 'y')],
+        [new ParameterNode(PrimitiveType.INT, [], 'x'), new ParameterNode(PrimitiveType.STRING, [], 'y')],
         [new FunctionDefinitionNode(
+          FunctionKind.CONTRACT,
           'hello',
-          [new ParameterNode(PrimitiveType.PUBKEY, 'pk'), new ParameterNode(PrimitiveType.SIG, 's')],
+          [new ParameterNode(PrimitiveType.PUBKEY, [], 'pk'), new ParameterNode(PrimitiveType.SIG, [], 's')],
           new BlockNode([
             new VariableDefinitionNode(
               PrimitiveType.INT,
@@ -144,11 +150,12 @@ export const fixtures: Fixture[] = [
     ast: new SourceFileNode(
       new ContractNode(
         'MultiFunctionIfStatements',
-        [new ParameterNode(PrimitiveType.INT, 'x'), new ParameterNode(PrimitiveType.INT, 'y')],
+        [new ParameterNode(PrimitiveType.INT, [], 'x'), new ParameterNode(PrimitiveType.INT, [], 'y')],
         [
           new FunctionDefinitionNode(
+            FunctionKind.CONTRACT,
             'transfer',
-            [new ParameterNode(PrimitiveType.INT, 'a'), new ParameterNode(PrimitiveType.INT, 'b')],
+            [new ParameterNode(PrimitiveType.INT, [], 'a'), new ParameterNode(PrimitiveType.INT, [], 'b')],
             new BlockNode([
               new VariableDefinitionNode(
                 PrimitiveType.INT,
@@ -170,9 +177,13 @@ export const fixtures: Fixture[] = [
               ),
               new BranchNode(
                 new BinaryOpNode(
-                  new IdentifierNode('d'),
-                  BinaryOperator.EQ,
-                  new IdentifierNode('x'),
+                  new BinaryOpNode(
+                    new IdentifierNode('d'),
+                    BinaryOperator.EQ,
+                    new IdentifierNode('x'),
+                  ),
+                  BinaryOperator.AND,
+                  new CastNode(PrimitiveType.BOOL, new IdentifierNode('x'), false),
                 ),
                 new BlockNode([
                   new VariableDefinitionNode(
@@ -226,8 +237,9 @@ export const fixtures: Fixture[] = [
             ]),
           ),
           new FunctionDefinitionNode(
+            FunctionKind.CONTRACT,
             'timeout',
-            [new ParameterNode(PrimitiveType.INT, 'b')],
+            [new ParameterNode(PrimitiveType.INT, [], 'b')],
             new BlockNode([
               new VariableDefinitionNode(
                 PrimitiveType.INT,
@@ -300,15 +312,16 @@ export const fixtures: Fixture[] = [
       new ContractNode(
         'MultiSig',
         [
-          new ParameterNode(PrimitiveType.PUBKEY, 'pk1'),
-          new ParameterNode(PrimitiveType.PUBKEY, 'pk2'),
-          new ParameterNode(PrimitiveType.PUBKEY, 'pk3'),
+          new ParameterNode(PrimitiveType.PUBKEY, [], 'pk1'),
+          new ParameterNode(PrimitiveType.PUBKEY, [], 'pk2'),
+          new ParameterNode(PrimitiveType.PUBKEY, [], 'pk3'),
         ],
         [new FunctionDefinitionNode(
+          FunctionKind.CONTRACT,
           'spend',
           [
-            new ParameterNode(PrimitiveType.SIG, 's1'),
-            new ParameterNode(PrimitiveType.SIG, 's2'),
+            new ParameterNode(PrimitiveType.SIG, [], 's1'),
+            new ParameterNode(PrimitiveType.SIG, [], 's2'),
           ],
           new BlockNode([
             new RequireNode(
@@ -338,22 +351,25 @@ export const fixtures: Fixture[] = [
       new ContractNode(
         'HodlVault',
         [
-          new ParameterNode(PrimitiveType.PUBKEY, 'ownerPk'),
-          new ParameterNode(PrimitiveType.PUBKEY, 'oraclePk'),
-          new ParameterNode(PrimitiveType.INT, 'minBlock'),
-          new ParameterNode(PrimitiveType.INT, 'priceTarget'),
+          new ParameterNode(PrimitiveType.PUBKEY, [], 'ownerPk'),
+          new ParameterNode(PrimitiveType.PUBKEY, [], 'oraclePk'),
+          new ParameterNode(PrimitiveType.INT, [], 'minBlock'),
+          new ParameterNode(PrimitiveType.INT, [], 'priceTarget'),
         ],
         [new FunctionDefinitionNode(
+          FunctionKind.CONTRACT,
           'spend',
           [
-            new ParameterNode(PrimitiveType.SIG, 'ownerSig'),
-            new ParameterNode(PrimitiveType.DATASIG, 'oracleSig'),
-            new ParameterNode(new BytesType(8), 'oracleMessage'),
+            new ParameterNode(PrimitiveType.SIG, [], 'ownerSig'),
+            new ParameterNode(PrimitiveType.DATASIG, [], 'oracleSig'),
+            new ParameterNode(new BytesType(8), [], 'oracleMessage'),
           ],
           new BlockNode([
             new TupleAssignmentNode(
-              { name: 'blockHeightBin', type: new BytesType(4) },
-              { name: 'priceBin', type: new BytesType(4) },
+              [
+                { identifier: new IdentifierNode('blockHeightBin'), type: new BytesType(4), modifiers: [] },
+                { identifier: new IdentifierNode('priceBin'), type: new BytesType(4), modifiers: [] },
+              ],
               new BinaryOpNode(
                 new IdentifierNode('oracleMessage'),
                 BinaryOperator.SPLIT,
@@ -367,6 +383,7 @@ export const fixtures: Fixture[] = [
               new CastNode(
                 PrimitiveType.INT,
                 new IdentifierNode('blockHeightBin'),
+                false,
               ),
             ),
             new VariableDefinitionNode(
@@ -376,6 +393,7 @@ export const fixtures: Fixture[] = [
               new CastNode(
                 PrimitiveType.INT,
                 new IdentifierNode('priceBin'),
+                false,
               ),
             ),
             new RequireNode(
@@ -427,6 +445,7 @@ export const fixtures: Fixture[] = [
         'Covenant',
         [],
         [new FunctionDefinitionNode(
+          FunctionKind.CONTRACT,
           'spend',
           [],
           new BlockNode([
@@ -635,19 +654,27 @@ export const fixtures: Fixture[] = [
       new ContractNode(
         'Mecenas',
         [
-          new ParameterNode(new BytesType(20), 'recipient'),
-          new ParameterNode(new BytesType(20), 'funder'),
-          new ParameterNode(PrimitiveType.INT, 'pledge'),
-          new ParameterNode(PrimitiveType.INT, 'period'),
+          new ParameterNode(new BytesType(20), [], 'recipient'),
+          new ParameterNode(new BytesType(20), [], 'funder'),
+          new ParameterNode(PrimitiveType.INT, [], 'pledge'),
+          new ParameterNode(PrimitiveType.INT, [], 'period'),
         ],
         [
           new FunctionDefinitionNode(
+            FunctionKind.CONTRACT,
             'receive',
             [],
             new BlockNode([
               new TimeOpNode(
                 TimeOp.CHECK_SEQUENCE,
                 new IdentifierNode('period'),
+              ),
+              new RequireNode(
+                new BinaryOpNode(
+                  new NullaryOpNode(NullaryOperator.INPUT_COUNT),
+                  BinaryOperator.EQ,
+                  new IntLiteralNode(1n),
+                ),
               ),
               new RequireNode(
                 new BinaryOpNode(
@@ -756,10 +783,11 @@ export const fixtures: Fixture[] = [
             ]),
           ),
           new FunctionDefinitionNode(
+            FunctionKind.CONTRACT,
             'reclaim',
             [
-              new ParameterNode(PrimitiveType.PUBKEY, 'pk'),
-              new ParameterNode(PrimitiveType.SIG, 's'),
+              new ParameterNode(PrimitiveType.PUBKEY, [], 'pk'),
+              new ParameterNode(PrimitiveType.SIG, [], 's'),
             ],
             new BlockNode([
               new RequireNode(
@@ -794,9 +822,17 @@ export const fixtures: Fixture[] = [
         'Announcement',
         [],
         [new FunctionDefinitionNode(
+          FunctionKind.CONTRACT,
           'announce',
           [],
           new BlockNode([
+            new RequireNode(
+              new BinaryOpNode(
+                new NullaryOpNode(NullaryOperator.INPUT_COUNT),
+                BinaryOperator.EQ,
+                new IntLiteralNode(1n),
+              ),
+            ),
             new VariableDefinitionNode(
               new BytesType(),
               [],
@@ -808,6 +844,7 @@ export const fixtures: Fixture[] = [
                   new CastNode(
                     new BytesType(),
                     new StringLiteralNode('A contract may not injure a human being or, through inaction, allow a human being to come to harm.', '\''),
+                    false,
                   ),
                 ])],
               ),
@@ -886,6 +923,10 @@ export const fixtures: Fixture[] = [
           ]),
         )],
       ),
+      [],
+      [],
+      [],
+      ['>=0.8.0'],
     ),
   },
   {
@@ -896,8 +937,9 @@ export const fixtures: Fixture[] = [
         [],
         [
           new FunctionDefinitionNode(
+            FunctionKind.CONTRACT,
             'spend',
-            [new ParameterNode(PrimitiveType.INT, 'value')],
+            [new ParameterNode(PrimitiveType.INT, [], 'value')],
             new BlockNode([
               new RequireNode(
                 new BinaryOpNode(
@@ -930,6 +972,161 @@ export const fixtures: Fixture[] = [
             ]),
           ),
         ],
+      ),
+    ),
+  },
+  {
+    fn: 'do_while_loop.cash',
+    ast: new SourceFileNode(
+      new ContractNode(
+        'Loopy',
+        [],
+        [new FunctionDefinitionNode(
+          FunctionKind.CONTRACT,
+          'doLoop',
+          [],
+          new BlockNode([
+            new VariableDefinitionNode(
+              PrimitiveType.INT,
+              [],
+              'i',
+              new IntLiteralNode(0n),
+            ),
+            new DoWhileNode(
+              new BinaryOpNode(
+                new IdentifierNode('i'),
+                BinaryOperator.LT,
+                new NullaryOpNode(NullaryOperator.INPUT_COUNT),
+              ),
+              new BlockNode([
+                new AssignNode(
+                  new IdentifierNode('i'),
+                  new BinaryOpNode(
+                    new IdentifierNode('i'),
+                    BinaryOperator.PLUS,
+                    new IntLiteralNode(1n),
+                  ),
+                ),
+              ]),
+            ),
+            new ConsoleStatementNode([
+              new IdentifierNode('i'),
+            ]),
+            new RequireNode(
+              new BinaryOpNode(
+                new IdentifierNode('i'),
+                BinaryOperator.GT,
+                new IntLiteralNode(2n),
+              ),
+            ),
+          ]),
+        )],
+      ),
+    ),
+  },
+  {
+    fn: 'while_loop_basic.cash',
+    ast: new SourceFileNode(
+      new ContractNode(
+        'WhileLoopBasic',
+        [],
+        [new FunctionDefinitionNode(
+          FunctionKind.CONTRACT,
+          'spend',
+          [],
+          new BlockNode([
+            new VariableDefinitionNode(
+              PrimitiveType.INT,
+              [],
+              'i',
+              new IntLiteralNode(0n),
+            ),
+            new WhileNode(
+              new BinaryOpNode(
+                new IdentifierNode('i'),
+                BinaryOperator.LT,
+                new IntLiteralNode(3n),
+              ),
+              new BlockNode([
+                new AssignNode(
+                  new IdentifierNode('i'),
+                  new BinaryOpNode(
+                    new IdentifierNode('i'),
+                    BinaryOperator.PLUS,
+                    new IntLiteralNode(1n),
+                  ),
+                ),
+              ]),
+            ),
+            new RequireNode(
+              new BinaryOpNode(
+                new IdentifierNode('i'),
+                BinaryOperator.EQ,
+                new IntLiteralNode(3n),
+              ),
+            ),
+          ]),
+        )],
+      ),
+    ),
+  },
+  {
+    fn: 'for_loop_basic.cash',
+    ast: new SourceFileNode(
+      new ContractNode(
+        'ForLoopBasic',
+        [],
+        [new FunctionDefinitionNode(
+          FunctionKind.CONTRACT,
+          'spend',
+          [],
+          new BlockNode([
+            new VariableDefinitionNode(
+              PrimitiveType.INT,
+              [],
+              'sum',
+              new IntLiteralNode(0n),
+            ),
+            new ForNode(
+              new VariableDefinitionNode(
+                PrimitiveType.INT,
+                [],
+                'i',
+                new IntLiteralNode(0n),
+              ),
+              new BinaryOpNode(
+                new IdentifierNode('i'),
+                BinaryOperator.LT,
+                new IntLiteralNode(3n),
+              ),
+              new AssignNode(
+                new IdentifierNode('i'),
+                new BinaryOpNode(
+                  new IdentifierNode('i'),
+                  BinaryOperator.PLUS,
+                  new IntLiteralNode(1n),
+                ),
+              ),
+              new BlockNode([
+                new AssignNode(
+                  new IdentifierNode('sum'),
+                  new BinaryOpNode(
+                    new IdentifierNode('sum'),
+                    BinaryOperator.PLUS,
+                    new IdentifierNode('i'),
+                  ),
+                ),
+              ]),
+            ),
+            new RequireNode(
+              new BinaryOpNode(
+                new IdentifierNode('sum'),
+                BinaryOperator.EQ,
+                new IntLiteralNode(3n),
+              ),
+            ),
+          ]),
+        )],
       ),
     ),
   },

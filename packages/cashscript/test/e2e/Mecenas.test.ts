@@ -1,121 +1,162 @@
-import {
-  Contract, ElectrumNetworkProvider, MockNetworkProvider, Network,
-} from '../../src/index.js';
-import {
-  alicePkh,
-  bobPkh,
-  aliceAddress,
-  bobAddress,
-} from '../fixture/vars.js';
-import { getTxOutputs } from '../test-util.js';
+import { Contract, ElectrumNetworkProvider, MockNetworkProvider, Network, TransactionBuilder } from '../../src/index.js';
+import { alicePkh, bobPkh, aliceAddress, bobAddress } from '../fixture/vars.js';
+import { addUtxo, getLargestUtxo, getTxOutputs } from '../test-util.js';
 import { FailedRequireError } from '../../src/Errors.js';
-import artifact from '../fixture/mecenas.json' with { type: 'json' };
+import artifact from '../fixture/mecenas.artifact.js';
 import { randomUtxo } from '../../src/utils.js';
 
-// Mecenas has tx.age check omitted for testing
+// Mecenas has this.age check omitted for testing
 describe('Mecenas', () => {
-  let mecenas: Contract;
-  const pledge = 10000n;
+  const provider = process.env.TESTS_USE_CHIPNET ? new ElectrumNetworkProvider(Network.CHIPNET) : new MockNetworkProvider();
+
+  const pledge = 10_000n;
+  const mecenas = new Contract(artifact, [alicePkh, bobPkh, pledge], { provider });
   const minerFee = 1000n;
 
-  beforeAll(() => {
-    const provider = process.env.TESTS_USE_MOCKNET
-      ? new MockNetworkProvider()
-      : new ElectrumNetworkProvider(Network.CHIPNET);
-    mecenas = new Contract(artifact, [alicePkh, bobPkh, pledge], { provider });
+  beforeAll(async () => {
     console.log(mecenas.address);
-    (provider as any).addUtxo?.(mecenas.address, randomUtxo());
+    await addUtxo(provider, mecenas.address, randomUtxo());
   });
 
   describe('send', () => {
-    it('should fail when trying to send more than pledge', async () => {
+    it('should fail when trying to spend multiple contract inputs', async () => {
       // given
-      const to = aliceAddress;
-      const amount = pledge + 10n;
+      const recipient = aliceAddress;
+      const pledgeAmount = pledge;
+      // Ensure a second contract UTXO exists so we can try to spend two at once
+      await addUtxo(provider, mecenas.address, randomUtxo());
+      const contractUtxos = (await mecenas.getUtxos()).slice(0, 2);
+      expect(contractUtxos).toHaveLength(2);
+      const totalInput = contractUtxos.reduce((sum, utxo) => sum + utxo.satoshis, 0n);
+      const changeAmount = totalInput - pledgeAmount - minerFee;
 
       // when
-      const txPromise = mecenas.functions
-        .receive()
-        .to(to, amount)
-        .withHardcodedFee(minerFee)
+      const txPromise = new TransactionBuilder({ provider })
+        .addInput(contractUtxos[0], mecenas.unlock.receive())
+        .addInput(contractUtxos[1], mecenas.unlock.receive())
+        .addOutput({ to: recipient, amount: pledgeAmount })
+        .addOutput({ to: mecenas.address, amount: changeAmount })
         .send();
 
       // then
       await expect(txPromise).rejects.toThrow(FailedRequireError);
-      await expect(txPromise).rejects.toThrow('Mecenas.cash:24 Require statement failed at input 0 in contract Mecenas.cash at line 24.');
+      await expect(txPromise).rejects.toThrow(
+        'Mecenas.cash:14 Require statement failed at input 0 in contract Mecenas.cash at line 14.',
+      );
+      await expect(txPromise).rejects.toThrow('Failing statement: require(tx.inputs.length == 1)');
+    });
+
+    it('should fail when trying to send more than pledge', async () => {
+      // given
+      const recipient = aliceAddress;
+      const pledgeAmount = pledge + 10n;
+      const contractUtxo = getLargestUtxo(await mecenas.getUtxos());
+      const changeAmount = contractUtxo.satoshis - pledgeAmount - minerFee;
+
+      // when
+      const txPromise = new TransactionBuilder({ provider })
+        .addInput(contractUtxo, mecenas.unlock.receive())
+        .addOutput({ to: recipient, amount: pledgeAmount })
+        .addOutput({ to: mecenas.address, amount: changeAmount })
+        .send();
+
+      // then
+      await expect(txPromise).rejects.toThrow(FailedRequireError);
+      await expect(txPromise).rejects.toThrow(
+        'Mecenas.cash:28 Require statement failed at input 0 in contract Mecenas.cash at line 28.',
+      );
       await expect(txPromise).rejects.toThrow('Failing statement: require(tx.outputs[0].value == pledge)');
     });
 
     it('should fail when trying to send to wrong person', async () => {
       // given
-      const to = bobAddress;
-      const amount = pledge;
+      const recipient = bobAddress;
+      const pledgeAmount = pledge;
+      const contractUtxo = getLargestUtxo(await mecenas.getUtxos());
+      const changeAmount = contractUtxo.satoshis - pledgeAmount - minerFee;
 
       // when
-      const txPromise = mecenas.functions
-        .receive()
-        .to(to, amount)
-        .withHardcodedFee(minerFee)
+      const txPromise = new TransactionBuilder({ provider })
+        .addInput(contractUtxo, mecenas.unlock.receive())
+        .addOutput({ to: recipient, amount: pledgeAmount })
+        .addOutput({ to: mecenas.address, amount: changeAmount })
         .send();
 
       // then
       await expect(txPromise).rejects.toThrow(FailedRequireError);
-      await expect(txPromise).rejects.toThrow('Mecenas.cash:13 Require statement failed at input 0 in contract Mecenas.cash at line 13.');
-      await expect(txPromise).rejects.toThrow('Failing statement: require(tx.outputs[0].lockingBytecode == new LockingBytecodeP2PKH(recipient))');
+      await expect(txPromise).rejects.toThrow(
+        'Mecenas.cash:17 Require statement failed at input 0 in contract Mecenas.cash at line 17.',
+      );
+      await expect(txPromise).rejects.toThrow(
+        'Failing statement: require(tx.outputs[0].lockingBytecode == new LockingBytecodeP2PKH(recipient))',
+      );
     });
 
     it('should fail when trying to send to multiple people', async () => {
       // given
-      const to = aliceAddress;
-      const amount = pledge;
+      const recipient = aliceAddress;
+      const pledgeAmount = pledge;
+      const contractUtxo = getLargestUtxo(await mecenas.getUtxos());
+      const changeAmount = contractUtxo.satoshis - pledgeAmount * 2n - minerFee;
 
       // when
-      const txPromise = mecenas.functions
-        .receive()
-        .to(to, amount)
-        .to(to, amount)
-        .withHardcodedFee(minerFee)
+      const txPromise = new TransactionBuilder({ provider })
+        .addInput(contractUtxo, mecenas.unlock.receive())
+        .addOutput({ to: recipient, amount: pledgeAmount })
+        .addOutput({ to: recipient, amount: pledgeAmount })
+        .addOutput({ to: mecenas.address, amount: changeAmount })
         .send();
 
       // then
       await expect(txPromise).rejects.toThrow(FailedRequireError);
-      await expect(txPromise).rejects.toThrow('Mecenas.cash:25 Require statement failed at input 0 in contract Mecenas.cash at line 25.');
-      await expect(txPromise).rejects.toThrow('Failing statement: require(tx.outputs[1].lockingBytecode == tx.inputs[this.activeInputIndex].lockingBytecode)');
+      await expect(txPromise).rejects.toThrow(
+        'Mecenas.cash:29 Require statement failed at input 0 in contract Mecenas.cash at line 29.',
+      );
+      await expect(txPromise).rejects.toThrow(
+        'Failing statement: require(tx.outputs[1].lockingBytecode == tx.inputs[this.activeInputIndex].lockingBytecode)',
+      );
     });
 
     it('should fail when sending incorrect amount of change', async () => {
       // given
-      const to = aliceAddress;
-      const amount = pledge;
+      const recipient = aliceAddress;
+      const pledgeAmount = pledge;
+      const contractUtxo = getLargestUtxo(await mecenas.getUtxos());
+      const changeAmount = contractUtxo.satoshis - pledgeAmount - minerFee;
+      const incorrectChangeAmount = BigInt(Math.floor(Number(changeAmount) * 0.8));
 
       // when
-      const txPromise = mecenas.functions
-        .receive()
-        .to(to, amount)
-        .withHardcodedFee(minerFee * 2n)
+      const txPromise = new TransactionBuilder({ provider })
+        .addInput(contractUtxo, mecenas.unlock.receive())
+        .addOutput({ to: recipient, amount: pledgeAmount })
+        .addOutput({ to: mecenas.address, amount: incorrectChangeAmount })
         .send();
 
       // then
       await expect(txPromise).rejects.toThrow(FailedRequireError);
-      await expect(txPromise).rejects.toThrow('Mecenas.cash:26 Require statement failed at input 0 in contract Mecenas.cash at line 26.');
+      await expect(txPromise).rejects.toThrow(
+        'Mecenas.cash:30 Require statement failed at input 0 in contract Mecenas.cash at line 30.',
+      );
       await expect(txPromise).rejects.toThrow('Failing statement: require(tx.outputs[1].value == changeValue)');
     });
 
     it('should succeed when sending pledge to receiver', async () => {
       // given
-      const to = aliceAddress;
-      const amount = pledge;
+      const recipient = aliceAddress;
+      const pledgeAmount = pledge;
+      const contractUtxo = getLargestUtxo(await mecenas.getUtxos());
+      const changeAmount = contractUtxo.satoshis - pledgeAmount - minerFee;
 
       // when
-      const tx = await mecenas.functions
-        .receive()
-        .to(to, amount)
-        .withHardcodedFee(minerFee)
+      const tx = await new TransactionBuilder({ provider })
+        .addInput(contractUtxo, mecenas.unlock.receive())
+        .addOutput({ to: recipient, amount: pledgeAmount })
+        .addOutput({ to: mecenas.address, amount: changeAmount })
         .send();
 
       // then
       const txOutputs = getTxOutputs(tx);
-      expect(txOutputs).toEqual(expect.arrayContaining([{ to, amount }]));
+      expect(txOutputs).toEqual(expect.arrayContaining([{ to: recipient, amount: pledgeAmount }]));
     });
   });
 });

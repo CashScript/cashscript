@@ -12,9 +12,7 @@ export class ArrayType {
 }
 
 export class BytesType {
-  constructor(
-    public bound?: number,
-  ) {}
+  constructor(public bound?: number) {}
 
   static fromString(str: string): BytesType {
     const bound = str === 'byte' ? 1 : Number.parseInt(str.substring(5), 10) || undefined;
@@ -27,12 +25,10 @@ export class BytesType {
 }
 
 export class TupleType {
-  constructor(
-    public elementType?: Type,
-  ) {}
+  constructor(public elementTypes: Type[]) {}
 
   toString(): string {
-    return `(${this.elementType}, ${this.elementType})`;
+    return `(${this.elementTypes.join(', ')})`;
   }
 }
 
@@ -45,6 +41,7 @@ export enum PrimitiveType {
   SIG = 'sig',
   DATASIG = 'datasig',
   ANY = 'any',
+  VOID = 'void',
 }
 
 const ExplicitlyCastableTo: { [key in PrimitiveType]: PrimitiveType[] } = {
@@ -55,10 +52,14 @@ const ExplicitlyCastableTo: { [key in PrimitiveType]: PrimitiveType[] } = {
   [PrimitiveType.SIG]: [PrimitiveType.SIG],
   [PrimitiveType.DATASIG]: [PrimitiveType.DATASIG],
   [PrimitiveType.ANY]: [],
+  [PrimitiveType.VOID]: [],
 };
 
 export function explicitlyCastable(from?: Type, to?: Type): boolean {
   if (!from || !to) return false;
+
+  // `void` is not a real value type, so it can never participate in a cast
+  if (from === PrimitiveType.VOID || to === PrimitiveType.VOID) return false;
 
   // Tuples can't be cast
   if (from instanceof TupleType || to instanceof TupleType) return false;
@@ -92,8 +93,8 @@ export function explicitlyCastable(from?: Type, to?: Type): boolean {
   }
 
   if (from instanceof BytesType) {
-    // Can cast unbounded bytes or <=4 bytes to int
-    if (to === PrimitiveType.INT) return !from.bound || from.bound <= 8;
+    // Can cast any bytes to int
+    if (to === PrimitiveType.INT) return true;
     // Can't cast bytes to bool or string
     if (to === PrimitiveType.BOOL) return false;
     if (to === PrimitiveType.STRING) return false;
@@ -110,7 +111,17 @@ export function explicitlyCastable(from?: Type, to?: Type): boolean {
 export function implicitlyCastable(actual?: Type, expected?: Type): boolean {
   if (!actual || !expected) return false;
 
-  // Tuples can't be cast
+  // `void` is not a real value type, so it can never be assigned to or from (not even to `any`)
+  if (actual === PrimitiveType.VOID || expected === PrimitiveType.VOID) return false;
+
+  if (actual instanceof TupleType && expected instanceof TupleType) {
+    return (
+      actual.elementTypes.length === expected.elementTypes.length &&
+      actual.elementTypes.every((elementType, i) => implicitlyCastable(elementType, expected.elementTypes[i]))
+    );
+  }
+
+  // Can't cast between Tuple and non-Tuple
   if (actual instanceof TupleType || expected instanceof TupleType) return false;
 
   // Arrays can be cast if their elements can be cast (don't think this is actually used ever)
@@ -148,10 +159,9 @@ export function implicitlyCastable(actual?: Type, expected?: Type): boolean {
   return actual === expected;
 }
 
-export function resultingType(
-  left?: Type,
-  right?: Type,
-): Type | undefined {
+function resultingTypeForArrayElements(left: Type | undefined, right: Type | undefined): Type | undefined {
+  if (!left || !right) return undefined;
+
   if (implicitlyCastable(left, right)) return right;
   if (implicitlyCastable(right, left)) return left;
   if (left instanceof BytesType && right instanceof BytesType) {
@@ -164,15 +174,12 @@ export function arrayType(types: Type[]): Type | undefined {
   if (types.length === 0) return undefined;
   let resType: Type | undefined = types[0];
   types.forEach((t) => {
-    resType = resultingType(resType, t) as Type;
+    resType = resultingTypeForArrayElements(resType, t) as Type;
   });
   return resType;
 }
 
-export function implicitlyCastableSignature(
-  actual: Type[],
-  expected: Type[],
-): boolean {
+export function implicitlyCastableSignature(actual: Type[], expected: Type[]): boolean {
   if (actual.length !== expected.length) return false;
   return expected.every((t, i) => implicitlyCastable(actual[i], t));
 }
@@ -183,17 +190,17 @@ export function parseType(str: string): Type {
 }
 
 export function isPrimitive(type: Type): type is PrimitiveType {
-  return !!PrimitiveType[type.toString().toUpperCase() as keyof typeof PrimitiveType];
+  return Boolean(PrimitiveType[type.toString().toUpperCase() as keyof typeof PrimitiveType]);
 }
 
 export interface LocationI {
   start: {
-    line: number,
-    column: number
+    line: number;
+    column: number;
   };
   end: {
-    line: number,
-    column: number
+    line: number;
+    column: number;
   };
 }
 
@@ -213,4 +220,19 @@ export type FullLocationData = Array<SingleLocationData>;
 export enum PositionHint {
   START = 0,
   END = 1,
+}
+
+// Semantic tags for compiler-injected opcodes that have no (or misleading) user source
+export enum SourceTagKind {
+  FOR_UPDATE = 'fu',
+  LOCKTIME_GUARD = 'lg',
+  PARAMETER_VALIDATION = 'pv',
+  SCOPE_CLEANUP = 'sc',
+  LOOP_CONDITION = 'lc',
+}
+
+export interface SourceTagEntry {
+  startIndex: number; // first opcode index (inclusive)
+  endIndex: number; // last opcode index (inclusive)
+  kind: SourceTagKind;
 }

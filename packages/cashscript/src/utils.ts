@@ -8,23 +8,14 @@ import {
   generateSigningSerializationBch,
   utf8ToBin,
   hexToBin,
-  flattenBinArray,
   LockingBytecodeType,
   encodeTransactionOutput,
   isHex,
   bigIntToCompactUint,
   NonFungibleTokenCapability,
-  bigIntToVmNumber,
+  SigningSerializationFlag,
 } from '@bitauth/libauth';
-import {
-  encodeInt,
-  hash160,
-  hash256,
-  sha256,
-  Op,
-  Script,
-  scriptToBytecode,
-} from '@cashscript/utils';
+import { encodeInt, hash160, hash256, Op, Script, scriptToBytecode, encodeNullDataScript } from '@cashscript/utils';
 import {
   Utxo,
   Output,
@@ -32,34 +23,164 @@ import {
   LibauthOutput,
   TokenDetails,
   AddressType,
+  UnlockableUtxo,
+  LibauthTokenDetails,
+  ContractType,
+  SighashType,
+  SpendableUtxo,
+  Unlocker,
+  isContractUnlocker,
+  isP2PKHUnlocker,
+  isPlaceholderUnlocker,
 } from './interfaces.js';
 import { VERSION_SIZE, LOCKTIME_SIZE } from './constants.js';
 import {
   OutputSatoshisTooSmallError,
+  OutputTokenAmountTooSmallError,
   TokensToNonTokenAddressError,
+  InputMissingLockingBytecodeError,
+  UndefinedInputError,
+  UnlockerLockingBytecodeMismatchError,
+  OutputAddressNetworkMismatchError,
+  OutputTokenCategoryInvalidError,
+  OutputTokenCommitmentInvalidError,
+  OutputTokenCommitmentTooLongError,
+  OpReturnSizeTooLargeError,
+  OutputBchChangeLockedError,
+  OutputTokenChangeLockedError,
 } from './Errors.js';
 
 // ////////// PARAMETER VALIDATION ////////////////////////////////////////////
-export function validateOutput(output: Output): void {
-  if (typeof output.to !== 'string') return;
+export function validateInput(utxo: Utxo, changeLocks: Record<string, boolean>): void {
+  if (!utxo) {
+    throw new UndefinedInputError();
+  }
+
+  if (!utxo.lockingBytecode) {
+    throw new InputMissingLockingBytecodeError();
+  }
+
+  validateChangeLocks(changeLocks, utxo.token?.category);
+}
+
+// A UTXO/unlocker mismatch would be rejected by the network, so we catch it locally with a descriptive error
+export function validateUnlocker(utxo: SpendableUtxo, unlocker: Unlocker, inputIndex: number, network: Network): void {
+  const unlockerLockingBytecode = getUnlockerLockingBytecode(unlocker);
+  if (unlockerLockingBytecode === undefined) return;
+  if (utxo.lockingBytecode.toLowerCase() === unlockerLockingBytecode.toLowerCase()) return;
+
+  throw new UnlockerLockingBytecodeMismatchError(
+    inputIndex,
+    formatLockingBytecode(utxo.lockingBytecode, network),
+    formatLockingBytecode(unlockerLockingBytecode, network),
+    describeUnlocker(unlocker),
+  );
+}
+
+// The locking bytecode this unlocker is able to unlock
+function getUnlockerLockingBytecode(unlocker: Unlocker): string | undefined {
+  if (isContractUnlocker(unlocker)) return unlocker.contract.lockingBytecode;
+  if (isP2PKHUnlocker(unlocker)) return binToHex(publicKeyToP2PKHLockingBytecode(unlocker.template.publicKey));
+  if (isPlaceholderUnlocker(unlocker)) return unlocker.lockingBytecode;
+  return undefined;
+}
+
+function describeUnlocker(unlocker: Unlocker): string {
+  if (isContractUnlocker(unlocker)) {
+    return `unlocker for function "${unlocker.abiFunction.name}" of contract "${unlocker.contract.name}"`;
+  }
+
+  if (isP2PKHUnlocker(unlocker)) {
+    return `P2PKH unlocker for public key ${binToHex(unlocker.template.publicKey)}`;
+  }
+
+  if (isPlaceholderUnlocker(unlocker)) {
+    return 'placeholder P2PKH unlocker';
+  }
+
+  return 'custom unlocker';
+}
+
+function formatLockingBytecode(lockingBytecode: string, network: Network): string {
+  const prefix = getNetworkPrefix(network);
+  const result = lockingBytecodeToCashAddress({ bytecode: hexToBin(lockingBytecode), prefix });
+  if (typeof result === 'string') return `locking bytecode ${lockingBytecode}`;
+  return `address ${result.address} (locking bytecode ${lockingBytecode})`;
+}
+
+export function validateOutput(output: Output, network: Network, changeLocks: Record<string, boolean>): void {
+  validateChangeLocks(changeLocks, output.token?.category);
+
+  if (isOpReturnOutput(output)) {
+    const OP_RETURN_MAX_SIZE = 223;
+    if (output.to.byteLength > OP_RETURN_MAX_SIZE) {
+      throw new OpReturnSizeTooLargeError(output.to.byteLength, OP_RETURN_MAX_SIZE);
+    }
+    return;
+  }
 
   const minimumAmount = calculateDust(output);
   if (output.amount < minimumAmount) {
-    throw new OutputSatoshisTooSmallError(output.amount, BigInt(minimumAmount));
+    throw new OutputSatoshisTooSmallError(output.amount, minimumAmount);
   }
 
   if (output.token) {
-    if (!isTokenAddress(output.to)) {
-      throw new TokensToNonTokenAddressError(output.to);
+    if (output.token.amount < 0n) {
+      throw new OutputTokenAmountTooSmallError(output.token.amount);
     }
+
+    if (typeof output.token.category !== 'string' || !isHex(output.token.category)) {
+      throw new OutputTokenCategoryInvalidError(output.token.category);
+    }
+
+    if (output.token.nft && (typeof output.token.nft.commitment !== 'string' || !isHex(output.token.nft.commitment))) {
+      throw new OutputTokenCommitmentInvalidError(output.token.nft.commitment);
+    }
+
+    const NFT_COMMITMENT_MAX_SIZE = 128;
+    if (output.token.nft && output.token.nft.commitment.length > NFT_COMMITMENT_MAX_SIZE * 2) {
+      throw new OutputTokenCommitmentTooLongError(output.token.nft.commitment, NFT_COMMITMENT_MAX_SIZE);
+    }
+  }
+
+  // If the output is not an address (so it is P2S), then we don't need to do any address validation
+  if (typeof output.to !== 'string') return;
+
+  if (output.token && !isTokenAddress(output.to)) {
+    throw new TokensToNonTokenAddressError(output.to);
+  }
+
+  const addressPrefix = getNetworkPrefixForAddress(output.to);
+  const networkPrefix = getNetworkPrefix(network);
+  if (addressPrefix !== networkPrefix) {
+    throw new OutputAddressNetworkMismatchError(output.to, networkPrefix);
   }
 }
 
-export function calculateDust(output: Output): number {
-  const outputSize = getOutputSize(output);
+function validateChangeLocks(changeLocks: Record<string, boolean>, category?: string): void {
+  if (changeLocks.BCH) {
+    throw new OutputBchChangeLockedError();
+  }
+
+  if (category && changeLocks[category.toLowerCase()]) {
+    throw new OutputTokenChangeLockedError(category);
+  }
+}
+
+export function isOpReturnOutput(output: Output): output is Output & { to: Uint8Array } {
+  return typeof output.to !== 'string' && output.to[0] === Op.OP_RETURN;
+}
+
+/**
+ * Calculate the minimum standard satoshi amount (dust threshold) required for an output.
+ *
+ * @param output - The output destination and optional token details (`amount` does not affect dust).
+ * @returns The minimum satoshi amount as a `bigint`.
+ */
+export function calculateDust(output: Omit<Output, 'amount'> & { amount?: bigint }): bigint {
+  const outputSize = getOutputSize({ amount: 0n, ...output });
   // Formula used to calculate the minimum allowed output
-  const dustAmount = 444 + outputSize * 3;
-  return dustAmount;
+  return 444n + BigInt(outputSize) * 3n;
 }
 
 export function getOutputSize(output: Output): number {
@@ -72,16 +193,6 @@ export function encodeOutput(output: Output): Uint8Array {
 }
 
 export function cashScriptOutputToLibauthOutput(output: Output): LibauthOutput {
-  if (output.token) {
-    if (typeof output.token.category !== 'string' || !isHex(output.token.category)) {
-      throw new Error(`Provided token category ${output.token?.category} is not a hex string`);
-    }
-
-    if (output.token.nft && (typeof output.token.nft.commitment !== 'string' || !isHex(output.token.nft.commitment))) {
-      throw new Error(`Provided token commitment ${output.token.nft?.commitment} is not a hex string`);
-    }
-  }
-
   return {
     lockingBytecode: typeof output.to === 'string' ? addressToLockScript(output.to) : output.to,
     valueSatoshis: output.amount,
@@ -100,22 +211,55 @@ export function libauthOutputToCashScriptOutput(output: LibauthOutput): Output {
   return {
     to: output.lockingBytecode,
     amount: output.valueSatoshis,
-    token: output.token && {
-      ...output.token,
-      category: binToHex(output.token.category),
-      nft: output.token.nft && {
-        ...output.token.nft,
-        commitment: binToHex(output.token.nft.commitment),
-      },
+    token: output.token && libauthTokenDetailsToCashScriptTokenDetails(output.token),
+  };
+}
+
+export function libauthOutputToSpendableUtxo(output: LibauthOutput, txid: string, vout: number): SpendableUtxo {
+  return {
+    txid,
+    vout,
+    satoshis: output.valueSatoshis,
+    lockingBytecode: binToHex(output.lockingBytecode),
+    ...(output.token ? { token: libauthTokenDetailsToCashScriptTokenDetails(output.token) } : {}),
+  };
+}
+
+export function libauthTokenDetailsToCashScriptTokenDetails(token: LibauthTokenDetails): TokenDetails {
+  return {
+    ...token,
+    category: binToHex(token.category),
+    nft: token.nft && {
+      ...token.nft,
+      commitment: binToHex(token.nft.commitment),
     },
   };
+}
+
+export function generateLibauthSourceOutputs(inputs: UnlockableUtxo[]): LibauthOutput[] {
+  const sourceOutputs = inputs.map((input) => {
+    const sourceOutput = {
+      amount: input.satoshis,
+      to: hexToBin(input.lockingBytecode),
+      token: input.token,
+    };
+
+    return cashScriptOutputToLibauthOutput(sourceOutput);
+  });
+  return sourceOutputs;
 }
 
 function isTokenAddress(address: string): boolean {
   const result = decodeCashAddress(address);
   if (typeof result === 'string') throw new Error(result);
-  const supportsTokens = (result.type === 'p2pkhWithTokens' || result.type === 'p2shWithTokens');
+  const supportsTokens = result.type === 'p2pkhWithTokens' || result.type === 'p2shWithTokens';
   return supportsTokens;
+}
+
+function getNetworkPrefixForAddress(address: string): string {
+  const result = decodeCashAddress(address);
+  if (typeof result === 'string') throw new Error(result);
+  return result.prefix;
 }
 
 // ////////// SIZE CALCULATIONS ///////////////////////////////////////////////
@@ -150,35 +294,43 @@ export function getTxSizeWithoutInputs(outputs: Output[]): number {
 }
 
 // ////////// BUILD OBJECTS ///////////////////////////////////////////////////
-export function createInputScript(
-  redeemScript: Script,
+export function createUnlockingBytecode(
+  contractType: ContractType,
+  contractBytecode: Uint8Array,
   encodedArgs: Uint8Array[],
   selector?: number,
 ): Uint8Array {
-  // Create unlock script / redeemScriptSig (add potential selector)
   const unlockScript = [...encodedArgs].reverse();
   if (selector !== undefined) unlockScript.push(encodeInt(BigInt(selector)));
 
+  // P2S inputs do not need to provide the redeem script
+  if (contractType === 'p2s') return scriptToBytecode(unlockScript);
+
   // Create input script and compile it to bytecode
-  const inputScript = [...unlockScript, scriptToBytecode(redeemScript)];
+  const inputScript = [...unlockScript, contractBytecode];
   return scriptToBytecode(inputScript);
 }
 
-export function createOpReturnOutput(
-  opReturnData: string[],
-): Output {
-  const script = [
-    Op.OP_RETURN,
-    ...opReturnData.map((output: string) => toBin(output)),
-  ];
+export function createOpReturnOutput(opReturnData: string[]): Output {
+  const script = [Op.OP_RETURN, ...opReturnData.map((output: string) => toBin(output))];
 
   return { to: encodeNullDataScript(script), amount: 0n };
 }
 
 function toBin(output: string): Uint8Array {
-  const data = output.replace(/^0x/, '');
-  const encode = data === output ? utf8ToBin : hexToBin;
-  return encode(data);
+  if (!output.startsWith('0x')) return utf8ToBin(output);
+
+  const hex = output.slice(2);
+  if (!isHex(hex)) {
+    throw new Error(`OP_RETURN chunk should be a valid hex string with an even number of digits, found '${output}'`);
+  }
+
+  return hexToBin(hex);
+}
+
+// BCH consensus requires the fork id flag on every signing serialization
+export function toSigningSerializationType(sighashType: SighashType): number {
+  return sighashType | SigningSerializationFlag.forkId;
 }
 
 export function createSighashPreimage(
@@ -186,10 +338,10 @@ export function createSighashPreimage(
   sourceOutputs: LibauthOutput[],
   inputIndex: number,
   coveredBytecode: Uint8Array,
-  hashtype: number,
+  sighashType: SighashType,
 ): Uint8Array {
   const context = { inputIndex, sourceOutputs, transaction };
-  const signingSerializationType = new Uint8Array([hashtype]);
+  const signingSerializationType = new Uint8Array([toSigningSerializationType(sighashType)]);
 
   const sighashPreimage = generateSigningSerializationBch(context, { coveredBytecode, signingSerializationType });
 
@@ -200,10 +352,8 @@ export function toRegExp(reasons: string[]): RegExp {
   return new RegExp(reasons.join('|').replace(/\(/g, '\\(').replace(/\)/g, '\\)'));
 }
 
-export function scriptToAddress(
-  script: Script, network: string, addressType: AddressType, tokenSupport: boolean,
-): string {
-  const bytecode = scriptToLockingBytecode(script, addressType);
+export function scriptToAddress(script: Script, network: string, addressType: AddressType, tokenSupport: boolean): string {
+  const bytecode = scriptToP2SHLockingBytecode(script, addressType);
   const prefix = getNetworkPrefix(network);
 
   const result = lockingBytecodeToCashAddress({ bytecode, prefix, tokenSupport });
@@ -212,9 +362,9 @@ export function scriptToAddress(
   return result.address;
 }
 
-export function scriptToLockingBytecode(script: Script, addressType: AddressType): Uint8Array {
+export function scriptToP2SHLockingBytecode(script: Script, addressType: AddressType): Uint8Array {
   const scriptBytecode = scriptToBytecode(script);
-  const scriptHash = (addressType === 'p2sh20') ? hash160(scriptBytecode) : hash256(scriptBytecode);
+  const scriptHash = addressType === 'p2sh20' ? hash160(scriptBytecode) : hash256(scriptBytecode);
   const addressContents = { payload: scriptHash, type: LockingBytecodeType[addressType] };
   const lockingBytecode = addressContentsToLockingBytecode(addressContents);
   return lockingBytecode;
@@ -242,12 +392,12 @@ export function utxoTokenComparator(a: Utxo, b: Utxo): number {
 }
 
 /**
-* Helper function to convert an address to a locking script
-*
-* @param address   Address to convert to locking script
-*
-* @returns a locking script corresponding to the passed address
-*/
+ * Helper function to convert an address to a locking script
+ *
+ * @param address   Address to convert to locking script
+ *
+ * @returns a locking script corresponding to the passed address
+ */
 export function addressToLockScript(address: string): Uint8Array {
   const result = cashAddressToLockingBytecode(address);
   if (typeof result === 'string') throw new Error(result);
@@ -271,55 +421,55 @@ export function getNetworkPrefix(network: string): 'bitcoincash' | 'bchtest' | '
   }
 }
 
-// ////////////////////////////////////////////////////////////////////////////
-// For encoding OP_RETURN data (doesn't require BIP62.3 / MINIMALDATA)
-function encodeNullDataScript(chunks: (number | Uint8Array)[]): Uint8Array {
-  return flattenBinArray(
-    chunks.map((chunk) => {
-      if (typeof chunk === 'number') {
-        return new Uint8Array([chunk]);
-      }
-
-      const pushdataOpcode = getPushDataOpcode(chunk);
-      return new Uint8Array([...pushdataOpcode, ...chunk]);
-    }),
-  );
-}
-
-function getPushDataOpcode(data: Uint8Array): Uint8Array {
-  const { byteLength } = data;
-
-  if (byteLength === 0) return Uint8Array.from([0x4c, 0x00]);
-  if (byteLength < 76) return Uint8Array.from([byteLength]);
-  if (byteLength < 256) return Uint8Array.from([0x4c, byteLength]);
-  throw new Error('Pushdata too large');
-}
-
 const randomInt = (): bigint => BigInt(Math.floor(Math.random() * 10000));
 
-export const randomUtxo = (defaults?: Partial<Utxo>): Utxo => ({
-  ...{
-    txid: binToHex(sha256(bigIntToVmNumber(randomInt()))),
+// Transaction ids, token categories and NFT commitments are random bytes, so tests that create many random UTXOs
+// or tokens don't end up with colliding outpoints or categories
+const randomBytesHex = (length: number): string => binToHex(crypto.getRandomValues(new Uint8Array(length)));
+
+/**
+ * Generate a random `Utxo` for use with `MockNetworkProvider.addUtxo` in tests and examples.
+ * Fields can be overridden by passing a `defaults` object.
+ *
+ * @param defaults - Values that override the randomly generated fields.
+ * @returns A synthetic UTXO with random `txid`, `vout`, and `satoshis`.
+ */
+export const randomUtxo = <T extends Partial<Utxo>>(defaults?: T): Utxo & T =>
+  ({
+    txid: randomBytesHex(32),
     vout: Math.floor(Math.random() * 10),
     satoshis: 100_000n + randomInt(),
-  },
-  ...defaults,
-});
+    ...defaults,
+  }) as Utxo & T;
 
+/**
+ * Generate random fungible `TokenDetails` for use in tests and examples. Fields can be overridden
+ * by passing a `defaults` object.
+ *
+ * @param defaults - Values that override the randomly generated fields.
+ * @returns Synthetic token details (no NFT commitment) with a random category and amount.
+ */
 export const randomToken = (defaults?: Partial<TokenDetails>): TokenDetails => ({
   ...{
-    category: binToHex(sha256(bigIntToVmNumber(randomInt()))),
+    category: randomBytesHex(32),
     amount: 100_000n + randomInt(),
   },
   ...defaults,
 });
 
+/**
+ * Generate random NFT `TokenDetails` (`amount: 0n`, random commitment, `none` capability) for
+ * use in tests and examples. Fields can be overridden by passing a `defaults` object.
+ *
+ * @param defaults - Values that override the randomly generated fields.
+ * @returns Synthetic NFT token details.
+ */
 export const randomNFT = (defaults?: Partial<TokenDetails>): TokenDetails => ({
   ...{
-    category: binToHex(sha256(bigIntToVmNumber(randomInt()))),
+    category: randomBytesHex(32),
     amount: 0n,
     nft: {
-      commitment: binToHex(sha256(bigIntToVmNumber(randomInt()))).slice(0, 8),
+      commitment: randomBytesHex(4),
       capability: NonFungibleTokenCapability.none,
     },
   },
@@ -335,31 +485,28 @@ export function findLastIndex<T>(array: Array<T>, predicate: (value: T, index: n
   return -1;
 }
 
-export const snakeCase = (str: string): string => (
-  str
-  && str
-    .match(
-      /[A-Z]{2,}(?=[A-Z][a-z]+[0-9]*|\b)|[A-Z]?[a-z]+[0-9]*|[A-Z]|[0-9]+/g,
-    )!
-    .map((s) => s.toLowerCase())
-    .join('_')
-);
-
 // JSON.stringify version that can serialize otherwise unsupported types (bigint and Uint8Array)
-export const extendedStringify = (obj: any, spaces?: number): string => JSON.stringify(
-  obj,
-  (_, v) => {
-    if (typeof v === 'bigint') {
-      return `${v.toString()}`;
-    }
-    if (v instanceof Uint8Array) {
-      return `${binToHex(v)}`;
-    }
-    return v;
-  },
-  spaces,
-);
+export const extendedStringify = (obj: any, spaces?: number): string =>
+  JSON.stringify(
+    obj,
+    (_, v) => {
+      if (typeof v === 'bigint') {
+        return `${v.toString()}`;
+      }
+      if (v instanceof Uint8Array) {
+        return `${binToHex(v)}`;
+      }
+      return v;
+    },
+    spaces,
+  );
 
-export const zip = <T, U>(a: readonly T[], b: readonly U[]): [T, U][] => (
-  Array.from(Array(Math.max(b.length, a.length)), (_, i) => [a[i], b[i]])
-);
+export const zip = <T, U>(a: readonly T[], b: readonly U[]): [T, U][] =>
+  Array.from(Array(Math.max(b.length, a.length)), (_, i) => [a[i], b[i]]);
+
+export const isFungibleTokenUtxo = (utxo: Utxo): boolean =>
+  utxo.token !== undefined && utxo.token.amount > 0n && utxo.token.nft === undefined;
+
+export const isNonTokenUtxo = (utxo: Utxo): boolean => utxo.token === undefined;
+
+export const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));

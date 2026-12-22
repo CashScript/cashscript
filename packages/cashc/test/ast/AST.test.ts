@@ -11,9 +11,8 @@
 
 import fs from 'fs';
 import { URL } from 'url';
-import urlJoin from 'url-join';
 import { fixtures } from './fixtures.js';
-import { parseCode } from '../../src/compiler.js';
+import { parseCode } from '../../src/parser.js';
 import { readCashFiles } from '../test-utils.js';
 import { Ast } from '../../src/ast/AST.js';
 import OutputSourceCodeTraversal from '../../src/print/OutputSourceCodeTraversal.js';
@@ -24,7 +23,7 @@ describe('AST Builder', () => {
   describe('AST correctness', () => {
     fixtures.forEach((fixture) => {
       it(`should build correct AST for ${fixture.fn}`, () => {
-        const url = new URL(urlJoin(VALID_CONTRACT_FILES.toString(), fixture.fn));
+        const url = new URL(fixture.fn, `${VALID_CONTRACT_FILES}/`);
         const code = fs.readFileSync(url, { encoding: 'utf-8' });
         const ast = parseCode(code);
         expect(ast).toMatchObject(fixture.ast);
@@ -34,8 +33,8 @@ describe('AST Builder', () => {
 
   describe('AST consistency', () => {
     interface TestSetup {
-      ast: Ast,
-      sourceOutput: string
+      ast: Ast;
+      sourceOutput: string;
     }
 
     function setup(input: string): TestSetup {

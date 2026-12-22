@@ -26,8 +26,15 @@ Operators:
 
 - Comparisons: `<=`, `<`, `==`, `!=`, `>=`, `>` (all evaluate to `bool`)
 - Arithmetic operators: `+`, `-`, unary `-`, `*`, `/`, `%` (modulo).
+- Arithmetic shift operators: `<<`, `>>` (left and right shift)
 
-Note the lack of the `**` (exponentiation) operator as well as any bitwise operators.
+Note the lack of the `**` (exponentiation).
+
+#### Arithmetic Shift
+
+The shift operators `<<` and `>>` when applied to `int` are arithmetic shifts, which means that the value is multiplied or divided by `2^n` where `n` is the number of bits to shift. See [Bitshift and arithmetic shift](#bitshift-and-arithmetic-shift) for more details.
+
+Note that `>>` rounds down (towards negative infinity), while `/` rounds towards zero. So for negative numbers, the results can differ: `-7 >> 1` is `-4`, while `-7 / 2` is `-3`.
 
 #### Number Formatting
 
@@ -48,7 +55,7 @@ Dates and times are always represented as integers. To get the UTC timestamp of 
 
 ```solidity
 int timestamp = date("2021-02-17T01:30:00");
-require(timestamp == 1613554200);
+require(timestamp == 1613525400);
 ```
 
 
@@ -63,12 +70,13 @@ Operators:
 
 Members:
 
-- `length`: Number of characters in the string.
+- `length`: Number of bytes in the UTF-8 encoded string.
 - `split(int)`: Splits the string at the specified index and returns a tuple with the two resulting strings.
+- `slice(int,int)`: Returns a substring from the start index up to (but excluding) the end index.
 - `reverse()`: Reverses the string.
 
 :::caution
-The script will fail if `split()` is called with an index that is out of bounds.
+The script will fail if `split()` or `slice()` is called with an index that is out of bounds.
 :::
 
 ## Bytes
@@ -82,22 +90,32 @@ Operators:
 - `&` (bitwise AND)
 - `|` (bitwise OR)
 - `^` (bitwise XOR)
+- `<<` (bitwise left shift)
+- `>>` (bitwise right shift)
+- `~` (bitwise inversion)
 
 Members:
 
 - `length`: Number of bytes in the sequence.
 - `split(int)`: Splits the byte sequence at the specified index and returns a tuple with the two resulting byte sequences.
+- `slice(int,int)`: Returns the part of the byte sequence from the start index up to (but excluding) the end index.
 - `reverse()`: Reverses the byte sequence.
 
 :::caution
-The script will fail if `split()` is called with an index that is out of bounds.
+The script will fail if `split()` or `slice()` is called with an index that is out of bounds.
 :::
 
 #### Example
 ```solidity
 bytes mintingCapability = 0x02;
 bytes noCapability = 0x;
+
+bytes2 data = 0x12345678.slice(1, 3); // 0x3456
 ```
+
+#### Bitshift
+
+The shift operators `<<` and `>>` when applied to `bytes` are bitwise shifts, which means that the value is shifted by `n` bits, and the bits that are shifted off the end are dropped. So that means that the byte size of the result is the same as the byte size of the input. See [Bitshift and arithmetic shift](#bitshift-and-arithmetic-shift) for more details.
 
 ## Bytes types with semantic meaning
 Some byte sequences hold specific meanings inside Bitcoin Cash contracts. These have been granted their own types, separate from the regular `bytes` type.
@@ -111,7 +129,7 @@ Operators:
 - `!=` (inequality)
 
 ### Transaction Signature
-`sig`: Byte sequence representing a transaction signature. Generally 65 bytes long.
+`sig`: Byte sequence representing a transaction signature. Generally 65 bytes long: a 64-byte Schnorr signature followed by a single sighash flag byte that indicates which parts of the transaction were signed. See [SighashType](/docs/sdk/signature-templates#sighashtype) for the meaning of this byte.
 
 Operators:
 
@@ -127,75 +145,89 @@ Operators:
 - `!=` (inequality)
 
 ## Array
-Arrays are not assignable and can only be used with the `checkMultisig` function using the following syntax:
+Arrays are not assignable. They can only be passed as array literals to the `checkMultiSig` function and to `new LockingBytecodeNullData`, using the following syntax:
 
 ```solidity
-checkMultisig([sig1, sig2], [pk1, pk2, pk3]);
+require(checkMultiSig([sig1, sig2], [pk1, pk2, pk3]));
 ```
 
 ## Tuple
 Tuples are the type that is returned when calling the `split` member function on a `string` or `bytes` type. Their first or second element can be accessed through an indexing syntax similar to other languages:
 
 ```solidity
-string question = "What is Bitcoin Cash?";
-string answer = question.split(15)[0].split(8)[1];
+string bitcoinCash = "Bitcoin Cash";
+string cash = bitcoinCash.split(8)[1];
 ```
 
-It is also possible to assign both sides of the tuple at once with a destructuring syntax:
+:::note
+It is not supported to use a variable for the tupleIndex. Instead you can assign both sides of the tuple as shown below and use either element conditional on the value of the variable.
+:::
+
+It is also possible to assign both sides of the tuple at once with a destructuring syntax, allowing both new variable declarations and reassignments:
 
 ```solidity
-string bitcoin, string cash = "BitcoinCash".split(7);
-require(bitcoin == cash);
+string hello, string world = "Hello World".split(6);
+require(hello + "World" == "Hello " + world);
+```
+
+Declarations and reassignments can be mixed freely in a single destructuring (e.g. `(bytes fresh, existing) = x.split(1);`). The target list may optionally be wrapped in parentheses.
+
+Newly declared targets accept the same modifiers as regular variable declarations: `constant` prevents later reassignment, while `unused` discards the value immediately, which is useful when only part of the tuple is needed:
+
+```solidity
+bytes unused ignored, bytes constant tail = someBytes.split(4);
 ```
 
 ## Type Casting
-Type casting can be done both explicitly and implicitly as illustrated below. `pubkey`, `sig` and `datasig` can be implicitly cast to `bytes`, meaning they can be used anywhere where you would normally use a `bytes` type. Explicit type casting can be done with a broader range of types, but is still limited. The syntax of this explicit type casting is illustrated below. Note that you can also cast to bounded `bytes` types.
+Type casting can be done both explicitly and implicitly depending on the type. `pubkey`, `sig` and `datasig` can be implicitly cast to `bytes`, meaning they can be used anywhere where you would normally use a `bytes` type. Explicit type casting can be done with a broader range of types, but is still limited. The syntax of this explicit type casting is illustrated below:
 
-See the following table for information on which types can be cast to other which other types.
+#### Example
+```solidity
+pubkey pk = pubkey(0x0000);
+bytes editedPk = bytes(pk) + 0x1234;
+bool b = bool(5); // true
+```
+
+### Casting Table
+
+See the following table for information on which types can be cast to which other types.
 
 | Type    | Implicitly castable to | Explicitly castable to             |
 | ------- | ---------------------- | ---------------------------------- |
 | int     |                        | bytes, bool                        |
 | bool    |                        | int                                |
 | string  |                        | bytes                              |
-| bytes   |                        | sig, pubkey, int                   |
+| bytes   |                        | sig, datasig, pubkey, int          |
 | pubkey  | bytes                  | bytes                              |
 | sig     | bytes                  | bytes                              |
 | datasig | bytes                  | bytes                              |
 
-#### Example
-```solidity
-pubkey pk = pubkey(0x0000);
-bytes editedPk = bytes(pk) + 0x1234;
-bytes4 integer = bytes4(25);
-```
+### Semantic Bytes Casting
 
-### Int to Byte Casting
-
-When casting integer types to bytes of a certain size, the integer value is padded with zeros, e.g. `bytes4(0) == 0x00000000`. It is also possible to pad with a variable number of zeros by passing in a `size` parameter, which indicates the size of the output, e.g. `bytes(0, 4 - 2) == 0x0000`. The size casting can be a very important feature when keeping local state in an nftCommitment or in the simulated state.
-
-:::note
-VM numbers follow Script Number format (A.K.A. CSCriptNum), to convert VM number to bytes or the reverse, it's recommended to use helper functions for these conversions from libraries like Libauth.
-:::
-
-### Semantic Byte Casting
-
-When casting unbounded `bytes` types to bounded `bytes` types (such as `bytes20` or `bytes32`), this is a purely semantic cast. The bytes are not padded with zeros, and no checks are performed to ensure the cast bytes are of the correct length. This can be helpful in certain cases, such as `LockingBytecode`, which expects a specific length input.
+When casting unbounded `bytes` types to bounded `bytes` types (such as `bytes20` or `bytes32`), this is a purely semantic cast. The bytes are not padded with zeros, and no checks are performed to ensure the cast bytes are of the correct length. This is why this cast is marked with the `unsafe_` prefix. This can be helpful in certain cases, such as `LockingBytecode`, which expects a specific length input.
 
 #### Example
 ```solidity
-bytes pkh = nftCommitment.split(20)[0]; // (type = bytes, content = 20 bytes)
-bytes20 bytes20Pkh = bytes20(pkh); // (type = bytes20, content = 20 bytes)
+bytes pkh = tx.inputs[0].nftCommitment; // (type = bytes, content = 20 bytes)
+// Typecast the variable to be able to use it for 'new LockingBytecodeP2PKH()'
+bytes20 bytes20Pkh = unsafe_bytes20(pkh); // (type = bytes20, content = 20 bytes)
 bytes25 lockingBytecode = new LockingBytecodeP2PKH(bytes20Pkh);
 ```
 
-If you do need to pad bytes to a specific length, you can convert the bytes to `int` first, and then cast to the bounded `bytes` type. This will pad the bytes with zeros to the specified length, like specified in the *Int to Byte Casting* section above.
+### Other Semantic Casting
+When casting a `bytes` to an `int` or when casting an `int` to a `bool`, opcodes are added to the script to perform a conversion between the two types. If you are an advanced user and want to perform these casts without the added opcodes, you can use the `unsafe_` prefix.
 
 #### Example
 ```solidity
-bytes data = nftCommitment.split(10)[0]; // (type = bytes, content = 10 bytes)
-bytes20 paddedData = bytes20(int(data)); // (type = bytes20, content = 20 bytes)
-require(storedContractState == paddedData);
+bytes bytesValue = 0x123456000000; // not a valid minimally encoded integer
+
+int(bytesValue); // (type = int, content = 0x123456)
+unsafe_int(bytesValue); // (type = int, content = 0x123456000000)
+
+int intValue = 25;
+
+bool(intValue); // (type = bool, content = true / 0x01)
+unsafe_bool(intValue); // (type = bool, content = 25 / 0x19)
 ```
 
 ## Operators
@@ -211,14 +243,43 @@ An overview of all supported operators and their precedence is included below. N
 | 6          | Member access                       | `<object>.<member>`      |
 | 7          | Unary minus                         | `-`                      |
 | 7          | Logical NOT                         | `!`                      |
+| 7          | Bitwise inversion                   | `~`                      |
 | 8          | Multiplication, division and modulo | `*`, `/`, `%`            |
 | 9          | Addition and subtraction            | `+`, `-`                 |
 | 9          | String / bytes concatenation        | `+`                      |
-| 10         | Numeric comparison                  | `<`, `>`, `<=`, `>=`     |
-| 11         | Equality and inequality             | `==`, `!=`               |
-| 12         | Bitwise AND                         | `&`                      |
-| 13         | Bitwise XOR                         | `^`                      |
-| 14         | Bitwise OR                          | \|                       |
-| 15         | Logical AND                         | `&&`                     |
-| 16         | Logical OR                          | \|\|                     |
-| 17         | Assignment                          | `=`                      |
+| 10         | Bitwise / Arithmetic shift          | `<<`, `>>`               |
+| 11         | Numeric comparison                  | `<`, `>`, `<=`, `>=`     |
+| 12         | Equality and inequality             | `==`, `!=`               |
+| 13         | Bitwise AND                         | `&`                      |
+| 14         | Bitwise XOR                         | `^`                      |
+| 15         | Bitwise OR                          | `\|`                     |
+| 16         | Logical AND                         | `&&`                     |
+| 17         | Logical OR                          | `\|\|`                   |
+| 18         | Assignment                          | `=`                      |
+
+### Bitshift and arithmetic shift
+
+The shifting operators `<<` and `>>` are available for both `int` and `bytes` types, but they are different operations based on the type.
+
+When applied to `int`, the operation is an arithmetic shift, which means that the value is multiplied or divided by `2^n` where `n` is the number of bits to shift.
+
+When applied to `bytes`, the operation is a bitwise shift, which means that the value is shifted by `n` bits, and the bits that are shifted off the left end are dropped. So that means that the byte size of the result is the same as the byte size of the input.
+:::caution
+Be mindful what the type of the input is when using the shift operators, so you know which of these operations is being performed. On the same underlying value (but different types), arithmetic and bitwise shift will produce different results.
+:::
+
+**Arithmetic shift (`int`)** — the value is multiplied (`<<`) or divided (`>>`) by `2^n`:
+
+| Expression | Result | Equivalent value          |
+| ---------- | ------ | ------------------------- |
+| `3 << 4`   | `48`   | `3 * 2^4`                 |
+| `100 >> 4` | `6`    | `100 / 2^4` (rounds down) |
+
+**Bitwise shift (`bytes`)** — the bits move within a fixed-width buffer and any bits shifted past either end fall off. Note that the result keeps the same byte length as the input:
+
+| Expression    | Input bits          | Result bits         | Result   |
+| ------------- | ------------------- | ------------------- | -------- |
+| `0x0102 << 1` | `00000001 00000010` | `00000010 00000100` | `0x0204` |
+| `0x0102 << 8` | `00000001 00000010` | `00000010 00000000` | `0x0200` |
+| `0x0102 >> 1` | `00000001 00000010` | `00000000 10000001` | `0x0081` |
+| `0x0102 >> 8` | `00000001 00000010` | `00000000 00000001` | `0x0001` |

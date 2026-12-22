@@ -7,6 +7,8 @@ import {
   calculateBytesize,
   countOpcodes,
   encodeNullDataScript,
+  generateContractBytecodeScript,
+  Op,
   scriptToAsm,
   scriptToBytecode,
 } from '../src/index.js';
@@ -51,6 +53,24 @@ describe('script utils', () => {
         expect(asmToBytecode(asm)).toEqual(bytecode);
       });
     });
+
+    it('should throw on an unknown opcode instead of encoding it as OP_0', () => {
+      expect(() => asmToBytecode('OP_1 OP_NOT_AN_OPCODE')).toThrow("Unknown opcode 'OP_NOT_AN_OPCODE' in ASM");
+      expect(() => asmToBytecode('OP_toString')).toThrow("Unknown opcode 'OP_toString' in ASM");
+    });
+
+    it('should throw on data that is not hex or has an odd number of digits', () => {
+      expect(() => asmToBytecode('OP_1 zz')).toThrow("Invalid data 'zz' in ASM");
+      expect(() => asmToBytecode('abc')).toThrow("Invalid data 'abc' in ASM");
+      expect(() => asmToBytecode('<0xabc>')).toThrow("Invalid data '<0xabc>' in ASM");
+    });
+
+    it('should encode every opcode name that bytecodeToAsm produces', () => {
+      for (let opcode = Op.OP_1NEGATE; opcode <= 0xff; opcode += 1) {
+        const bytecode = Uint8Array.of(opcode);
+        expect(asmToBytecode(bytecodeToAsm(bytecode))).toEqual(bytecode);
+      }
+    });
   });
 
   describe('bytecodeToAsm()', () => {
@@ -92,15 +112,34 @@ describe('script utils', () => {
         hexToBin('0000000000000001'),
       ];
 
-      const output = hexToBin('04534c500001010747454e45534953034353530d43617368536372697074534c501768747470733a2f2f636173687363726970742e6f72672f4c0001080102080000000000000001');
+      const output = hexToBin(
+        '04534c500001010747454e45534953034353530d43617368536372697074534c501768747470733a2f2f636173687363726970742e6f72672f4c0001080102080000000000000001',
+      );
 
       expect(encodeNullDataScript(input)).toEqual(output);
     });
   });
 
-  describe.skip('TODO: generateRedeemScript()', () => {
+  describe('generateContractBytecodeScript()', () => {
+    it('should add the constructor arguments in reverse order before the base script', () => {
+      const baseScript = [Op.OP_HASH160, Op.OP_EQUALVERIFY, Op.OP_CHECKSIG];
+      const encodedConstructorArgs = [hexToBin('01'), hexToBin('02')];
+
+      expect(generateContractBytecodeScript(baseScript, encodedConstructorArgs)).toEqual([
+        hexToBin('02'),
+        hexToBin('01'),
+        ...baseScript,
+      ]);
+    });
+
+    it('should not change the passed constructor arguments', () => {
+      const encodedConstructorArgs = [hexToBin('01'), hexToBin('02')];
+
+      generateContractBytecodeScript([Op.OP_CHECKSIG], encodedConstructorArgs);
+
+      expect(encodedConstructorArgs).toEqual([hexToBin('01'), hexToBin('02')]);
+    });
   });
 
-  describe.skip('TODO: optimiseBytecode()', () => {
-  });
+  describe.skip('TODO: optimiseBytecode()', () => {});
 });

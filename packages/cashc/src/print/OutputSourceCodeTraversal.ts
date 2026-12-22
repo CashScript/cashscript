@@ -2,10 +2,13 @@ import { binToHex } from '@bitauth/libauth';
 import { SymbolTable } from '../ast/SymbolTable.js';
 import {
   Node,
+  SourceFileNode,
+  ImportNode,
   ContractNode,
   ParameterNode,
   VariableDefinitionNode,
   FunctionDefinitionNode,
+  ConstantDefinitionNode,
   AssignNode,
   IdentifierNode,
   BranchNode,
@@ -17,17 +20,24 @@ import {
   IntLiteralNode,
   HexLiteralNode,
   StringLiteralNode,
-  StatementNode,
   BlockNode,
   TimeOpNode,
   ArrayNode,
   TupleIndexOpNode,
   RequireNode,
+  ReturnNode,
   InstantiationNode,
   TupleAssignmentNode,
   NullaryOpNode,
   ConsoleStatementNode,
   ConsoleParameterNode,
+  FunctionCallStatementNode,
+  SliceNode,
+  DoWhileNode,
+  WhileNode,
+  ForNode,
+  NonControlStatementNode,
+  ExpressionNode,
 } from '../ast/AST.js';
 import AstTraversal from '../ast/AstTraversal.js';
 
@@ -57,6 +67,19 @@ export default class OutputSourceCodeTraversal extends AstTraversal {
     this.addOutput(` --> ST: ${symbolTable}`);
   }
 
+  visitSourceFile(node: SourceFileNode): Node {
+    node.imports = this.visitList(node.imports) as ImportNode[];
+    node.constants = this.visitList(node.constants) as ConstantDefinitionNode[];
+    node.functions = this.visitList(node.functions) as FunctionDefinitionNode[];
+    if (node.contract) node.contract = this.visit(node.contract) as ContractNode;
+    return node;
+  }
+
+  visitImport(node: ImportNode): Node {
+    this.addOutput(`import "${node.path}";\n`, true);
+    return node;
+  }
+
   visitContract(node: ContractNode): Node {
     this.addOutput(`contract ${node.name}(`, true);
     node.parameters = this.visitCommaList(node.parameters) as ParameterNode[];
@@ -76,12 +99,20 @@ export default class OutputSourceCodeTraversal extends AstTraversal {
     this.addOutput(`function ${node.name}(`, true);
     node.parameters = this.visitCommaList(node.parameters) as ParameterNode[];
     this.addOutput(')');
+    if (node.returnTypes) this.addOutput(` returns (${node.returnTypes.join(', ')})`);
     this.outputSymbolTable(node.symbolTable);
     this.addOutput(' ');
 
     node.body = this.visit(node.body) as BlockNode;
     this.addOutput('\n');
 
+    return node;
+  }
+
+  visitConstantDefinition(node: ConstantDefinitionNode): Node {
+    this.addOutput(`${node.type} constant ${node.name} = `, true);
+    node.value = this.visit(node.value) as ExpressionNode;
+    this.addOutput(';\n');
     return node;
   }
 
@@ -96,22 +127,29 @@ export default class OutputSourceCodeTraversal extends AstTraversal {
   }
 
   visitParameter(node: ParameterNode): Node {
-    this.addOutput(`${node.type} ${node.name}`);
+    const modifiers = node.modifiers.length > 0 ? `${node.modifiers.join(' ')} ` : '';
+    this.addOutput(`${node.type} ${modifiers}${node.name}`);
     return node;
   }
 
   visitVariableDefinition(node: VariableDefinitionNode): Node {
-    this.addOutput(`${node.type} ${node.name} = `, true);
+    const modifiers = node.modifiers.length > 0 ? `${node.modifiers.join(' ')} ` : '';
+    this.addOutput(`${node.type} ${modifiers}${node.name} = `, true);
     this.visit(node.expression);
-    this.addOutput(';\n');
 
     return node;
   }
 
   visitTupleAssignment(node: TupleAssignmentNode): Node {
-    this.addOutput(`${node.var1.type} ${node.var1.name}, ${node.var2.type} ${node.var2.name} = `, true);
+    const targets = node.targets
+      .map((target) => {
+        if (target.isReassignment) return target.identifier.name;
+        const modifiers = target.modifiers.length > 0 ? `${target.modifiers.join(' ')} ` : '';
+        return `${target.type} ${modifiers}${target.identifier.name}`;
+      })
+      .join(', ');
+    this.addOutput(`${targets} = `, true);
     this.visit(node.tuple);
-    this.addOutput(';\n');
 
     return node;
   }
@@ -121,7 +159,6 @@ export default class OutputSourceCodeTraversal extends AstTraversal {
     node.identifier = this.visit(node.identifier) as IdentifierNode;
     this.addOutput(' = ');
     node.expression = this.visit(node.expression);
-    this.addOutput(';\n');
 
     return node;
   }
@@ -129,7 +166,7 @@ export default class OutputSourceCodeTraversal extends AstTraversal {
   visitTimeOp(node: TimeOpNode): Node {
     this.addOutput(`require(${node.timeOp} >= `, true);
     node.expression = this.visit(node.expression);
-    this.addOutput(');\n');
+    this.addOutput(')');
     return node;
   }
 
@@ -141,8 +178,27 @@ export default class OutputSourceCodeTraversal extends AstTraversal {
       this.addOutput(`, "${node.message}"`);
     }
 
-    this.addOutput(');\n');
+    this.addOutput(')');
 
+    return node;
+  }
+
+  visitReturn(node: ReturnNode): Node {
+    this.addOutput('return ', true);
+    node.expressions = this.visitCommaList(node.expressions) as ExpressionNode[];
+    return node;
+  }
+
+  visitFunctionCallStatement(node: FunctionCallStatementNode): Node {
+    this.addOutput('', true);
+    node.functionCall = this.visit(node.functionCall) as FunctionCallNode;
+    return node;
+  }
+
+  visitConsoleStatement(node: ConsoleStatementNode): Node {
+    this.addOutput('console.log(', true);
+    node.parameters = this.visitCommaList(node.parameters) as ConsoleParameterNode[];
+    this.addOutput(')');
     return node;
   }
 
@@ -162,10 +218,35 @@ export default class OutputSourceCodeTraversal extends AstTraversal {
     return node;
   }
 
-  visitConsoleStatement(node: ConsoleStatementNode): Node {
-    this.addOutput('console.log(', true);
-    node.parameters = this.visitCommaList(node.parameters) as ConsoleParameterNode[];
+  visitDoWhile(node: DoWhileNode): Node {
+    this.addOutput('do ', true);
+    node.block = this.visit(node.block) as BlockNode;
+    this.addOutput(' while (', true);
+    node.condition = this.visit(node.condition);
     this.addOutput(');\n');
+    return node;
+  }
+
+  visitWhile(node: WhileNode): Node {
+    this.addOutput('while (', true);
+    node.condition = this.visit(node.condition);
+    this.addOutput(') ');
+    node.block = this.visit(node.block) as BlockNode;
+    this.addOutput('\n');
+    return node;
+  }
+
+  visitFor(node: ForNode): Node {
+    this.addOutput('for (', true);
+
+    node.init = this.visit(node.init) as VariableDefinitionNode | AssignNode;
+    this.addOutput('; ');
+    node.condition = this.visit(node.condition);
+    this.addOutput('; ');
+    node.update = this.visit(node.update) as AssignNode;
+    this.addOutput(') ');
+    node.block = this.visit(node.block) as BlockNode;
+    this.addOutput('\n');
     return node;
   }
 
@@ -175,7 +256,13 @@ export default class OutputSourceCodeTraversal extends AstTraversal {
     this.addOutput('\n');
 
     this.indent();
-    node.statements = this.visitOptionalList(node.statements) as StatementNode[];
+
+    node.statements = node.statements?.map((n) => {
+      const visited = this.visit(n);
+      if (n instanceof NonControlStatementNode) this.addOutput(';\n');
+      return visited;
+    });
+
     this.unindent();
     this.addOutput('}', true);
 
@@ -183,7 +270,7 @@ export default class OutputSourceCodeTraversal extends AstTraversal {
   }
 
   visitCast(node: CastNode): Node {
-    this.addOutput(`${node.type}(`);
+    this.addOutput(`${node.isUnsafe ? 'unsafe_' : ''}${node.type}(`);
     node.expression = this.visit(node.expression);
     this.addOutput(')');
     return node;
@@ -213,6 +300,16 @@ export default class OutputSourceCodeTraversal extends AstTraversal {
   visitTupleIndexOp(node: TupleIndexOpNode): Node {
     node.tuple = this.visit(node.tuple);
     this.addOutput(`[${node.index}]`);
+    return node;
+  }
+
+  visitSlice(node: SliceNode): Node {
+    node.element = this.visit(node.element);
+    this.addOutput('.slice(');
+    node.start = this.visit(node.start);
+    this.addOutput(', ');
+    node.end = this.visit(node.end);
+    this.addOutput(')');
     return node;
   }
 

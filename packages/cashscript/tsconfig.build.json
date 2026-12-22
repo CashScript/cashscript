@@ -1,14 +1,15 @@
 {
   "extends": "../../tsconfig.build.json",
-
   "compilerOptions": {
+    "rootDir": "./src",
     "outDir": "./dist",
+    "types": [
+      "vitest/globals"
+    ]
   },
-
   "include": [
     "src/**/*",
   ],
-
   "exclude": [
     "test/fixture"
   ],

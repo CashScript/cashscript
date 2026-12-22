@@ -14,7 +14,8 @@ We will break up the development of the smart contract application in 4 manageab
 
 ### Creating the keypairs
 
-To put the `HodlVault.cash` contract to use in a TypeScript application, we have to use the CashScript SDK in combination with a BCH library such as [Libauth][libauth], [Mainnetjs][mainnetjs] or [BCHJS][bchjs]. These libraries are used to generate public/private keys for the contract participants.
+To put the `HodlVault.cash` contract to use in a TypeScript application, we have to use the CashScript SDK in combination with a BCH library such as [Libauth][libauth] or [Mainnetjs][mainnetjs]. These libraries are used to generate public/private keys for the contract participants.
+
 In this example we'll use [Libauth][libauth] to generate the keys `alicePriv`, `alicePub`, `oracle` & `oraclePub`. Then we can use these keys to create the smart contract.
 
 :::caution
@@ -57,11 +58,10 @@ export const oracleAddress = encodeCashAddress('bchtest', 'p2pkhWithTokens', ora
 
 ### Generating a Contract
 
-For the networkprovider, we'll use the `ElectrumNetworkProvider` from the SDK and for `Simple Transaction Builder` for this example. Once you have a smart contract address you can send funds to it. To spend the Bitcoin cash locked in the contract you will have to satisfy the spending conditions on the contract.
+For development purposes, we'll use the `MockNetworkProvider` so you can simulate transactions in a 'mock' network environment. To do proper testing, you also need to add "mock" UTXOs to the `MockNetworkProvider`.
 
 ```ts title="hodl_vault.ts"
-import { stringify } from '@bitauth/libauth';
-import { Contract, SignatureTemplate, ElectrumNetworkProvider } from 'cashscript';
+import { Contract, SignatureTemplate, MockNetworkProvider, randomUtxo } from 'cashscript';
 import { compileFile } from 'cashc';
 import { URL } from 'url';
 
@@ -69,18 +69,21 @@ import { URL } from 'url';
 import {
   alicePub,
   oraclePub,
-} from './common.ts';
+} from './common.js';
 
 // Compile the HodlVault contract to an artifact object
 const artifact = compileFile(new URL('hodl_vault.cash', import.meta.url));
 
-// Initialise a network provider for network operations on CHIPNET
-const provider = new ElectrumNetworkProvider('chipnet');
+// Initialise a network provider for network operations on MockNet
+const provider = new MockNetworkProvider();
 
 // Instantiate a new contract using the compiled artifact and network provider
 // AND providing the constructor parameters
 const parameters = [alicePub, oraclePub, 100000n, 30000n];
 const contract = new Contract(artifact, parameters, { provider });
+
+// Add a mock UTXO to the network provider
+provider.addUtxo(contract.address, randomUtxo());
 
 // Get contract balance & output address + balance
 console.log('contract address:', contract.address);
@@ -89,14 +92,15 @@ console.log('contract balance:', await contract.getBalance());
 
 ### Building the Oracle
 
-We need the create the functionality for generating and signing the oracle message to use in the HodlVault contract:
+We need to create the functionality for generating and signing the oracle message to use in the HodlVault contract:
 
 ```ts title="PriceOracle.ts"
-import { padMinimallyEncodedVmNumber, flattenBinArray, secp256k1 } from '@bitauth/libauth';
+import { padMinimallyEncodedVmNumber, flattenBinArray } from '@bitauth/libauth';
 import { encodeInt, sha256 } from '@cashscript/utils';
+import { SignatureAlgorithm, SignatureTemplate } from 'cashscript';
 
 export class PriceOracle {
-  constructor(public privateKey: Uint8Array) {}
+  constructor(public privateKey: Uint8Array) { }
 
   // Encode a blockHeight and bchUsdPrice into a byte sequence of 8 bytes (4 bytes per value)
   createMessage(blockHeight: bigint, bchUsdPrice: bigint): Uint8Array {
@@ -106,21 +110,20 @@ export class PriceOracle {
     return flattenBinArray([encodedBlockHeight, encodedBchUsdPrice]);
   }
 
-  signMessage(message: Uint8Array): Uint8Array {
-    const signature = secp256k1.signMessageHashSchnorr(this.privateKey, sha256(message));
-    if (typeof signature === 'string') throw new Error();
-    return signature;
+  signMessage(message: Uint8Array, signatureAlgorithm: SignatureAlgorithm = SignatureAlgorithm.SCHNORR): Uint8Array {
+    const signatureTemplate = new SignatureTemplate(this.privateKey, undefined, signatureAlgorithm);
+    return signatureTemplate.signMessageHash(sha256(message));
   }
 }
+
 ```
 
 ### Sending a Transaction
 
-Finally, we can put all of this together to create a working smart contract application. We use the generated keys as a contract arguments directly or in a `SignatureTemplate` to create a transaction signature.
+Finally, we can put all of this together to create a working smart contract application. We use the generated keys as contract arguments directly or in a `SignatureTemplate` to create a transaction signature.
 
 ```ts title="hodl_vault.ts"
-import { stringify } from '@bitauth/libauth';
-import { Contract, SignatureTemplate, ElectrumNetworkProvider } from 'cashscript';
+import { Contract, SignatureTemplate, MockNetworkProvider, TransactionBuilder, randomUtxo } from 'cashscript';
 import { compileFile } from 'cashc';
 import { URL } from 'url';
 
@@ -130,37 +133,55 @@ import {
   alicePub,
   oracle,
   oraclePub,
-} from './common.ts';
+} from './common.js';
 
 // Compile the HodlVault contract to an artifact object
 const artifact = compileFile(new URL('hodl_vault.cash', import.meta.url));
 
-// Initialise a network provider for network operations on CHIPNET
-const provider = new ElectrumNetworkProvider('chipnet');
+// Initialise a network provider for network operations on MockNet
+const provider = new MockNetworkProvider();
 
 // Instantiate a new contract using the compiled artifact and network provider
 // AND providing the constructor parameters
 const parameters = [alicePub, oraclePub, 100000n, 30000n];
 const contract = new Contract(artifact, parameters, { provider });
 
-// Get contract balance & output address + balance
+// Add a mock UTXO to the network provider
+provider.addUtxo(contract.address, randomUtxo());
+
+// Fetch contract utxos
+const contractUtxos = await contract.getUtxos();
+
+// Log contract output address + contract utxos
 console.log('contract address:', contract.address);
-console.log('contract balance:', await contract.getBalance());
+console.log('contract utxos', contractUtxos);
+
+// get current block height
+const currentBlockHeight = await provider.getBlockHeight()
 
 // Produce new oracle message and signature
 const oracleMessage = oracle.createMessage(100000n, 30000n);
 const oracleSignature = oracle.signMessage(oracleMessage);
 
+// Select a hodlvault utxo to spend from
+const selectedContractUtxo = contractUtxos[0]
+
+// Create the signatureTemplate for alice to sign the contract input
+const aliceSignatureTemplate = new SignatureTemplate(alicePriv)
+
 // Spend from the vault
-const tx = await contract.functions
-  .spend(new SignatureTemplate(alicePriv), oracleSignature, oracleMessage)
-  .to(contract.address, 1000n)
+const transferDetails = await new TransactionBuilder({ provider })
+  .addInput(selectedContractUtxo, contract.unlock.spend(aliceSignatureTemplate, oracleSignature, oracleMessage))
+  .addOutput({
+    to: contract.address,
+    amount: 1000n
+  })
+  .setLocktime(currentBlockHeight)
   .send();
 
-console.log(stringify(tx));
+console.log(transferDetails);
 ```
 
-[bchjs]: https://bchjs.fullstack.cash/
 [mainnetjs]: https://mainnet.cash/
 [libauth]: https://libauth.org/
 [github-examples]: https://github.com/CashScript/cashscript/tree/master/examples

@@ -1,6 +1,5 @@
 export { default as SignatureTemplate } from './SignatureTemplate.js';
-export { Contract, type ContractFunction } from './Contract.js';
-export { Transaction } from './Transaction.js';
+export { Contract } from './Contract.js';
 export { TransactionBuilder } from './TransactionBuilder.js';
 export {
   type ConstructorArgument,
@@ -13,12 +12,14 @@ export type { Artifact, AbiFunction, AbiInput } from '@cashscript/utils';
 export * as utils from '@cashscript/utils';
 export * from './interfaces.js';
 export * from './Errors.js';
+export * from './network/errors.js';
+export { type NetworkProvider, ElectrumNetworkProvider, MockNetworkProvider } from './network/index.js';
+export { calculateDust, randomUtxo, randomToken, randomNFT } from './utils.js';
+export * from './walletconnect-utils.js';
 export {
-  type NetworkProvider,
-  BitcoinRpcNetworkProvider,
-  ElectrumNetworkProvider,
-  FullStackNetworkProvider,
-  MockNetworkProvider,
-  ChaingraphNetworkProvider,
-} from './network/index.js';
-export { randomUtxo, randomToken, randomNFT } from './utils.js';
+  gatherBchUtxos,
+  gatherFungibleTokenUtxos,
+  toTxid,
+  getOutputsAsUtxos,
+  type GatherUtxosResult,
+} from './transaction-utils.js';

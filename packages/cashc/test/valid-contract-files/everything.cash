@@ -7,7 +7,7 @@ contract Test(int x, string y) {
     // Line comments are a thing
     function hello(sig s, pubkey pk) {
         int i = 400 + x;
-        bytes b = 0x07364897987fe87 + bytes(y);
+        bytes b = 0x07364897987fe807 + bytes(y);
 
         int myVariable = 10 - int(false); // they can go at the end of the line
         int myOtherVariable = (i + myVariable) % 2;
@@ -17,7 +17,7 @@ contract Test(int x, string y) {
         myVariable = 10;
 
         require(ripemd160(b) == ripemd160(bytes(myVariable)));
-        require(tx.age >= 500);
+        require(this.age >= 500);
         require(y.length < -10);
 
         if (i > 400) {

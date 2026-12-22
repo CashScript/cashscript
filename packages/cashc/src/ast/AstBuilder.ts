@@ -1,14 +1,16 @@
 import { ParseTree, ParseTreeVisitor } from 'antlr4';
 import { hexToBin } from '@bitauth/libauth';
-import { parseType } from '@cashscript/utils';
-import semver from 'semver';
+import { parseType, Type } from '@cashscript/utils';
 import {
   Node,
   SourceFileNode,
+  ImportNode,
   ContractNode,
   ParameterNode,
   VariableDefinitionNode,
   FunctionDefinitionNode,
+  ConstantDefinitionNode,
+  FunctionKind,
   AssignNode,
   IdentifierNode,
   BranchNode,
@@ -28,16 +30,27 @@ import {
   ArrayNode,
   TupleIndexOpNode,
   RequireNode,
+  ReturnNode,
   InstantiationNode,
   TupleAssignmentNode,
   NullaryOpNode,
   ConsoleStatementNode,
   ConsoleParameterNode,
+  FunctionCallStatementNode,
+  SliceNode,
+  DoWhileNode,
+  WhileNode,
+  ForNode,
 } from './AST.js';
 import { UnaryOperator, BinaryOperator, NullaryOperator } from './Operator.js';
 import type {
+  ImportDirectiveContext,
   ContractDefinitionContext,
-  FunctionDefinitionContext,
+  ContractFunctionDefinitionContext,
+  GlobalFunctionDefinitionContext,
+  ConstantDefinitionContext,
+  ReturnStatementContext,
+  FunctionCallStatementContext,
   VariableDefinitionContext,
   TupleAssignmentContext,
   ParameterContext,
@@ -58,28 +71,30 @@ import type {
   LiteralExpressionContext,
   TupleIndexOpContext,
   RequireStatementContext,
-  PragmaDirectiveContext,
   InstantiationContext,
   NullaryOpContext,
   UnaryIntrospectionOpContext,
   ConsoleStatementContext,
   ConsoleParameterContext,
   StatementContext,
+  NonControlStatementContext,
+  ControlStatementContext,
   RequireMessageContext,
+  SliceContext,
+  DoWhileStatementContext,
+  LoopStatementContext,
+  WhileStatementContext,
+  ForStatementContext,
+  ForInitContext,
+  FunctionBodyContext,
 } from '../grammar/CashScriptParser.js';
 import CashScriptVisitor from '../grammar/CashScriptVisitor.js';
 import { Location } from './Location.js';
-import {
-  NumberUnit,
-  TimeOp,
-} from './Globals.js';
-import { getPragmaName, PragmaName, getVersionOpFromCtx } from './Pragma.js';
-import { version } from '../index.js';
-import { ParseError, VersionError } from '../Errors.js';
+import { Modifier, NumberUnit, TimeOp } from './Globals.js';
+import { extractVersionConstraints } from './Pragma.js';
+import { ParseError } from '../Errors.js';
 
-export default class AstBuilder
-  extends ParseTreeVisitor<Node>
-  implements CashScriptVisitor<Node> {
+export default class AstBuilder extends ParseTreeVisitor<Node> implements CashScriptVisitor<Node> {
   constructor(private tree: ParseTree) {
     super();
   }
@@ -93,69 +108,125 @@ export default class AstBuilder
   }
 
   visitSourceFile(ctx: SourceFileContext): SourceFileNode {
-    ctx.pragmaDirective_list().forEach((pragma) => {
-      this.processPragma(pragma);
+    const pragmas = ctx.pragmaDirective_list().flatMap(extractVersionConstraints);
+
+    const imports = ctx.importDirective_list().map((directive) => this.visit(directive) as ImportNode);
+
+    const functions: FunctionDefinitionNode[] = [];
+    const constants: ConstantDefinitionNode[] = [];
+    let contract: ContractNode | undefined;
+
+    ctx.topLevelDefinition_list().forEach((def) => {
+      if (def.globalFunctionDefinition()) {
+        functions.push(this.visit(def.globalFunctionDefinition()) as FunctionDefinitionNode);
+      } else if (def.constantDefinition()) {
+        constants.push(this.visit(def.constantDefinition()) as ConstantDefinitionNode);
+      } else if (def.contractDefinition()) {
+        if (contract) {
+          throw new ParseError('A source file may define at most one contract', Location.fromCtx(def.contractDefinition()));
+        }
+        contract = this.visit(def.contractDefinition()) as ContractNode;
+      }
     });
 
-    const contract = this.visit(ctx.contractDefinition()) as ContractNode;
-    const sourceFileNode = new SourceFileNode(contract);
+    const sourceFileNode = new SourceFileNode(contract, functions, constants, imports, pragmas);
     sourceFileNode.location = Location.fromCtx(ctx);
     return sourceFileNode;
   }
 
-  processPragma(ctx: PragmaDirectiveContext): void {
-    const pragmaName = getPragmaName(ctx.pragmaName().getText());
-    if (pragmaName !== PragmaName.CASHSCRIPT) throw new Error(); // Shouldn't happen
+  visitConstantDefinition(ctx: ConstantDefinitionContext): ConstantDefinitionNode {
+    const type = parseType(ctx.typeName().getText());
+    const name = ctx.Identifier().getText();
+    const value = this.visit(ctx.expression()) as ExpressionNode;
+    const constantDefinition = new ConstantDefinitionNode(type, name, value);
+    constantDefinition.location = Location.fromCtx(ctx);
+    return constantDefinition;
+  }
 
-    // Strip any -beta tags
-    const actualVersion = version.replace(/-.*/g, '');
-
-    ctx.pragmaValue().versionConstraint_list().forEach((constraint) => {
-      const op = getVersionOpFromCtx(constraint.versionOperator());
-      const versionConstraint = `${op}${constraint.VersionLiteral().getText()}`;
-      if (!semver.satisfies(actualVersion, versionConstraint)) {
-        throw new VersionError(actualVersion, versionConstraint);
-      }
-    });
+  visitImportDirective(ctx: ImportDirectiveContext): ImportNode {
+    const raw = ctx.StringLiteral().getText();
+    const importNode = new ImportNode(raw.substring(1, raw.length - 1));
+    importNode.location = Location.fromCtx(ctx);
+    return importNode;
   }
 
   visitContractDefinition(ctx: ContractDefinitionContext): ContractNode {
     const name = ctx.Identifier().getText();
-    const parameters = ctx.parameterList().parameter_list().map((p) => this.visit(p) as ParameterNode);
-    const functions = ctx.functionDefinition_list().map((f) => this.visit(f) as FunctionDefinitionNode);
+    const parameters = ctx
+      .parameterList()
+      .parameter_list()
+      .map((p) => this.visit(p) as ParameterNode);
+    const functions = ctx.contractFunctionDefinition_list().map((f) => this.visit(f) as FunctionDefinitionNode);
     const contract = new ContractNode(name, parameters, functions);
     contract.location = Location.fromCtx(ctx);
     return contract;
   }
 
-  visitFunctionDefinition(ctx: FunctionDefinitionContext): FunctionDefinitionNode {
-    const name = ctx.Identifier().getText();
-    const parameters = ctx.parameterList().parameter_list().map((p) => this.visit(p) as ParameterNode);
-    const statements = ctx.statement_list().map((s) => this.visit(s) as StatementNode);
-    const block = new BlockNode(statements);
-    block.location = Location.fromCtx(ctx);
+  visitContractFunctionDefinition(ctx: ContractFunctionDefinitionContext): FunctionDefinitionNode {
+    return this.buildFunctionDefinition(ctx, FunctionKind.CONTRACT);
+  }
 
-    const functionDefinition = new FunctionDefinitionNode(name, parameters, block);
+  visitGlobalFunctionDefinition(ctx: GlobalFunctionDefinitionContext): FunctionDefinitionNode {
+    const returnTypes =
+      ctx.typeName_list().length > 0 ? ctx.typeName_list().map((typeName) => parseType(typeName.getText())) : undefined;
+    return this.buildFunctionDefinition(ctx, FunctionKind.GLOBAL, returnTypes);
+  }
+
+  private buildFunctionDefinition(
+    ctx: ContractFunctionDefinitionContext | GlobalFunctionDefinitionContext,
+    kind: FunctionKind,
+    returnTypes?: Type[],
+  ): FunctionDefinitionNode {
+    const name = ctx.Identifier().getText();
+    const parameters = ctx
+      .parameterList()
+      .parameter_list()
+      .map((p) => this.visit(p) as ParameterNode);
+    const body = this.visit(ctx.functionBody()) as BlockNode;
+    const functionDefinition = new FunctionDefinitionNode(kind, name, parameters, body, returnTypes);
     functionDefinition.location = Location.fromCtx(ctx);
     return functionDefinition;
   }
 
+  visitFunctionBody(ctx: FunctionBodyContext): BlockNode {
+    const statements = ctx.statement_list().map((s) => this.visit(s) as StatementNode);
+    const block = new BlockNode(statements);
+    block.location = Location.fromCtx(ctx);
+    return block;
+  }
+
   visitParameter(ctx: ParameterContext): ParameterNode {
     const type = parseType(ctx.typeName().getText());
+    const modifiers = ctx.modifier_list().map((modifier) => modifier.getText() as Modifier);
     const name = ctx.Identifier().getText();
-    const parameter = new ParameterNode(type, name);
+    const parameter = new ParameterNode(type, modifiers, name);
     parameter.location = Location.fromCtx(ctx);
     return parameter;
   }
 
   visitStatement(ctx: StatementContext): StatementNode {
-    // Statement nodes only have a single child, so we can just visit that child
+    // Non-control statements include a trailing semicolon at the statement level.
+    // Preserve legacy source-map behavior by assigning location from this wrapper rule.
+    const statement = this.visit(ctx.getChild(0)) as StatementNode;
+
+    if (ctx.nonControlStatement()) {
+      statement.location = Location.fromCtx(ctx);
+    }
+
+    return statement;
+  }
+
+  visitNonControlStatement(ctx: NonControlStatementContext): StatementNode {
+    return this.visit(ctx.getChild(0));
+  }
+
+  visitControlStatement(ctx: ControlStatementContext): StatementNode {
     return this.visit(ctx.getChild(0));
   }
 
   visitVariableDefinition(ctx: VariableDefinitionContext): VariableDefinitionNode {
     const type = parseType(ctx.typeName().getText());
-    const modifiers = ctx.modifier_list().map((modifier) => modifier.getText());
+    const modifiers = ctx.modifier_list().map((modifier) => modifier.getText() as Modifier);
     const name = ctx.Identifier().getText();
     const expression = this.visit(ctx.expression());
     const variableDefinition = new VariableDefinitionNode(type, modifiers, name, expression);
@@ -165,13 +236,18 @@ export default class AstBuilder
 
   visitTupleAssignment(ctx: TupleAssignmentContext): TupleAssignmentNode {
     const expression = this.visit(ctx.expression());
-    const names = ctx.Identifier_list();
-    const types = ctx.typeName_list();
-    const [var1, var2] = names.map((name, i) => ({
-      name: name.getText(),
-      type: parseType(types[i].getText()),
-    }));
-    const tupleAssignment = new TupleAssignmentNode(var1, var2, expression);
+    const targets = ctx.tupleTarget_list().map((target) => {
+      const typeName = target.typeName();
+      const identifier = new IdentifierNode(target.Identifier().getText());
+      identifier.location = Location.fromToken(target.Identifier().symbol);
+      return {
+        identifier,
+        type: typeName ? parseType(typeName.getText()) : undefined,
+        modifiers: target.modifier_list().map((modifier) => modifier.getText() as Modifier),
+        isReassignment: !typeName,
+      };
+    });
+    const tupleAssignment = new TupleAssignmentNode(targets, expression);
     tupleAssignment.location = Location.fromCtx(ctx);
     return tupleAssignment;
   }
@@ -180,10 +256,35 @@ export default class AstBuilder
     const identifier = new IdentifierNode(ctx.Identifier().getText());
     identifier.location = Location.fromToken(ctx.Identifier().symbol);
 
-    const expression = this.visit(ctx.expression());
+    const expression = this.createAssignExpression(ctx);
     const assign = new AssignNode(identifier, expression);
     assign.location = Location.fromCtx(ctx);
     return assign;
+  }
+
+  // Builds the right-hand side expression for an assignStatement, rewriting compound
+  // forms (+=, -=, ++, --) as: identifier (+|-) rhs
+  private createAssignExpression(ctx: AssignStatementContext): ExpressionNode {
+    const op = ctx._op.text;
+
+    if (op === '=') return this.visit(ctx.expression()) as ExpressionNode;
+
+    const leftIdentifier = new IdentifierNode(ctx.Identifier().getText());
+    leftIdentifier.location = Location.fromToken(ctx.Identifier().symbol);
+
+    const binaryOperator = op === '+=' || op === '++' ? BinaryOperator.PLUS : BinaryOperator.MINUS;
+
+    let right: ExpressionNode;
+    if (op === '++' || op === '--') {
+      right = new IntLiteralNode(1n);
+      right.location = Location.fromCtx(ctx);
+    } else {
+      right = this.visit(ctx.expression()) as ExpressionNode;
+    }
+
+    const binaryOp = new BinaryOpNode(leftIdentifier, binaryOperator, right);
+    binaryOp.location = Location.fromCtx(ctx);
+    return binaryOp;
   }
 
   visitTimeOpStatement(ctx: TimeOpStatementContext): TimeOpNode {
@@ -203,13 +304,72 @@ export default class AstBuilder
     return require;
   }
 
+  visitReturnStatement(ctx: ReturnStatementContext): ReturnNode {
+    const expressions = ctx.expression_list().map((expression) => this.visit(expression) as ExpressionNode);
+    const returnNode = new ReturnNode(expressions);
+    returnNode.location = Location.fromCtx(ctx);
+    return returnNode;
+  }
+
+  visitFunctionCallStatement(ctx: FunctionCallStatementContext): FunctionCallStatementNode {
+    const functionCall = this.visit(ctx.functionCall()) as FunctionCallNode;
+    const node = new FunctionCallStatementNode(functionCall);
+    node.location = Location.fromCtx(ctx);
+    return node;
+  }
+
   visitIfStatement(ctx: IfStatementContext): BranchNode {
     const condition = this.visit(ctx.expression());
     const ifBlock = this.visit(ctx._ifBlock) as StatementNode;
-    const elseBlock = ctx._elseBlock && this.visit(ctx._elseBlock) as StatementNode;
+    const elseBlock = ctx._elseBlock && (this.visit(ctx._elseBlock) as StatementNode);
     const branch = new BranchNode(condition, ifBlock, elseBlock);
     branch.location = Location.fromCtx(ctx);
     return branch;
+  }
+
+  visitLoopStatement(ctx: LoopStatementContext): StatementNode {
+    if (ctx.doWhileStatement()) return this.visit(ctx.doWhileStatement()) as DoWhileNode;
+    if (ctx.whileStatement()) return this.visit(ctx.whileStatement()) as WhileNode;
+    if (ctx.forStatement()) return this.visit(ctx.forStatement()) as ForNode;
+    throw new Error('Invalid loop statement');
+  }
+
+  visitDoWhileStatement(ctx: DoWhileStatementContext): DoWhileNode {
+    const condition = this.visit(ctx.expression());
+    const block = this.visit(ctx.block()) as BlockNode;
+    const doWhile = new DoWhileNode(condition, block);
+    doWhile.location = Location.fromCtx(ctx);
+    return doWhile;
+  }
+
+  visitWhileStatement(ctx: WhileStatementContext): WhileNode {
+    const condition = this.visit(ctx.expression());
+    const block = this.visit(ctx.block()) as BlockNode;
+    const whileStatement = new WhileNode(condition, block);
+    whileStatement.location = Location.fromCtx(ctx);
+    return whileStatement;
+  }
+
+  visitForStatement(ctx: ForStatementContext): ForNode {
+    const init = this.visit(ctx.forInit()) as VariableDefinitionNode | AssignNode;
+    const condition = this.visit(ctx.expression());
+    const update = this.visit(ctx.assignStatement()) as AssignNode;
+    const block = this.visit(ctx.block()) as BlockNode;
+    const forStatement = new ForNode(init, condition, update, block);
+    forStatement.location = Location.fromCtx(ctx);
+    return forStatement;
+  }
+
+  visitForInit(ctx: ForInitContext): VariableDefinitionNode | AssignNode {
+    if (ctx.variableDefinition()) {
+      return this.visit(ctx.variableDefinition()) as VariableDefinitionNode;
+    }
+
+    if (ctx.assignStatement()) {
+      return this.visit(ctx.assignStatement()) as AssignNode;
+    }
+
+    throw new Error('Invalid for-loop init statement');
   }
 
   visitBlock(ctx: BlockContext): BlockNode {
@@ -224,10 +384,11 @@ export default class AstBuilder
   }
 
   visitCast(ctx: CastContext): CastNode {
-    const type = parseType(ctx.typeName().getText());
+    const rawType = ctx.typeCast().getText();
+    const type = parseType(rawType.replace('unsafe_', ''));
+    const isUnsafe = rawType.startsWith('unsafe_');
     const expression = this.visit(ctx._castable);
-    const size = ctx._size && this.visit(ctx._size);
-    const cast = new CastNode(type, expression, size);
+    const cast = new CastNode(type, expression, isUnsafe);
     cast.location = Location.fromCtx(ctx);
     return cast;
   }
@@ -239,7 +400,10 @@ export default class AstBuilder
   visitFunctionCall(ctx: FunctionCallContext): FunctionCallNode {
     const identifier = new IdentifierNode(ctx.Identifier().getText());
     identifier.location = Location.fromToken(ctx.Identifier().symbol);
-    const parameters = ctx.expressionList().expression_list().map((e) => this.visit(e));
+    const parameters = ctx
+      .expressionList()
+      .expression_list()
+      .map((e) => this.visit(e));
     const functionCall = new FunctionCallNode(identifier, parameters);
     functionCall.location = Location.fromCtx(ctx);
     return functionCall;
@@ -248,7 +412,10 @@ export default class AstBuilder
   visitInstantiation(ctx: InstantiationContext): InstantiationNode {
     const identifier = new IdentifierNode(ctx.Identifier().getText());
     identifier.location = Location.fromToken(ctx.Identifier().symbol);
-    const parameters = ctx.expressionList().expression_list().map((e) => this.visit(e));
+    const parameters = ctx
+      .expressionList()
+      .expression_list()
+      .map((e) => this.visit(e));
     const instantiation = new InstantiationNode(identifier, parameters);
     instantiation.location = Location.fromCtx(ctx);
     return instantiation;
@@ -260,6 +427,15 @@ export default class AstBuilder
     const tupleIndexOp = new TupleIndexOpNode(tuple, index);
     tupleIndexOp.location = Location.fromCtx(ctx);
     return tupleIndexOp;
+  }
+
+  visitSlice(ctx: SliceContext): SliceNode {
+    const element = this.visit(ctx._element);
+    const start = this.visit(ctx._start);
+    const end = this.visit(ctx._end);
+    const slice = new SliceNode(element, start, end);
+    slice.location = Location.fromCtx(ctx);
+    return slice;
   }
 
   visitNullaryOp(ctx: NullaryOpContext): NullaryOpNode {
@@ -370,7 +546,8 @@ export default class AstBuilder
       throw new ParseError('Date should be in format `YYYY-MM-DDThh:mm:ss`', Location.fromCtx(ctx));
     }
 
-    const timestamp = Math.round(Date.parse(stringValue) / 1000);
+    // Date literals should always be in UTC, so we append 'Z' to the string
+    const timestamp = Math.round(Date.parse(`${stringValue}Z`) / 1000);
 
     if (Number.isNaN(timestamp)) {
       throw new ParseError(`Incorrectly formatted date "${stringValue}"`, Location.fromCtx(ctx));
@@ -382,15 +559,21 @@ export default class AstBuilder
   }
 
   createHexLiteral(ctx: LiteralContext): HexLiteralNode {
-    const hexString = ctx.HexLiteral().getText();
-    const hexValue = hexToBin(hexString.substring(2));
+    const hexString = ctx.HexLiteral().getText().substring(2);
+
+    if (hexString.length % 2 !== 0) {
+      throw new ParseError(`Hex literal "0x${hexString}" should have an even number of digits`, Location.fromCtx(ctx));
+    }
+
+    const hexValue = hexToBin(hexString);
     const hexLiteral = new HexLiteralNode(hexValue);
     hexLiteral.location = Location.fromCtx(ctx);
     return hexLiteral;
   }
 
   visitConsoleStatement(ctx: ConsoleStatementContext): ConsoleStatementNode {
-    const parameters = ctx.consoleParameterList()
+    const parameters = ctx
+      .consoleParameterList()
       .consoleParameter_list()
       .map((p) => this.visit(p) as ConsoleParameterNode);
 

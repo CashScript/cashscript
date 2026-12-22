@@ -2,33 +2,29 @@
   "name": "root",
   "private": true,
   "type": "module",
-  "workspaces": [
-    "packages/*",
-    "examples",
-    "examples/testing-suite"
-  ],
+  "packageManager": "pnpm@12.25.1",
   "devDependencies": {
-    "@jest/reporters": "^26.6.2",
-    "@types/jest": "^29.5.14",
-    "@types/node": "^22.10.7",
-    "@typescript-eslint/eslint-plugin": "^7.0.0",
-    "@typescript-eslint/parser": "^7.0.0",
-    "cspell": "^8.17.2",
-    "eslint": "^8.54.0",
-    "eslint-config-airbnb-typescript": "^18.0.0",
-    "eslint-plugin-import": "^2.31.0",
-    "lerna": "^3.22.1",
-    "tsx": "^4.19.2",
-    "typescript": "^5.7.3"
+    "@types/node": "^24.19.4",
+    "cspell": "^10.7.0",
+    "oxfmt": "0.81.0",
+    "oxlint": "1.96.0",
+    "oxlint-tsgolint": "7.0.2009",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   },
   "scripts": {
-    "test": "lerna run test --ignore cashscript-examples --ignore testing-suite",
-    "lint": "lerna run lint --ignore cashscript-examples --ignore testing-suite",
+    "test": "pnpm -r --filter './packages/*' run test",
+    "lint": "pnpm -r --filter './packages/*' run lint",
+    "typecheck": "tsc --noEmit",
+    "format": "oxfmt \"packages/*/*.ts\" \"packages/*/src/**/*.ts\" \"packages/*/test/**/*.ts\"",
+    "format:check": "oxfmt --check \"packages/*/*.ts\" \"packages/*/src/**/*.ts\" \"packages/*/test/**/*.ts\"",
     "examples": "tsx examples/p2pkh.ts && tsx examples/transfer_with_timeout.ts && tsx examples/hodl_vault.ts",
-    "postinstall": "lerna bootstrap && yarn build",
+    "postinstall": "pnpm build",
     "spellcheck": "cspell lint '**' --no-progress --must-find-files",
+    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm spellcheck && pnpm test",
     "update-version": "tsx update-version.ts",
-    "publish-all": "lerna publish from-package",
-    "build": "lerna run build --ignore cashscript-examples --ignore testing-suite"
+    "publish-all": "pnpm -r publish",
+    "build": "pnpm -r --filter './packages/*' run build"
   }
 }

@@ -1,10 +1,23 @@
-import type { ParserRuleContext, Token } from 'antlr4';
 import { LocationI } from '@cashscript/utils';
 
-export class Location implements LocationI {
-  constructor(public start: Point, public end: Point) {}
+export interface TokenLike {
+  line: number;
+  column: number;
+  text?: string;
+}
 
-  static fromCtx(ctx: ParserRuleContext): Location {
+export interface ParserRuleContextLike {
+  start: TokenLike;
+  stop?: TokenLike | null;
+}
+
+export class Location implements LocationI {
+  constructor(
+    public start: Point,
+    public end: Point,
+  ) {}
+
+  static fromCtx(ctx: ParserRuleContextLike): Location {
     const stop = ctx.stop?.text ? ctx.stop : ctx.start;
     const textLength = (stop.text ?? '').length;
 
@@ -14,7 +27,7 @@ export class Location implements LocationI {
     return new Location(start, end);
   }
 
-  static fromToken(token: Token): Location {
+  static fromToken(token: TokenLike): Location {
     const textLength = (token.text ?? '').length;
 
     const start = new Point(token.line, token.column);
@@ -36,7 +49,10 @@ export class Location implements LocationI {
 }
 
 export class Point {
-  constructor(public line: number, public column: number) {}
+  constructor(
+    public line: number,
+    public column: number,
+  ) {}
 
   offset(code: string): number {
     const lines = code.split('\n');

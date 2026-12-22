@@ -71,12 +71,26 @@ Returns the double SHA-256 hash of argument `x`.
 
 ## Signature checking functions
 :::caution
-All signature checking functions must comply with the [NULLFAIL][bip146] rule. This means that if you want to use the output of a signature check inside the condition of an if-statement, the input signature needs to either be correct, or an empty byte array. When you use an incorrect signature as an input, the script will fail.
+All signature checking functions must comply with the [NULLFAIL][bip146] rule which only allows `0x` as an invalid signature — any other invalid signature will **immediately fail** the entire script.
 :::
+
+#### Nullfail example
+
+The `NULLFAIL` rule means passing an invalid signature to `checkSig()` does not return `false` — it fails the script. To safely return `false` on a signature check, use an empty `0x` signature instead, as shown below:
+
+```solidity
+// this script will immediately fail
+// because userSig will be invalid for either the 'seller' or the 'referee'
+require(checkSig(userSig, seller) || checkSig(userSig, referee));
+
+// instead, use 2 different signatures
+// set the unused signature to 0x so 'checkSig' returns false
+require(checkSig(sellerSig, seller) || checkSig(userSig, referee));
+```
 
 ### checkSig()
 ```solidity
-bool checksig(sig s, pubkey pk)
+bool checkSig(sig s, pubkey pk)
 ```
 
 Checks that transaction signature `s` is valid for the current transaction and matches with public key `pk`.
@@ -99,4 +113,19 @@ bool checkDataSig(datasig s, bytes msg, pubkey pk)
 
 Checks that sig `s` is a valid signature for message `msg` and matches with public key `pk`.
 
+## Other functions
+
+### toPaddedBytes()
+```solidity
+bytes toPaddedBytes(int value, int length)
+```
+
+Pads the integer `value` with zeros to the specified `length`. This is most useful when storing integer values in local state (see [local state guide][local-state-guide]).
+
+:::tip
+Using `bytes20 placeholderPkh = toPaddedBytes(0, 20)` will generate a 20 byte zero-array at runtime, whereas
+`bytes20 placeholderPkh = 0x0000000000000000000000000000000000000000` will actually take 20 bytes of space in your contract.
+:::
+
 [bip146]: https://github.com/bitcoin/bips/blob/master/bip-0146.mediawiki
+[local-state-guide]: /docs/design/covenants#keeping-local-state-in-nfts

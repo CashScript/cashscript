@@ -1,0 +1,7 @@
+pragma cashscript ^0.14.0;
+
+contract LocktimeGuard() {
+    function send() {
+        require(tx.locktime >= 1);
+    }
+}

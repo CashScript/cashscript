@@ -7,7 +7,7 @@ description: ANTLR4 language grammar for CashScript
 grammar CashScript;
 
 sourceFile
-    : pragmaDirective* contractDefinition EOF
+    : pragmaDirective* importDirective* topLevelDefinition* EOF
     ;
 
 pragmaDirective
@@ -30,12 +30,34 @@ versionOperator
     : '^' | '~' | '>=' | '>' | '<' | '<=' | '='
     ;
 
-contractDefinition
-    : 'contract' Identifier parameterList '{' functionDefinition* '}'
+importDirective
+    : 'import' StringLiteral ';'
     ;
 
-functionDefinition
-    : 'function' Identifier parameterList '{' statement* '}'
+topLevelDefinition
+    : globalFunctionDefinition
+    | constantDefinition
+    | contractDefinition
+    ;
+
+globalFunctionDefinition
+    : 'function' Identifier parameterList ('returns' '(' typeName (',' typeName)* ')')? functionBody
+    ;
+
+constantDefinition
+    : typeName 'constant' Identifier '=' expression ';'
+    ;
+
+contractDefinition
+    : 'contract' Identifier parameterList '{' contractFunctionDefinition* '}'
+    ;
+
+contractFunctionDefinition
+    : 'function' Identifier parameterList functionBody
+    ;
+
+functionBody
+    : '{' statement* '}'
     ;
 
 parameterList
@@ -43,7 +65,7 @@ parameterList
     ;
 
 parameter
-    : typeName Identifier
+    : typeName modifier* Identifier
     ;
 
 block
@@ -52,49 +74,99 @@ block
     ;
 
 statement
+    : controlStatement
+    | nonControlStatement ';'
+    ;
+
+nonControlStatement
     : variableDefinition
     | tupleAssignment
     | assignStatement
     | timeOpStatement
     | requireStatement
-    | ifStatement
+    | functionCallStatement
     | consoleStatement
+    | returnStatement
+    ;
+
+functionCallStatement
+    : functionCall
+    ;
+
+returnStatement
+    : 'return' expression (',' expression)*
+    ;
+
+controlStatement
+    : ifStatement
+    | loopStatement
     ;
 
 variableDefinition
-    : typeName modifier* Identifier '=' expression ';'
+    : typeName modifier* Identifier '=' expression
     ;
 
 tupleAssignment
-    : typeName Identifier ',' typeName Identifier '=' expression ';'
+    : tupleTarget (',' tupleTarget)+ '=' expression
+    | '(' tupleTarget (',' tupleTarget)+ ')' '=' expression
+    ;
+
+tupleTarget
+    : typeName modifier* Identifier
+    | Identifier
     ;
 
 assignStatement
-    : Identifier '=' expression ';'
+    : Identifier op=('=' | '+=' | '-=') expression
+    | Identifier op=('++' | '--')
     ;
 
 timeOpStatement
-    : 'require' '(' TxVar '>=' expression (',' StringLiteral)? ')' ';'
+    : 'require' '(' TxVar '>=' expression (',' requireMessage)? ')'
     ;
 
 requireStatement
-    : 'require' '(' expression (',' StringLiteral)? ')' ';'
+    : 'require' '(' expression (',' requireMessage)? ')'
+    ;
+
+consoleStatement
+    : 'console.log' consoleParameterList
     ;
 
 ifStatement
     : 'if' '(' expression ')' ifBlock=block ('else' elseBlock=block)?
     ;
 
-consoleStatement
-    : 'console.log' consoleParameterList ';'
+loopStatement
+    : doWhileStatement
+    | whileStatement
+    | forStatement
+    ;
+
+doWhileStatement
+    : 'do' block 'while' '(' expression ')' ';'
+    ;
+
+whileStatement
+    : 'while' '(' expression ')' block
+    ;
+
+forStatement
+    : 'for' '(' forInit ';' expression ';' assignStatement ')' block
+    ;
+
+forInit
+    : variableDefinition
+    | assignStatement
+    ;
+
+requireMessage
+    : StringLiteral
     ;
 
 consoleParameter
     : Identifier
-    | StringLiteral
-    | NumberLiteral
-    | HexLiteral
-    | BooleanLiteral
+    | literal
     ;
 
 consoleParameterList
@@ -102,7 +174,7 @@ consoleParameterList
     ;
 
 functionCall
-    : Identifier expressionList // Only built-in functions are accepted
+    : Identifier expressionList // Built-in global functions and user-defined global functions
     ;
 
 expressionList
@@ -111,7 +183,7 @@ expressionList
 
 expression
     : '(' expression ')' # Parenthesised
-    | typeName '(' castable=expression (',' size=expression)? ','? ')' # Cast
+    | typeCast '(' castable=expression ','? ')' # Cast
     | functionCall # FunctionCallExpression
     | 'new' Identifier expressionList #Instantiation
     | expression '[' index=NumberLiteral ']' # TupleIndexOp
@@ -119,10 +191,11 @@ expression
     | scope='tx.inputs' '[' expression ']' op=('.value' | '.lockingBytecode' | '.outpointTransactionHash' | '.outpointIndex' | '.unlockingBytecode' | '.sequenceNumber' | '.tokenCategory' | '.nftCommitment' | '.tokenAmount') # UnaryIntrospectionOp
     | expression op=('.reverse()' | '.length') # UnaryOp
     | left=expression op='.split' '(' right=expression ')' # BinaryOp
-    | op=('!' | '-') expression # UnaryOp
+    | element=expression '.slice' '(' start=expression ',' end=expression ')' # Slice
+    | op=('!' | '-' | '~') expression # UnaryOp
     | left=expression op=('*' | '/' | '%') right=expression # BinaryOp
     | left=expression op=('+' | '-') right=expression # BinaryOp
-    // | expression ('>>' | '<<') expression --- OP_LSHIFT & RSHIFT are disabled in BCH Script
+    | left=expression op=('>>' | '<<') right=expression # BinaryOp
     | left=expression op=('<' | '<=' | '>' | '>=') right=expression # BinaryOp
     | left=expression op=('==' | '!=') right=expression # BinaryOp
     | left=expression op='&' right=expression # BinaryOp
@@ -138,6 +211,7 @@ expression
 
 modifier
     : 'constant'
+    | 'unused'
     ;
 
 literal
@@ -153,7 +227,15 @@ numberLiteral
     ;
 
 typeName
-    : 'int' | 'bool' | 'string' | 'pubkey' | 'sig' | 'datasig' | Bytes
+    : PrimitiveType
+    | BoundedBytes
+    | UnboundedBytes
+    ;
+
+typeCast
+    : PrimitiveType
+    | UnboundedBytes
+    | UnsafeCast
     ;
 
 VersionLiteral
@@ -170,11 +252,32 @@ NumberUnit
     ;
 
 NumberLiteral
-    : [-]?[0-9]+ ([eE] [0-9]+)?
+    : '-'? NumberPart ExponentPart?
     ;
 
-Bytes
-    : 'bytes' Bound? | 'byte'
+NumberPart
+    : [0-9]+ ('_' [0-9]+)*
+    ;
+
+ExponentPart
+    : [eE] NumberPart
+    ;
+
+PrimitiveType
+    : 'int'
+    | 'bool'
+    | 'string'
+    | 'pubkey'
+    | 'sig'
+    | 'datasig'
+    ;
+
+UnboundedBytes
+    : 'bytes'
+    ;
+
+BoundedBytes
+    : 'bytes' Bound | 'byte'
     ;
 
 Bound
@@ -195,8 +298,15 @@ HexLiteral
     ;
 
 TxVar
-    : 'tx.age'
+    : 'this.age'
     | 'tx.time'
+    ;
+
+UnsafeCast
+    : 'unsafe_int'
+    | 'unsafe_bool'
+    | 'unsafe_bytes' Bound?
+    | 'unsafe_byte'
     ;
 
 NullaryOp

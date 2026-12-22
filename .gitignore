@@ -1,7 +1,5 @@
-lerna-debug.log
 npm-debug.log
 **/dist/
-**/dist-test/
 **/node_modules/
 
 **/.DS_Store
@@ -29,7 +27,6 @@ logs
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
-lerna-debug.log*
 
 # Diagnostic reports (https://nodejs.org/api/report.html)
 report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
@@ -69,9 +66,6 @@ typings/
 # Optional npm cache directory
 .npm
 
-# Optional eslint cache
-.eslintcache
-
 # Optional REPL history
 .node_repl_history
 
@@ -107,3 +101,8 @@ typings/
 .dynamodb/
 
 manual-test.ts
+
+.claude/
+
+# Test fixtures that emulate installed packages (re-included despite the node_modules ignore above)
+!packages/cashc/test/import-fixtures/**/node_modules/
