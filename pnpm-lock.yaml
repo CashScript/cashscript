@@ -339,8 +339,8 @@ importers:
         specifier: ^3.1.0-next.8
         version: 3.1.0-next.8
       chaingraph-ts:
-        specifier: ^0.3.1
-        version: 0.3.1(graphql@17.1.0)(typescript@7.0.2)(ws@8.23.1)
+        specifier: ^0.3.2
+        version: 0.3.2(graphql@17.1.0)(typescript@7.0.2)(ws@8.23.1)
     devDependencies:
       '@vitest/coverage-v8':
         specifier: ^5.1.2
@@ -1437,8 +1437,8 @@ packages:
     resolution: {integrity: sha512-XWAtwJ6OHO+tj0EKCs0Y2UamnyOxseZWltU4x2U2wh8g4AigdjwvtUjvLP2tqkA/avxHEtzxNaqGq/YGNwckKg==}
     engines: {node: '>=18'}
 
-  chaingraph-ts@0.3.1:
-    resolution: {integrity: sha512-UTtyZQa/UFbrFpktfYMTIn170Jc/VVOnq8+IUWFSc1EzV4swbarG9qfnp+apieTpXdFhZkqY+ZGGYm6EorySVg==}
+  chaingraph-ts@0.3.2:
+    resolution: {integrity: sha512-529XdW6l8rJIIC6jqHWyvJ+hNTE+ZgpM8ucboEmb8iPXAxk+74PWsNa4xP3GC/EcfxWCkwARf52YBtiWzCTCiw==}
     engines: {node: '>=22.0.0'}
     peerDependencies:
       graphql: ^16.11.0 || ^17.0.0
@@ -2682,7 +2682,7 @@ snapshots:
 
   chai@6.3.0: {}
 
-  chaingraph-ts@0.3.1(graphql@17.1.0)(typescript@7.0.2)(ws@8.23.1):
+  chaingraph-ts@0.3.2(graphql@17.1.0)(typescript@7.0.2)(ws@8.23.1):
     dependencies:
       '@bitauth/libauth': 3.0.0
       '@urql/core': 6.0.4(graphql@17.1.0)
