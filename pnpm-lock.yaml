@@ -188,6 +188,12 @@ importers:
 
   .:
     devDependencies:
+      '@bitauth/libauth':
+        specifier: ^3.1.0-next.8
+        version: 3.1.0-next.8
+      '@paryonusd/contracts':
+        specifier: 1.1.0
+        version: 1.1.0
       '@types/node':
         specifier: ^24.19.4
         version: 24.19.4
@@ -1065,6 +1071,9 @@ packages:
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [win32]
+
+  '@paryonusd/contracts@1.1.0':
+    resolution: {integrity: sha512-FkA0xIwkaN8efe2/R8gg+56LmdYVe5GrUpeedsLUIPrHOqs9tARd8P+qL8LGODhxTX8Xxua5yGftaoANLc+8nQ==}
 
   '@rolldown/binding-android-arm-eabi@1.3.4':
     resolution: {integrity: sha512-xCW8CkL/ualx/SbYqeG9iK87lJCZGDQ0soE+kaORJ0Bd+pHALyE4qK7BStmEAyYWLEzZ3/biSIpA6/7GDFvzIg==}
@@ -2355,6 +2364,8 @@ snapshots:
 
   '@oxlint/binding-win32-x64-msvc@1.96.0':
     optional: true
+
+  '@paryonusd/contracts@1.1.0': {}
 
   '@rolldown/binding-android-arm-eabi@1.3.4':
     optional: true
