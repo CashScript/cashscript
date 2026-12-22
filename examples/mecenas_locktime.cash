@@ -3,6 +3,8 @@ pragma cashscript ^0.14.0;
 // A streaming version of the Mecenas contract, which keeps the block height of the
 // previous claim in the commitment of a mutable NFT (see the covenants guide)
 //
+// Block heights in this contract are lock heights: a "block" is always a unit of 10 minutes
+//
 // Mutable NFT Commitment contract state
 // bytes8 blockHeightPreviousPledge
 contract StreamingMecenas(

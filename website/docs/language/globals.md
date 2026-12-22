@@ -3,13 +3,27 @@ title: Global Variables
 ---
 
 ## Global time lock variables
-Bitcoin Cash has support for different kinds of time locks, which can be used to specify time-based conditions inside Bitcoin Cash contracts. These time locks can be separated by **three main attributes**: location, targeting and metric. The *location* can be the *transaction level* or the *contract level*, but *contract level* locks also require you to use a corresponding *transaction level* lock. The targeting can be *relative* (e.g. at least 4 hours have passed) or *absolute* (e.g. the block number is at least 600,000). The metric can be blocks or seconds.
+Bitcoin Cash has support for different kinds of time locks, which can be used to specify time-based conditions inside Bitcoin Cash contracts. These time locks can be separated by **three main attributes**: location, targeting and metric. The *location* can be the *transaction level* or the *contract level*, but *contract level* locks also require you to use a corresponding *transaction level* lock. The targeting can be *relative* (e.g. at least 4 hours have passed) or *absolute* (e.g. the lock height is at least 600,000). The metric can be block height or seconds.
 
 It can be difficult to fully grasp the intricacies of time locks, so if you're starting out it is recommended to start off with the simplest version: absolute block-based time locks. If you do want to dive into the more advanced uses of time locks, James Prestwich wrote [**the best** article explaining time locks in Bitcoin](https://prestwi.ch/bitcoin-time-locks/) that also fully applies to Bitcoin Cash.
 
 
+### Lock heights
+Bitcoin Cash is moving from 10-minute blocks to one-minute blocks: chipnet on 2026-11-15 and mainnet on 2027-05-15. Time locks based on block height keep their duration, because **a block-height lock counts units of 10 minutes, not blocks**. After the upgrade, 10 new blocks count as 1 unit.
+
+The height that these locks count in is called the *lock height*. Before the upgrade it is equal to the block height. After it, the lock height is lower than the block height, and the difference grows by about 1,300 every day.
+
+- Use [`getLocktimeHeight()`][getLocktimeHeight()] to get the current lock height.
+- To set a deadline, add to the lock height, never to the block height: `lockHeight + 144` is about one day.
+
+:::caution
+A deadline based on the block height is much too far in the future after the upgrade, and this can't be fixed once the contract is funded.
+:::
+
+Time locks based on timestamps keep their meaning. They are only released closer to the specified time: about 6 minutes after it instead of about 60 minutes.
+
 ### tx.time
-`tx.time` is used to create an *absolute* time lock on the transaction. The value of `tx.time` can either represent the block number of the spending transaction or its timestamp. When comparing it with values below `500,000,000`, it is treated as a blocknumber, while higher values are treated as a timestamp.
+`tx.time` is used to create an *absolute* time lock on the transaction. The value of `tx.time` can either represent the [lock height](#lock-heights) of the spending transaction or its timestamp. When comparing it with values below `500,000,000`, it is treated as a lock height, while higher values are treated as a timestamp.
 
 `tx.time` corresponds to the `nLocktime` field of the current transaction using the `OP_CHECKLOCKTIMEVERIFY` opcode. Because of this `tx.time` can only be used in the following way:
 
@@ -24,7 +38,7 @@ To access the value of the `nLocktime` field for assignment, use the `tx.locktim
 Because of the way time locks work, **a corresponding time lock needs to be added to the transaction**. This can be done with the CashScript SDK by calling [`setLocktime()`][setLocktime()] on the `TransactionBuilder` instance.
 
 ### this.age
-`this.age` creates a *relative* time lock on a UTXO: a plain number represents blocks (up to 65535), while setting the BIP68 type flag (bit 22) represents 512-second *chunks*. The input's `nSequence` must use the same type.
+`this.age` creates a *relative* time lock on a UTXO: a plain number represents units of 10 minutes (up to 65535), also [after one-minute blocks](#lock-heights), while setting the BIP68 type flag (bit 22) represents 512-second *chunks*. The input's `nSequence` must use the same type.
 
 `this.age` corresponds to the `nSequence` field of the current evaluated *UTXO* using the `OP_CHECKSEQUENCEVERIFY` opcode. Because of this `this.age` can only be used in the following way:
 
@@ -36,7 +50,7 @@ require(this.age >= <expression>);
 To access the value of the `nSequence` field for variable assignment, use the [`sequenceNumber` introspection variable](#txinputsisequencenumber).
 :::
 
-Because of the way time locks work, **a corresponding `sequence` must be passed explicitly** via [`addInput()`][addInput()] (the default `0xfffffffe` disables relative time locks). It maps directly to the input's raw `nSequence`: plain numbers for blocks, or with bit 22 set for 512-second chunks.
+Because of the way time locks work, **a corresponding `sequence` must be passed explicitly** via [`addInput()`][addInput()] (the default `0xfffffffe` disables relative time locks). It maps directly to the input's raw `nSequence`: plain numbers for units of 10 minutes, or with bit 22 set for 512-second chunks.
 
 ## Introspection variables
 Introspection functionality is used to create *covenant* contracts. Covenants are a technique used to put constraints on spending the money inside a smart contract. The main use case of this is limiting the addresses where money can be sent and the amount sent. To explore the possible uses of covenants inside smart contracts, read the [CashScript Covenants Guide][covenants-guide].
@@ -68,7 +82,7 @@ Represents the version of the current transaction. Different transaction version
 int tx.locktime
 ```
 
-Represents the `nLocktime` field of the transaction. This is similar to the [`tx.time`][tx.time] global variable but `tx.time` can only be used in `require` statements, not for variable declaration.
+Represents the `nLocktime` field of the transaction, which is a [lock height](#lock-heights) or a timestamp. This is similar to the [`tx.time`][tx.time] global variable but `tx.time` can only be used in `require` statements, not for variable declaration.
 
 :::tip
  The use case for `tx.locktime` is to read the `nLocktime` value and add to the local state. Example usage for this is demonstrated in the [Sablier example](/docs/design/covenants#keeping-local-state-in-nfts).
@@ -274,7 +288,7 @@ require(1 bitcoin == 1e8);
 The units `seconds`, `minutes`, `hours`, `days` and `weeks` can be used to denote time.
 
 :::caution
-Time units convert to seconds, not what time locks take: `require(tx.time >= 2 hours)` checks block height 7200, and `require(this.age >= 30 days)` does not enforce 30 days. Write time locks in blocks (~144 per day).
+Time units convert to seconds, not what time locks take: `require(tx.time >= 2 hours)` checks lock height 7200, and `require(this.age >= 30 days)` does not enforce 30 days. Write block-height time locks in units of 10 minutes (144 per day).
 
 Also note these units are fixed multiples and do not account for leap years or [leap seconds](https://en.wikipedia.org/wiki/Leap_second).
 :::
@@ -291,5 +305,6 @@ require(1 weeks == 7 days);
 [bip68]: https://github.com/bitcoin/bips/blob/master/bip-0068.mediawiki
 [addInput()]: /docs/sdk/transaction-builder#addinput
 [setLocktime()]: /docs/sdk/transaction-builder#setlocktime
+[getLocktimeHeight()]: /docs/sdk/transaction-builder#getlocktimeheight
 [covenants-guide]: /docs/design/covenants
 [tx.time]: #txtime

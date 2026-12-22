@@ -32,6 +32,17 @@ const aliceUtxo = provider.addUtxo(aliceAddress, randomUtxo({
 By default, the `MockNetworkProvider` evaluates transactions locally and updates the in-memory UTXO set after a transaction is sent. This means spent UTXOs are consumed and new UTXOs are created when mocking a transaction `send` using the provider. This can be disabled by setting the `updateUtxoSet` option to `false`.
 :::
 
+By default the mock network follows the rules from before one-minute blocks. To test block-height locktimes with the new rules, set the activation height:
+
+```ts
+import { MockNetworkProvider, getLocktimeHeight } from 'cashscript';
+
+const provider = new MockNetworkProvider({ oneMinuteBlockActivationHeight: 100_000 });
+provider.setBlockHeight(101_440); // about one day later
+
+const lockHeight = await getLocktimeHeight(provider); // 100144
+```
+
 ## Automated testing
 
 To make writing automated tests for CashScript contracts easier, we provide Vitest and Jest extensions that enable easy testing of `console.log` values and `require` error messages. To use the extension, you can import it from `cashscript/vitest` or `cashscript/jest`.

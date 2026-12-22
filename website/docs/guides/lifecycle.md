@@ -7,7 +7,7 @@ This guide will explain the "transaction lifecycle" of a Bitcoin Cash transactio
 
 ## Block Inclusion
 
-Bitcoin Cash has a block-time of 10 minutes, meaning that on average every 10 minutes a new block is found which adds a collection of transactions to the ledger. On Bitcoin Cash it is standard for transactions to be included in the very next mined block.
+Bitcoin Cash has a block-time of 10 minutes, meaning that on average every 10 minutes a new block is found which adds a collection of transactions to the ledger. This changes to 1 minute with the upgrade of 2027-05-15 (chipnet has had one-minute blocks since 2026-11-15). Time locks [keep their duration](/docs/language/globals#lock-heights). On Bitcoin Cash it is standard for transactions to be included in the very next mined block.
 
 :::tip
 Commonly BCH miners are configured to accept transactions paying a minimum of 1 sat/byte, meaning a transaction of 500 bytes has to pay at least 500 satoshis in mining fee.
@@ -87,6 +87,7 @@ A great resource to learn more details about reorgs is the ['Chain Reorganizatio
 :::note
 2-block reorganisations are already super rare occurrences, so having 2+ confirmations is often enough for all practical purposes.
 Many exchanges however use a 6-block confirmation policy for Bitcoin Cash deposits.
+These numbers are for 10-minute blocks. A one-minute block represents about a tenth of the work, so 10 of them give about the same security as one 10-minute block.
 :::
 
 Chain reorgs don't always include all the same transactions, so some transactions can get un-included from the blockchain with a reorg. In this scenario, if no competing transaction was mined then the un-included transaction will just return to the mempool waiting for inclusion in a next block.

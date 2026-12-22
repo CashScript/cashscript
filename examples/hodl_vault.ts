@@ -1,5 +1,13 @@
 import { stringify } from '@bitauth/libauth';
-import { Contract, SignatureTemplate, TransactionBuilder, Output, MockNetworkProvider, randomUtxo } from 'cashscript';
+import {
+  Contract,
+  SignatureTemplate,
+  TransactionBuilder,
+  Output,
+  MockNetworkProvider,
+  getLocktimeHeight,
+  randomUtxo,
+} from 'cashscript';
 import { compileFile } from 'cashc';
 import { URL } from 'url';
 
@@ -32,8 +40,9 @@ const contractUtxos = await contract.getUtxos();
 console.log('contract utxos:', contractUtxos);
 console.log('contract balance:', await contract.getBalance());
 
-const currentBlockHeight = await provider.getBlockHeight();
-console.log('current block height:', currentBlockHeight);
+// Get the highest locktime that is valid now (after one-minute blocks this is lower than the block height)
+const lockHeight = await getLocktimeHeight(provider);
+console.log('current lock height:', lockHeight);
 
 // Select a contract UTXO to spend from
 const contractInputUtxo = contractUtxos.find(utxo => utxo.satoshis > 10_000n);
@@ -61,7 +70,7 @@ const aliceTemplate = new SignatureTemplate(alicePriv);
 // Spend from the vault
 const transactionBuilder = new TransactionBuilder({ provider });
 
-transactionBuilder.setLocktime(currentBlockHeight);
+transactionBuilder.setLocktime(lockHeight);
 transactionBuilder.addInput(contractInputUtxo, contract.unlock.spend(aliceTemplate, oracleSignature, oracleMessage));
 transactionBuilder.addOutput(output);
 if (changeAmount > 1000n) transactionBuilder.addOutput(changeOutput);

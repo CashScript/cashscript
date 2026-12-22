@@ -170,8 +170,8 @@ Global constants are declared at the **top level** of a `.cash` file, outside th
 
 ```solidity
 int constant MAX_ATTEMPTS = 3;
-int constant TIMEOUT = 12; // 12 blocks
-int constant EXTENDED_TIMEOUT = TIMEOUT + 6; // 18 blocks
+int constant TIMEOUT = 12; // 12 units of 10 minutes
+int constant EXTENDED_TIMEOUT = TIMEOUT + 6; // 18 units of 10 minutes
 bytes32 constant EMPTY_HASH = 0x0000000000000000000000000000000000000000000000000000000000000000;
 
 contract Example() {

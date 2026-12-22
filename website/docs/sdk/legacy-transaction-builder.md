@@ -188,10 +188,10 @@ The `withAge()` function allows you to specify the minimum age of the transactio
 transaction.withTime(time: number): this
 ```
 
-The `withTime()` function allows you to specify the minimum block number that the transaction can be included in. The `time` parameter will be the value of `tx.time` inside the smart contract.
+The `withTime()` function allows you to specify the minimum [lock height](/docs/language/globals#lock-heights) at which the transaction can be included in a block. The `time` parameter will be the value of `tx.time` inside the smart contract.
 
-:::tip
-By default, the transaction's `time` variable is set to the most recent block number, which is the most common use case. So you should only override this in specific use cases.
+:::caution
+By default, the transaction's `time` variable is set to the most recent block number. After one-minute blocks this is higher than the lock height, so the network rejects the transaction unless you set the lock height with `withTime()`.
 :::
 
 #### Example

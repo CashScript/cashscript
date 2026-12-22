@@ -2,6 +2,13 @@
 title: Release Notes
 ---
 
+## v0.14.2
+
+#### CashScript SDK
+- :sparkles: Add `getLocktimeHeight()` to get a valid locktime after one-minute blocks.
+- :sparkles: Add `utils.toLockHeight()` and `utils.isRelativeLockMet()` utility functions.
+- :sparkles: Add `oneMinuteBlockActivationHeight` option to `MockNetworkProvider`.
+
 ## v0.14.1
 
 #### cashc compiler

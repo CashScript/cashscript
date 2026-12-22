@@ -16,7 +16,7 @@ contract HodlVault(
         datasig oracleSig,
         bytes8 oracleMessage
     ) {
-        // message: { blockHeight, price }
+        // message: { blockHeight, price }, where blockHeight is a lock height: it counts units of 10 minutes
         bytes4 blockHeightBin, bytes4 priceBin = oracleMessage.split(4);
         int blockHeight = int(blockHeightBin);
         int price = int(priceBin);

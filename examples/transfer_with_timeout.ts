@@ -1,6 +1,14 @@
 import { stringify } from '@bitauth/libauth';
 import { compileFile } from 'cashc';
-import { Contract, MockNetworkProvider, Output, randomUtxo, SignatureTemplate, TransactionBuilder } from 'cashscript';
+import {
+  Contract,
+  getLocktimeHeight,
+  MockNetworkProvider,
+  Output,
+  randomUtxo,
+  SignatureTemplate,
+  TransactionBuilder,
+} from 'cashscript';
 import { URL } from 'url';
 
 // Import Bob and Alice's keys from common.ts
@@ -20,7 +28,7 @@ const provider = new MockNetworkProvider();
 
 // Instantiate a new contract using the compiled artifact and network provider
 // AND providing the constructor parameters:
-// { sender: alicePk, recipient: bobPk, timeout: 100000 } - timeout is a past block
+// { sender: alicePk, recipient: bobPk, timeout: 100000 } - timeout is a past lock height
 const contract = new Contract(artifact, [alicePub, bobPub, 100000n], { provider });
 
 // Add a mock UTXO to the mock network provider
@@ -73,14 +81,15 @@ const changeOutput2: Output = {
   to: contract.address,
 };
 
-const currentBlockHeight = await provider.getBlockHeight();
-console.log('current block height:', currentBlockHeight);
+// Get the highest locktime that is valid now (after one-minute blocks this is lower than the block height)
+const lockHeight = await getLocktimeHeight(provider);
+console.log('current lock height:', lockHeight);
 
 // Call the contract's timeout unlock-function with alice's signature
 // Allows alice to reclaim the money she sent as the timeout is in the past
 const transactionBuilder2 = new TransactionBuilder({ provider });
 
-transactionBuilder2.setLocktime(currentBlockHeight);
+transactionBuilder2.setLocktime(lockHeight);
 transactionBuilder2.addInput(contractInputUtxo2, contract.unlock.timeout(new SignatureTemplate(alicePriv)));
 transactionBuilder2.addOutput(output);
 if (changeAmount2 > 1000n) transactionBuilder2.addOutput(changeOutput2);
