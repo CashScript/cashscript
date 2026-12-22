@@ -39,12 +39,14 @@ interface MockNetworkProviderOptions {
   updateUtxoSet?: boolean;
   validateTransactions?: boolean;
   vmTarget?: VmTarget;
+  oneMinuteBlockActivationHeight?: number;
 }
 ```
 
 - `updateUtxoSet` (default `true`) — update the in-memory UTXO set after a transaction is sent, consuming the spent UTXOs and adding the transaction's outputs.
 - `validateTransactions` (default `true`) — evaluate sent transactions against the BCH VM using the actual locking bytecode of the spent UTXOs, rejecting transactions that a real node would reject.
 - `vmTarget` (default `BCH_2026_05`) — the BCH virtual machine version used for local debugging and transaction validation.
+- `oneMinuteBlockActivationHeight` (not set by default) — the last block with the old rules. When set, block-height locktimes are compared to the [lock height](/docs/language/globals#lock-heights) instead of the mock block height, like on a network with one-minute blocks.
 
 #### Example
 ```ts

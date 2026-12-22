@@ -86,7 +86,7 @@ async function proposeWcTransaction(userAddress: string) {
 Use `placeholderSignature()` and `placeholderPublicKey()` for contract arguments that should be filled in by the wallet.
 
 ```ts
-import { TransactionBuilder, placeholderSignature, placeholderPublicKey } from "cashscript";
+import { TransactionBuilder, getLocktimeHeight, placeholderSignature, placeholderPublicKey } from "cashscript";
 
 async function unlockHodlVault() {
   // Use placeholder arguments which will be filled in by the user's wallet
@@ -96,7 +96,7 @@ async function unlockHodlVault() {
   // Use the CashScript SDK to construct a transaction
   const transactionBuilder = new TransactionBuilder({ provider });
 
-  transactionBuilder.setLocktime(currentBlockHeight);
+  transactionBuilder.setLocktime(await getLocktimeHeight(provider));
   transactionBuilder.addInputs(contractUtxos, hodlContract.unlock.spend(placeholderPubKey, placeholderSig));
   transactionBuilder.addOutput(reclaimOutput);
 
@@ -225,7 +225,7 @@ Because the `inputPaths` indices reference the final transaction input order, co
 Contract inputs that use `placeholderSignature()` and `placeholderPublicKey()` work too, for example reclaiming from a Hodl Vault or withdrawing from a Cauldron pool. Add an `inputPaths` entry for the contract input's index and the wallet fills the placeholder signature and public key using the HD key for that path.
 
 ```ts
-import { TransactionBuilder, placeholderSignature, placeholderPublicKey } from "cashscript";
+import { TransactionBuilder, getLocktimeHeight, placeholderSignature, placeholderPublicKey } from "cashscript";
 
 async function unlockHodlVault() {
   // Use placeholder arguments which will be filled in by the user's wallet
@@ -233,7 +233,7 @@ async function unlockHodlVault() {
   const placeholderPubKey = placeholderPublicKey();
 
   const transactionBuilder = new TransactionBuilder({ provider });
-  transactionBuilder.setLocktime(currentBlockHeight);
+  transactionBuilder.setLocktime(await getLocktimeHeight(provider));
   // Input 0: the contract UTXO, whose sig and pubkey placeholders the wallet fills in
   transactionBuilder.addInput(contractUtxo, hodlContract.unlock.spend(placeholderPubKey, placeholderSig));
   transactionBuilder.addOutput(reclaimOutput);

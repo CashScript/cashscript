@@ -4,6 +4,7 @@ export * from './bitauth-script.js';
 export * from './data.js';
 export * from './fingerprint.js';
 export * from './hash.js';
+export * from './lock-height.js';
 export * from './script.js';
 export * from './source-map.js';
 export * from './types.js';

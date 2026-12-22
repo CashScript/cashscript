@@ -73,7 +73,7 @@ const utxos = await provider.getUtxosForLockingBytecode(lockingBytecode)
 ```ts
 async provider.getBlockHeight(): Promise<number>;
 ```
-Get the current blockHeight.
+Get the current block height. This is not a locktime: use [`getLocktimeHeight()`](/docs/sdk/transaction-builder#getlocktimeheight) for time locks.
 
 #### Example
 ```ts

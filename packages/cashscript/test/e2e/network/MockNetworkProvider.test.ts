@@ -1,6 +1,7 @@
 import { binToHex } from '@bitauth/libauth';
 import {
   Contract,
+  getLocktimeHeight,
   MockNetworkProvider,
   NetworkProviderAbsoluteTimelockError,
   SignatureTemplate,
@@ -156,6 +157,47 @@ describe.skipIf(Boolean(process.env.TESTS_USE_CHIPNET))('MockNetworkProvider', (
       // Final sequence numbers disable the locktime, and time-based locktimes are not checked
       await expect(heightProvider.sendRawTransaction(buildWithLocktime(1001, 0xffffffff))).resolves.toBeTruthy();
       await expect(heightProvider.sendRawTransaction(buildWithLocktime(2_000_000_000))).resolves.toBeTruthy();
+    });
+
+    it('should accept any block height based locktime when the block height is Infinity', async () => {
+      const heightProvider = new MockNetworkProvider();
+      heightProvider.setBlockHeight(Infinity);
+      const utxo = heightProvider.addUtxo(aliceAddress, randomUtxo());
+
+      const transaction = new TransactionBuilder({ provider: heightProvider })
+        .setLocktime(499_999_999)
+        .addInput(utxo, new SignatureTemplate(alicePriv).unlockP2PKH())
+        .addOutput({ to: aliceAddress, amount: 5000n })
+        .build();
+
+      await expect(heightProvider.sendRawTransaction(transaction)).resolves.toBeTruthy();
+    });
+
+    it('should compare locktimes to the lock height when an activation height is set', async () => {
+      const heightProvider = new MockNetworkProvider({ oneMinuteBlockActivationHeight: 1000 });
+
+      const sendWithLocktime = (locktime: number): Promise<string> => {
+        const utxo = heightProvider.addUtxo(aliceAddress, randomUtxo());
+        const transaction = new TransactionBuilder({ provider: heightProvider })
+          .setLocktime(locktime)
+          .addInput(utxo, new SignatureTemplate(alicePriv).unlockP2PKH())
+          .addOutput({ to: aliceAddress, amount: 5000n })
+          .build();
+        return heightProvider.sendRawTransaction(transaction);
+      };
+
+      heightProvider.setBlockHeight(1000);
+      await expect(sendWithLocktime(1000)).resolves.toBeTruthy();
+      await expect(sendWithLocktime(1001)).rejects.toThrow(NetworkProviderAbsoluteTimelockError);
+
+      heightProvider.setBlockHeight(1109);
+      await expect(sendWithLocktime(await getLocktimeHeight(heightProvider))).resolves.toBeTruthy();
+      await expect(sendWithLocktime(1011)).rejects.toThrow(
+        'locktime 1011 is above the current lock height 1010 (block height 1109)',
+      );
+
+      heightProvider.setBlockHeight(1110);
+      await expect(sendWithLocktime(1011)).resolves.toBeTruthy();
     });
 
     it('should compare hex strings case-insensitively', async () => {

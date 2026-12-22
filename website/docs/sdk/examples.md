@@ -102,12 +102,13 @@ import { SignatureAlgorithm, SignatureTemplate } from 'cashscript';
 export class PriceOracle {
   constructor(public privateKey: Uint8Array) { }
 
-  // Encode a blockHeight and bchUsdPrice into a byte sequence of 8 bytes (4 bytes per value)
-  createMessage(blockHeight: bigint, bchUsdPrice: bigint): Uint8Array {
-    const encodedBlockHeight = padMinimallyEncodedVmNumber(encodeInt(blockHeight), 4);
+  // Encode a lockHeight and bchUsdPrice into a byte sequence of 8 bytes (4 bytes per value)
+  // The contract compares lockHeight to tx.time, so this is the result of getLocktimeHeight(), not the block height
+  createMessage(lockHeight: bigint, bchUsdPrice: bigint): Uint8Array {
+    const encodedLockHeight = padMinimallyEncodedVmNumber(encodeInt(lockHeight), 4);
     const encodedBchUsdPrice = padMinimallyEncodedVmNumber(encodeInt(bchUsdPrice), 4);
 
-    return flattenBinArray([encodedBlockHeight, encodedBchUsdPrice]);
+    return flattenBinArray([encodedLockHeight, encodedBchUsdPrice]);
   }
 
   signMessage(message: Uint8Array, signatureAlgorithm: SignatureAlgorithm = SignatureAlgorithm.SCHNORR): Uint8Array {
@@ -123,7 +124,14 @@ export class PriceOracle {
 Finally, we can put all of this together to create a working smart contract application. We use the generated keys as contract arguments directly or in a `SignatureTemplate` to create a transaction signature.
 
 ```ts title="hodl_vault.ts"
-import { Contract, SignatureTemplate, MockNetworkProvider, TransactionBuilder, randomUtxo } from 'cashscript';
+import {
+  Contract,
+  SignatureTemplate,
+  MockNetworkProvider,
+  TransactionBuilder,
+  getLocktimeHeight,
+  randomUtxo,
+} from 'cashscript';
 import { compileFile } from 'cashc';
 import { URL } from 'url';
 
@@ -156,8 +164,8 @@ const contractUtxos = await contract.getUtxos();
 console.log('contract address:', contract.address);
 console.log('contract utxos', contractUtxos);
 
-// get current block height
-const currentBlockHeight = await provider.getBlockHeight()
+// Get the highest locktime that is valid now (after one-minute blocks this is lower than the block height)
+const lockHeight = await getLocktimeHeight(provider);
 
 // Produce new oracle message and signature
 const oracleMessage = oracle.createMessage(100000n, 30000n);
@@ -176,7 +184,7 @@ const transferDetails = await new TransactionBuilder({ provider })
     to: contract.address,
     amount: 1000n
   })
-  .setLocktime(currentBlockHeight)
+  .setLocktime(lockHeight)
   .send();
 
 console.log(transferDetails);

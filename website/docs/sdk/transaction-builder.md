@@ -202,12 +202,53 @@ interface TokenChangeOutputOptions {
 transactionBuilder.setLocktime(locktime: number): this
 ```
 
-Sets the locktime for the transaction to set a transaction-level absolute timelock (see [Timelock documentation][bitcoin-wiki-timelocks] for more information). The locktime can be set to a specific block height or a unix timestamp.
+Sets the locktime for the transaction to set a transaction-level absolute timelock (see [Timelock documentation][bitcoin-wiki-timelocks] for more information). The locktime can be set to a specific [lock height](/docs/language/globals#lock-heights) or a unix timestamp.
 
 #### Example
 ```ts
 // Set locktime one day from now
 transactionBuilder.setLocktime(Math.floor(Date.now() / 1000) + 24 * 60 * 60);
+```
+
+:::caution
+Do not use the result of `getBlockHeight()` as locktime. After one-minute blocks it is higher than the lock height, so the network rejects the transaction.
+:::
+
+#### getLocktimeHeight()
+```ts
+async getLocktimeHeight(provider: NetworkProvider, activationHeight?: number): Promise<number>
+```
+
+Returns the current lock height, which is the highest block-height locktime that the network accepts now. It works with any [network provider](/docs/sdk/network-provider).
+
+The activation height of chipnet is built in. On other networks the function throws from 2027-05-15 12:00 UTC on, unless you pass the `activationHeight` (the last block with the old rules) or use a CashScript version that includes it. Pass `Infinity` for a network that has not activated yet, or the height itself for a regtest network that activated earlier.
+
+```ts
+import { getLocktimeHeight } from 'cashscript';
+
+const lockHeight = await getLocktimeHeight(provider);
+
+// Spend from a contract with `require(tx.time >= timeout)`
+transactionBuilder.setLocktime(lockHeight);
+
+// Create a contract with a timeout one day from now
+const timeout = BigInt(lockHeight + 144);
+```
+
+`utils.toLockHeight()` converts any block height, and `utils.isRelativeLockMet()` checks whether a UTXO is old enough for a `this.age` lock:
+
+```ts
+import { utils } from 'cashscript';
+
+const activationHeight = 332_450; // chipnet
+const lockHeight = utils.toLockHeight(342_450, activationHeight); // 333450
+
+const canSpend = utils.isRelativeLockMet({
+  relativeLock: 144, // about one day
+  fundingHeight: 341_000, // leave out for an unconfirmed UTXO
+  currentHeight: 342_450,
+  activationHeight,
+});
 ```
 
 ### getTransactionSize()

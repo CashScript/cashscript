@@ -76,7 +76,7 @@ This is especially effective when used together with time constraints. An exampl
 ```solidity
 contract LastWill(bytes20 inheritor, bytes20 cold, bytes20 hot) {
     function inherit(pubkey pk, sig s) {
-        // 180 days, as a number of blocks (144 blocks per day)
+        // 180 days, in units of 10 minutes (144 per day)
         require(this.age >= 25920);
         require(hash160(pk) == inheritor);
         require(checkSig(s, pk));
@@ -107,7 +107,7 @@ contract LastWill(bytes20 inheritor, bytes20 cold, bytes20 hot) {
 }
 ```
 
-Only `refresh()` uses a covenant: it verifies the owner's signature, requires a single input, and sends the UTXO's full value (minus fee) back to `tx.inputs[this.activeInputIndex].lockingBytecode`. Sending the funds back resets `this.age`, so the owner must refresh about every 180 days (`25920` blocks, since `this.age` takes blocks rather than [time units](/docs/language/globals#time-units)).
+Only `refresh()` uses a covenant: it verifies the owner's signature, requires a single input, and sends the UTXO's full value (minus fee) back to `tx.inputs[this.activeInputIndex].lockingBytecode`. Sending the funds back resets `this.age`, so the owner must refresh about every 180 days (`25920` units of 10 minutes, since `this.age` does not take [time units](/docs/language/globals#time-units)).
 
 ### Restricting P2PKH and P2SH
 The earlier examples showed sending money to only a single output of either `P2PKH` or `P2SH`. But there's nothing preventing us from writing a contract that can send to multiple outputs, including a combination of `P2PKH` and `P2SH` outputs. A good example is the *Licho's Mecenas* contract that allows you to set up recurring payments where the recipient is able to claim the same amount every month, while the remainder has to be sent back to the contract.
@@ -175,6 +175,8 @@ Besides these wasted days it can also be inconvenient to claim at set intervals,
 ```solidity
 // Mutable NFT Commitment contract state
 // bytes8 blockHeightPreviousPledge
+//
+// Block heights in this contract are lock heights: a "block" is always a unit of 10 minutes
 contract StreamingMecenas(
     bytes20 recipient,
     bytes20 funder,
@@ -234,9 +236,9 @@ contract StreamingMecenas(
 }
 ```
 
-Instead of a fixed 30-day pledge, we define a `pledgePerBlock` and store the last claim's `tx.locktime` in a mutable NFT commitment. Each claim calculates the accrued payout since that block height, sends it to the recipient, and returns the remainder with the updated state NFT until the stream runs out.
+Instead of a fixed 30-day pledge, we define a `pledgePerBlock` and store the last claim's `tx.locktime` in a mutable NFT commitment. Here a "block" is a unit of 10 minutes, also [after one-minute blocks](/docs/language/globals#lock-heights). Each claim calculates the accrued payout since that lock height, sends it to the recipient, and returns the remainder with the updated state NFT until the stream runs out.
 
-Fund the stream by sending BCH together with a mutable NFT of `stateCategory` whose 8-byte commitment is the starting block height. Pass `stateCategory` to the constructor with its [byte order swapped](/docs/design/cashtokens#tokencategory-encoding).
+Fund the stream by sending BCH together with a mutable NFT of `stateCategory` whose 8-byte commitment is the starting [lock height](/docs/sdk/transaction-builder#getlocktimeheight). A raw block height would be too high after one-minute blocks, which locks the stream until the lock height catches up. Pass `stateCategory` to the constructor with its [byte order swapped](/docs/design/cashtokens#tokencategory-encoding).
 
 :::caution
 Because anyone can call `receive()` and each claim deducts `minerFee` from the stream, someone could drain the stream on miner fees by claiming every block. Mitigate this with a recipient signature, a minimum claim interval, or caller-paid fees.

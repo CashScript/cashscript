@@ -1,4 +1,10 @@
-import { Contract, SignatureTemplate, ElectrumNetworkProvider, MockNetworkProvider } from '../../../src/index.js';
+import {
+  Contract,
+  SignatureTemplate,
+  ElectrumNetworkProvider,
+  MockNetworkProvider,
+  getLocktimeHeight,
+} from '../../../src/index.js';
 import { bobAddress, bobPub, carolPkh, carolPub, carolAddress, carolPriv } from '../../fixture/vars.js';
 import { Network } from '../../../src/interfaces.js';
 import { utxoComparator, calculateDust, randomUtxo, isNonTokenUtxo } from '../../../src/utils.js';
@@ -41,12 +47,12 @@ describe('Timelocks', () => {
         throw new Error('Not enough funds to send transaction');
       }
 
-      const blockHeight = await provider.getBlockHeight();
+      const lockHeight = await getLocktimeHeight(provider);
 
       const txPromise = new TransactionBuilder({ provider })
         .addInput(p2pkhUtxos[0], p2pkhInstance.unlock.spend(carolPub, new SignatureTemplate(carolPriv)))
         .addOutput({ to: p2pkhInstance.address, amount })
-        .setLocktime(blockHeight + 100)
+        .setLocktime(lockHeight + 100)
         .send();
 
       await expect(txPromise).rejects.toThrow(/non-final transaction/);
@@ -63,12 +69,12 @@ describe('Timelocks', () => {
         throw new Error('Not enough funds to send transaction');
       }
 
-      const blockHeight = await provider.getBlockHeight();
+      const lockHeight = await getLocktimeHeight(provider);
 
       const tx = await new TransactionBuilder({ provider })
         .addInput(p2pkhUtxos[0], p2pkhInstance.unlock.spend(carolPub, new SignatureTemplate(carolPriv)))
         .addOutput({ to: p2pkhInstance.address, amount })
-        .setLocktime(blockHeight - 100)
+        .setLocktime(lockHeight - 100)
         .send();
 
       const txOutputs = getTxOutputs(tx);

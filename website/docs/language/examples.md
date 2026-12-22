@@ -7,7 +7,7 @@ An extensive collection of examples is available in the [GitHub repository][GitH
 ## HodlVault
 For better or worse, HODLing and waiting for price increases is one of the main things people want to do with their cryptocurrency. But it can be difficult to hold on to your cryptocurrency when the price is going down. So to prevent weak hands from getting the best of you, it's better to store your stash in a smart contract that enforces HODLing for you.
 
-This smart contract works by connecting with a price oracle. This price oracle is a trusted entity that publishes the BCH/USD price every block. This price is passed into the contract, and only if the price is higher than your target price, you can spend the coins.
+This smart contract works by connecting with a price oracle. This price oracle is a trusted entity that publishes the BCH/USD price together with the current [lock height](/docs/language/globals#lock-heights). This price is passed into the contract, and only if the price is higher than your target price, you can spend the coins.
 
 This involves some degree of trust in the price oracle, but since the oracle produces price data for everyone to use, their incentive to attack *your* smart contract is minimised. To improve this situation, you can also choose to connect with multiple oracle providers so you do not have to trust a single party.
 
@@ -19,7 +19,7 @@ pragma cashscript ^0.14.0;
 // an oracle entry with the old block number and price can not be used.
 contract HodlVault(pubkey ownerPk, pubkey oraclePk, int minBlock, int priceTarget) {
     function spend(sig ownerSig, datasig oracleSig, bytes8 oracleMessage) {
-        // Decode the message { blockHeight, price }
+        // Decode the message { blockHeight, price }, where blockHeight is a lock height
         bytes4 blockHeightBin, bytes4 priceBin = oracleMessage.split(4);
         int blockHeight = int(blockHeightBin);
         int price = int(priceBin);
@@ -48,7 +48,7 @@ For how to put the HodlVault contract to use in a Typescript application, see th
 ## Licho's Mecenas
 Donations are a great way to support the projects you love, and periodic donations can incentivise continuous improvement to the product. But platforms like Patreon generally take fees of 10%+ and don't accept cryptocurrencies. Instead you can create a peer-to-peer smart contract that allows a recipient to withdraw a specific amount every month.
 
-The contract checks that a UTXO is at least `period` blocks old (e.g. `4320` for ~30 days), sends `pledge` to the recipient, and returns the remainder to the contract. Sending the remainder back resets `this.age`, enforcing the wait before the next claim.
+The contract checks that a UTXO is at least `period` units of 10 minutes old (e.g. `4320` for ~30 days), sends `pledge` to the recipient, and returns the remainder to the contract. Sending the remainder back resets `this.age`, enforcing the wait before the next claim.
 
 Due to the nature of covenants, we have to be very specific about the outputs (amounts and destinations) of the transaction. This also means that we have to account for the special case where the remaining contract balance is lower than the `pledge` amount, meaning no remainder should be sent back. Finally, we have to account for a small fee that has to be taken from the contract's balance to pay the miners.
 

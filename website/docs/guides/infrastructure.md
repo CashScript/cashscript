@@ -57,7 +57,7 @@ There are 3 main types of events which might need a transaction server to trigge
 Time-related events are when your smart contract uses absolute or relative locktimes, which require a waiting period before certain transactions can happen. However, if you want those transactions to 'automatically' happen when this locktime is reached, then you will need to create a transaction server to monitor the block height on an ongoing basis.
 
 :::tip
-Both the `Electrum` and `Chaingraph` indexers allow you to create websocket subscriptions to listen for block height updates.
+Both the `Electrum` and `Chaingraph` indexers allow you to create websocket subscriptions to listen for block height updates. Compare block-height locks to the [lock height](/docs/language/globals#lock-heights), not to the block height itself.
 :::
 
 ### Contract-related events

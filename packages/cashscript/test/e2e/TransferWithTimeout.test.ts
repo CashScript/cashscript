@@ -6,6 +6,7 @@ import {
   MockNetworkProvider,
   FailedRequireError,
   TransactionBuilder,
+  getLocktimeHeight,
 } from '../../src/index.js';
 import { alicePriv, alicePub, bobPriv, bobPub } from '../fixture/vars.js';
 import { addUtxo, gatherUtxos, getTxOutputs } from '../test-util.js';
@@ -131,14 +132,14 @@ describe('TransferWithTimeout', () => {
       const to = twtInstancePast.address;
       const amount = 10000n;
       const { utxos, changeAmount } = gatherUtxos(await twtInstancePast.getUtxos(), { amount, fee: 2000n });
-      const blockHeight = await provider.getBlockHeight();
+      const lockHeight = await getLocktimeHeight(provider);
 
       // when
       const tx = await new TransactionBuilder({ provider })
         .addInputs(utxos, twtInstancePast.unlock.timeout(new SignatureTemplate(alicePriv)))
         .addOutput({ to, amount })
         .addOutput({ to, amount: changeAmount })
-        .setLocktime(blockHeight)
+        .setLocktime(lockHeight)
         .send();
 
       // then

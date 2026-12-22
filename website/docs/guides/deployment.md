@@ -23,7 +23,7 @@ CashScript contract addresses are deterministic. They are derived from the compi
 import { Contract } from 'cashscript';
 import artifact from './my_contract.artifact.js';
 
-const constructorArgs = [oraclePublicKey, startBlockHeight] as const;
+const constructorArgs = [oraclePublicKey, startLockHeight] as const;
 const contract = new Contract(artifact, [...constructorArgs], { provider });
 
 console.log(contract.address);      // same inputs produce the same address
@@ -38,6 +38,7 @@ Some constructor arguments are simple constants. Others need to be prepared befo
 
 - **Token IDs from other categories**: multi-contract systems often pass other token category IDs as constructor arguments.
 - **Locking bytecodes from other contracts**: one contract may authenticate another by locking bytecode. Instantiate the referenced contract first, then pass its `lockingBytecode` to the dependent contract.
+- **Start heights and deadlines**: use a [lock height](/docs/language/globals#lock-heights), for example `BigInt(await getLocktimeHeight(provider))`. The result of `getBlockHeight()` is too high after one-minute blocks.
 - **Public keys**: oracle or owner checks often require a public key or public key hash that must be derived before deployment.
 
 ```ts
@@ -49,7 +50,7 @@ const argsA = [swapEndianness(tokenIdX), swapEndianness(tokenIdY)] as const;
 const contractA = new Contract(artifactA, [...argsA], { provider });
 
 // Pass contractA's locking bytecode to a dependent contract.
-const argsB = [contractA.lockingBytecode, oraclePublicKey, startBlockHeight] as const;
+const argsB = [contractA.lockingBytecode, oraclePublicKey, startLockHeight] as const;
 const contractB = new Contract(artifactB, [...argsB], { provider });
 ```
 
@@ -140,7 +141,7 @@ const txDetails = await txBuilder.send();
 
 ### Initial State
 
-NFT commitments are commonly used to encode the initial state of a contract at deployment. For example, a contract might store a starting counter, block height, or configuration value in the NFT commitment.
+NFT commitments are commonly used to encode the initial state of a contract at deployment. For example, a contract might store a starting counter, lock height, or configuration value in the NFT commitment.
 
 Use the same encoding that your contract expects. For VM number values, use `@cashscript/utils` and `@bitauth/libauth` helpers to avoid mismatches.
 
@@ -148,11 +149,11 @@ Use the same encoding that your contract expects. For VM number values, use `@ca
 import { binToHex } from '@bitauth/libauth';
 import { encodeIntAsFixedBytes } from '@cashscript/utils';
 
-// Encode initial state as 4-byte counter + 4-byte block height.
-function encodeInitialState(counter: bigint, blockHeight: bigint): string {
+// Encode initial state as 4-byte counter + 4-byte lock height.
+function encodeInitialState(counter: bigint, lockHeight: bigint): string {
   const encodedCounter = encodeIntAsFixedBytes(counter, 4);
-  const encodedBlockHeight = encodeIntAsFixedBytes(blockHeight, 4);
-  return binToHex(encodedCounter) + binToHex(encodedBlockHeight);
+  const encodedLockHeight = encodeIntAsFixedBytes(lockHeight, 4);
+  return binToHex(encodedCounter) + binToHex(encodedLockHeight);
 }
 ```
 
@@ -208,7 +209,7 @@ interface MyDeployment {
   };
   contractParams: {
     oraclePublicKey: string;
-    startBlockHeight: bigint;
+    startLockHeight: bigint;
     // Add other params here.
   };
 }
@@ -232,7 +233,7 @@ import artifact from './my_contract.artifact.js';
 
 const constructorArgs = [
   deployment.contractParams.oraclePublicKey,
-  deployment.contractParams.startBlockHeight,
+  deployment.contractParams.startLockHeight,
 ] as const;
 
 const contract = new Contract(artifact, [...constructorArgs], { provider });

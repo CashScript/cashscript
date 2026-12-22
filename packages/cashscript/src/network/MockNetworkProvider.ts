@@ -1,5 +1,5 @@
 import { binToHex, decodeTransactionUnsafe, hexToBin, isHex, Transaction as LibauthTransaction } from '@bitauth/libauth';
-import { sha256 } from '@cashscript/utils';
+import { sha256, toLockHeight } from '@cashscript/utils';
 import { SpendableUtxo, Utxo, Network, VmTarget } from '../interfaces.js';
 import NetworkProvider from './NetworkProvider.js';
 import { addressToLockScript, cashScriptOutputToLibauthOutput, libauthOutputToSpendableUtxo } from '../utils.js';
@@ -20,12 +20,18 @@ export interface MockNetworkProviderOptions {
    * When `true` (default), broadcasting a transaction via `sendRawTransaction` evaluates it
    * against the BCH VM using the *actual* locking bytecode of the spent UTXOs (like a real node
    * would), rejecting invalid transactions. Transactions with a block height locktime above the mock
-   * block height are rejected as non-final. Time-based locktimes and relative timelocks (sequence
-   * numbers) are not checked, since the mock network has no block times or UTXO confirmation heights.
+   * block height (or lock height, see `oneMinuteBlockActivationHeight`) are rejected as non-final.
+   * Time-based locktimes and relative timelocks (sequence numbers) are not checked, since the mock
+   * network has no block times or UTXO confirmation heights.
    */
   validateTransactions?: boolean;
   /** The BCH VM target used for local debugging and transaction validation. Defaults to the current stable VM. */
   vmTarget?: VmTarget;
+  /**
+   * The activation height of one-minute blocks (the last block with the old rules). When set, block height locktimes are
+   * compared to the lock height, which counts in units of 10 minutes, instead of the mock block height. Not set by default.
+   */
+  oneMinuteBlockActivationHeight?: number;
 }
 
 /**
@@ -158,16 +164,27 @@ export default class MockNetworkProvider implements NetworkProvider {
   }
 
   // A real node only accepts transactions that are final in the next block: a block height locktime must not be above
-  // the current block height, unless all inputs have a final sequence number (which disables the locktime)
+  // the current lock height, unless all inputs have a final sequence number (which disables the locktime)
   private validateLocktime(transaction: LibauthTransaction): void {
     const LOCKTIME_THRESHOLD = 500_000_000;
     const SEQUENCE_FINAL = 0xffffffff;
 
-    if (transaction.locktime >= LOCKTIME_THRESHOLD || transaction.locktime <= this.blockHeight) return;
+    const { oneMinuteBlockActivationHeight } = this.options;
+    const lockHeight =
+      oneMinuteBlockActivationHeight === undefined
+        ? this.blockHeight
+        : toLockHeight(this.blockHeight, oneMinuteBlockActivationHeight);
+
+    if (transaction.locktime >= LOCKTIME_THRESHOLD || transaction.locktime <= lockHeight) return;
     if (transaction.inputs.every((input) => input.sequenceNumber === SEQUENCE_FINAL)) return;
 
+    const currentHeight =
+      oneMinuteBlockActivationHeight === undefined
+        ? `block height ${this.blockHeight}`
+        : `lock height ${lockHeight} (block height ${this.blockHeight})`;
+
     throw new NetworkProviderAbsoluteTimelockError(
-      `non-final: locktime ${transaction.locktime} is above the current block height ${this.blockHeight}`,
+      `non-final: locktime ${transaction.locktime} is above the current ${currentHeight}`,
     );
   }
 
