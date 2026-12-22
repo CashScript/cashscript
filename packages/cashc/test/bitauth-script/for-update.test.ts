@@ -1,14 +1,15 @@
 import { binToHex } from '@bitauth/libauth';
 import {
   asmToScript,
-  formatBitAuthScript,
   generateSourceMap,
   generateSourceTags,
   PositionHint,
   scriptToBytecode,
   SingleLocationData,
   SourceTagKind,
-} from '../src/index.js';
+} from '@cashscript/utils';
+// Imported from source so that these tests count towards its coverage (see vitest.config.ts)
+import { formatBitAuthScript } from '../../../utils/src/bitauth-script.js';
 
 describe('formatBitAuthScript()', () => {
   describe('for-loop update derivation', () => {
