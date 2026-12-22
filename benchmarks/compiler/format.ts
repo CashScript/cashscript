@@ -1,4 +1,4 @@
-import type { BenchmarkSnapshot, CashtooVmMetrics, ContractMetrics } from './types.js';
+import type { BenchmarkSnapshot, CashtooBudgetMetrics, ContractMetrics, VmMetrics } from './types.js';
 
 function formatInt(value: number): string {
   return value.toLocaleString('en-US');
@@ -23,13 +23,9 @@ function formatRunsLabel(runs: number): string {
   return runs === 1 ? '1 run' : `median of ${runs} runs`;
 }
 
-function sumContracts(contracts: ContractMetrics[]): {
-  bytes: number;
-  opcount: number;
-  stackOps: number;
-  introspectionOps: number;
-  compileMs: number;
-} {
+type ContractTotals = Omit<ContractMetrics, 'archetype' | 'name'>;
+
+function sumContracts(contracts: ContractMetrics[]): ContractTotals {
   return contracts.reduce(
     (acc, item) => ({
       bytes: acc.bytes + item.bytes,
@@ -51,49 +47,75 @@ export function formatSnapshotMarkdown(snapshot: BenchmarkSnapshot): string {
   lines.push('| Archetype | Contract | Bytes | Opcodes | Stack Ops | Introspection Ops | Compile |');
   lines.push('| --- | --- | ---: | ---: | ---: | ---: | ---: |');
 
-  for (const row of snapshot.contracts) {
-    lines.push(
-      `| ${row.archetype} | ${row.name} | ${formatInt(row.bytes)} | ${formatInt(row.opcount)} | ${formatInt(row.stackOps)} | ${formatInt(row.introspectionOps)} | ${formatMs(row.compileMs)} |`,
-    );
+  for (const group of groupByArchetype(snapshot.contracts)) {
+    lines.push(...group.map((row) => formatContractRow(row.archetype, row.name, row)));
+    if (group.length > 1) {
+      lines.push(formatContractRow(group[0].archetype, `*Subtotal (${group.length})*`, sumContracts(group)));
+    }
   }
 
   if (snapshot.contracts.length > 1) {
-    const totals = sumContracts(snapshot.contracts);
-    lines.push(
-      `| **Total** | **${snapshot.contracts.length} contracts** | **${formatInt(totals.bytes)}** | **${formatInt(totals.opcount)}** | **${formatInt(totals.stackOps)}** | **${formatInt(totals.introspectionOps)}** | **${formatMs(totals.compileMs)}** |`,
-    );
+    const label = `**${snapshot.contracts.length} contracts**`;
+    lines.push(formatContractRow('**Total**', label, sumContracts(snapshot.contracts)));
   }
 
   if (snapshot.vmRuns.length > 0) {
-    lines.push('');
-    lines.push('#### Live VM Execution (`BCH_2026_05` standard limits)');
-    lines.push('');
+    lines.push('', '#### VM Execution (`BCH_2026_05`)', '');
+    lines.push('| Benchmark | OpCost | Instructions | Peak Stack Depth |');
+    lines.push('| --- | ---: | ---: | ---: |');
+    lines.push(...snapshot.vmRuns.map(formatVmRow));
+  }
+
+  if (snapshot.cashtooBudget) {
+    const { redeemBytes, payouts35Budget, maxUnpaddedPayouts, payouts178MinPaddingBytes } = snapshot.cashtooBudget;
+    lines.push('', '#### Cashtoo Ledger.Settle Budget (standard limits)', '');
+    lines.push('| Redeem Bytes | 35-Payout Budget | Max Unpadded Payouts | 178-Payout Min Padding |');
+    lines.push('| ---: | ---: | ---: | ---: |');
     lines.push(
-      '| Benchmark | Redeem Bytes | 35-Payout OpCost | 35-Payout Instructions | Max Unpadded Payouts | 178-Payout OpCost | 178-Payout Min Padding |',
+      `| ${formatInt(redeemBytes)} B | ${formatInt(payouts35Budget)} | ${formatInt(maxUnpaddedPayouts)} | ${formatInt(payouts178MinPaddingBytes)} B |`,
     );
-    lines.push('| --- | ---: | ---: | ---: | ---: | ---: | ---: |');
-    for (const vm of snapshot.vmRuns) {
-      lines.push(
-        `| ${vm.name} | ${formatInt(vm.redeemBytes)} B | ${formatInt(vm.payouts35OpCost)} / ${formatInt(vm.payouts35Budget)} | ${formatInt(vm.payouts35Instructions)} | ${formatInt(vm.maxUnpaddedPayouts)} | ${formatInt(vm.payouts178OpCost)} | ${formatInt(vm.payouts178MinPaddingBytes)} B |`,
-      );
-    }
   }
 
   return lines.join('\n');
 }
 
-function formatVmComparisonRow(current: CashtooVmMetrics, base: CashtooVmMetrics | undefined): string {
-  if (!base) {
-    return `| ${current.name} | ${formatInt(current.redeemBytes)} B (new) | ${formatInt(current.payouts35OpCost)} (new) | ${formatInt(current.maxUnpaddedPayouts)} (new) | ${formatInt(current.payouts178OpCost)} (new) | ${formatInt(current.payouts178MinPaddingBytes)} B (new) |`;
-  }
+function groupByArchetype(contracts: ContractMetrics[]): ContractMetrics[][] {
+  const archetypes = [...new Set(contracts.map((item) => item.archetype))];
+  return archetypes.map((archetype) => contracts.filter((item) => item.archetype === archetype));
+}
+
+function formatContractRow(archetype: string, name: string, row: ContractTotals): string {
+  return `| ${archetype} | ${name} | ${formatInt(row.bytes)} | ${formatInt(row.opcount)} | ${formatInt(row.stackOps)} | ${formatInt(row.introspectionOps)} | ${formatMs(row.compileMs)} |`;
+}
+
+function formatVmRow(vm: VmMetrics): string {
+  return `| ${vm.name} | ${formatInt(vm.opCost)} | ${formatInt(vm.instructions)} | ${formatInt(vm.peakStackDepth)} |`;
+}
+
+function formatValueWithDelta(current: number, base: number | undefined, unit = '', lowerIsBetter = true): string {
+  const delta = base === undefined ? 'new' : formatDelta(current, base, unit, lowerIsBetter);
+  return `${formatInt(current)}${unit} (${delta})`;
+}
+
+function formatVmComparisonRow(current: VmMetrics, base: VmMetrics | undefined): string {
   return [
     `| ${current.name}`,
-    `${formatInt(current.redeemBytes)} B (${formatDelta(current.redeemBytes, base.redeemBytes, ' B')})`,
-    `${formatInt(current.payouts35OpCost)} (${formatDelta(current.payouts35OpCost, base.payouts35OpCost)})`,
-    `${formatInt(current.maxUnpaddedPayouts)} (${formatDelta(current.maxUnpaddedPayouts, base.maxUnpaddedPayouts, '', false)})`,
-    `${formatInt(current.payouts178OpCost)} (${formatDelta(current.payouts178OpCost, base.payouts178OpCost)})`,
-    `${formatInt(current.payouts178MinPaddingBytes)} B (${formatDelta(current.payouts178MinPaddingBytes, base.payouts178MinPaddingBytes, ' B')}) |`,
+    formatValueWithDelta(current.opCost, base?.opCost),
+    formatValueWithDelta(current.instructions, base?.instructions),
+    `${formatValueWithDelta(current.peakStackDepth, base?.peakStackDepth)} |`,
   ].join(' | ');
+}
+
+function formatBudgetComparisonRow(current: CashtooBudgetMetrics, base: CashtooBudgetMetrics | undefined): string {
+  return [
+    `| ${formatValueWithDelta(current.redeemBytes, base?.redeemBytes, ' B')}`,
+    formatValueWithDelta(current.maxUnpaddedPayouts, base?.maxUnpaddedPayouts, '', false),
+    `${formatValueWithDelta(current.payouts178MinPaddingBytes, base?.payouts178MinPaddingBytes, ' B')} |`,
+  ].join(' | ');
+}
+
+function formatContractComparisonRow(archetype: string, name: string, row: ContractTotals, base: ContractTotals): string {
+  return `| ${archetype} | ${name} | ${formatInt(row.bytes)} | ${formatDelta(row.bytes, base.bytes, ' B')} | ${formatDelta(row.opcount, base.opcount)} | ${formatDelta(row.stackOps, base.stackOps)} | ${formatDelta(row.introspectionOps, base.introspectionOps)} | ${formatMs(row.compileMs)} |`;
 }
 
 export function formatComparisonMarkdown(current: BenchmarkSnapshot, baseline: BenchmarkSnapshot): string {
@@ -109,29 +131,30 @@ export function formatComparisonMarkdown(current: BenchmarkSnapshot, baseline: B
   lines.push('| Archetype | Contract | Bytes | Bytes Δ | Opcodes Δ | Stack Ops Δ | Introspection Ops Δ | Compile |');
   lines.push('| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |');
 
-  const matchedCurrent: ContractMetrics[] = [];
-  const matchedBase: ContractMetrics[] = [];
+  const findBase = (row: ContractMetrics): ContractMetrics | undefined => baseByKey.get(`${row.archetype}::${row.name}`);
+  const sumBase = (rows: ContractMetrics[]): ContractTotals => sumContracts(rows.map((row) => findBase(row)!));
+  const matchedCurrent = current.contracts.filter(findBase);
 
-  for (const row of current.contracts) {
-    const base = baseByKey.get(`${row.archetype}::${row.name}`);
-    if (!base) {
-      lines.push(
-        `| ${row.archetype} | ${row.name} | ${formatInt(row.bytes)} | *(new)* | *(new)* | *(new)* | *(new)* | ${formatMs(row.compileMs)} |`,
-      );
-      continue;
-    }
-    matchedCurrent.push(row);
-    matchedBase.push(base);
+  for (const group of groupByArchetype(current.contracts)) {
     lines.push(
-      `| ${row.archetype} | ${row.name} | ${formatInt(row.bytes)} | ${formatDelta(row.bytes, base.bytes, ' B')} | ${formatDelta(row.opcount, base.opcount)} | ${formatDelta(row.stackOps, base.stackOps)} | ${formatDelta(row.introspectionOps, base.introspectionOps)} | ${formatMs(row.compileMs)} |`,
+      ...group.map((row) => {
+        const base = findBase(row);
+        if (base) return formatContractComparisonRow(row.archetype, row.name, row, base);
+        return `| ${row.archetype} | ${row.name} | ${formatInt(row.bytes)} | *(new)* | *(new)* | *(new)* | *(new)* | ${formatMs(row.compileMs)} |`;
+      }),
     );
+
+    const matched = group.filter(findBase);
+    if (matched.length > 1) {
+      const label = `*Matched subtotal (${matched.length})*`;
+      lines.push(formatContractComparisonRow(group[0].archetype, label, sumContracts(matched), sumBase(matched)));
+    }
   }
 
   if (matchedCurrent.length > 1) {
-    const curTotals = sumContracts(matchedCurrent);
-    const baseTotals = sumContracts(matchedBase);
+    const label = `**${matchedCurrent.length} contracts**`;
     lines.push(
-      `| **Matched Total** | **${matchedCurrent.length} contracts** | **${formatInt(curTotals.bytes)}** | **${formatDelta(curTotals.bytes, baseTotals.bytes, ' B')}** | **${formatDelta(curTotals.opcount, baseTotals.opcount)}** | **${formatDelta(curTotals.stackOps, baseTotals.stackOps)}** | **${formatDelta(curTotals.introspectionOps, baseTotals.introspectionOps)}** | **${formatMs(curTotals.compileMs)}** |`,
+      formatContractComparisonRow('**Matched Total**', label, sumContracts(matchedCurrent), sumBase(matchedCurrent)),
     );
   } else if (matchedCurrent.length === 0) {
     lines.push('');
@@ -140,19 +163,34 @@ export function formatComparisonMarkdown(current: BenchmarkSnapshot, baseline: B
     );
   }
 
+  const missing = findMissingNames(current, baseline);
+  if (missing.length > 0) {
+    lines.push('', `> In the baseline but not in this run: ${missing.join(', ')}`);
+  }
+
   if (current.vmRuns.length > 0) {
-    const baseVmByName = new Map<string, CashtooVmMetrics>(baseline.vmRuns.map((item) => [item.name, item]));
-    lines.push('');
-    lines.push('#### Live VM Diff (`BCH_2026_05` standard limits)');
-    lines.push('');
-    lines.push(
-      '| Benchmark | Redeem Bytes | 35-Payout OpCost | Max Unpadded Payouts | 178-Payout OpCost | 178-Payout Min Padding |',
-    );
-    lines.push('| --- | ---: | ---: | ---: | ---: | ---: |');
-    for (const vm of current.vmRuns) {
-      lines.push(formatVmComparisonRow(vm, baseVmByName.get(vm.name)));
-    }
+    const baseVmByName = new Map<string, VmMetrics>(baseline.vmRuns.map((item) => [item.name, item]));
+    lines.push('', '#### VM Execution Diff (`BCH_2026_05`)', '');
+    lines.push('| Benchmark | OpCost | Instructions | Peak Stack Depth |');
+    lines.push('| --- | ---: | ---: | ---: |');
+    lines.push(...current.vmRuns.map((vm) => formatVmComparisonRow(vm, baseVmByName.get(vm.name))));
+  }
+
+  if (current.cashtooBudget) {
+    lines.push('', '#### Cashtoo Ledger.Settle Budget Diff (standard limits)', '');
+    lines.push('| Redeem Bytes | Max Unpadded Payouts | 178-Payout Min Padding |');
+    lines.push('| ---: | ---: | ---: |');
+    lines.push(formatBudgetComparisonRow(current.cashtooBudget, baseline.cashtooBudget));
   }
 
   return lines.join('\n');
+}
+
+function findMissingNames(current: BenchmarkSnapshot, baseline: BenchmarkSnapshot): string[] {
+  const listNames = ({ contracts, vmRuns }: BenchmarkSnapshot): string[] => [
+    ...contracts.map((item) => `${item.archetype} ${item.name}`),
+    ...vmRuns.map((item) => item.name),
+  ];
+  const currentNames = new Set(listNames(current));
+  return listNames(baseline).filter((name) => !currentNames.has(name));
 }

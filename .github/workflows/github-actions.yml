@@ -49,6 +49,9 @@ jobs:
       - name: Run spellchecker
         run: pnpm spellcheck
 
+      - name: Run compiler benchmark
+        run: pnpm bench:compiler --runs 1
+
       - name: Upload coverage reports to Codecov
         uses: codecov/codecov-action@v5
         with:

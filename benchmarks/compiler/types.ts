@@ -18,24 +18,28 @@ export interface ContractMetrics {
   compileMs: number;
 }
 
-export interface CashtooVmMetrics {
+export interface VmMetrics {
   name: string;
+  opCost: number;
+  instructions: number;
+  peakStackDepth: number;
+}
+
+export interface CashtooBudgetMetrics {
   redeemBytes: number;
-  payouts35OpCost: number;
   payouts35Budget: number;
-  payouts35Instructions: number;
   maxUnpaddedPayouts: number;
-  payouts178OpCost: number;
   payouts178MinPaddingBytes: number;
 }
 
 export interface BenchmarkSnapshot {
-  schemaVersion: 1;
+  schemaVersion: 2;
   timestamp: string;
   gitCommit: string;
   gitBranch: string;
   cashcVersion: string;
   runs: number;
   contracts: ContractMetrics[];
-  vmRuns: CashtooVmMetrics[];
+  vmRuns: VmMetrics[];
+  cashtooBudget?: CashtooBudgetMetrics;
 }

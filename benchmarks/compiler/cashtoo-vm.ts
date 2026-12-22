@@ -1,6 +1,5 @@
 import {
   bigIntToVmNumber,
-  createVirtualMachineBch2026,
   encodeDataPush,
   flattenBinArray,
   sha256,
@@ -9,16 +8,8 @@ import {
   type Output,
 } from '@bitauth/libauth';
 import { asmToBytecode, type Artifact } from '@cashscript/utils';
-import type { CashtooVmMetrics } from './types.js';
-
-interface SettleEvalResult {
-  ok: boolean;
-  error?: string;
-  opCost: number;
-  budget: number;
-  instructions: number;
-  redeemBytes: number;
-}
+import type { CashtooBudgetMetrics, VmMetrics } from './types.js';
+import { encodeP2sh32LockingBytecode, encodeP2shUnlockingBytecode, measureProgram, type BenchmarkVm } from './vm.js';
 
 const CAT_32 = new Uint8Array(32).fill(0xaa);
 const CAT_33 = new Uint8Array([...CAT_32, 0x01]);
@@ -120,13 +111,10 @@ function buildSettleProgram(
   const commitment = flattenBinArray([encodeFixedInt(counter, 4), digest]);
 
   // Settle(bytes unused padding, int m, int n), selector 1 -> stack order: n, m, padding, 1, redeemScript
-  const unlockingBytecode = flattenBinArray([
-    encodeDataPush(bigIntToVmNumber(BigInt(n))),
-    encodeDataPush(bigIntToVmNumber(BigInt(m))),
-    encodeDataPush(new Uint8Array(paddingLength)),
-    encodeDataPush(bigIntToVmNumber(1n)),
-    encodeDataPush(redeemScript),
-  ]);
+  const unlockingBytecode = encodeP2shUnlockingBytecode(
+    [bigIntToVmNumber(BigInt(n)), bigIntToVmNumber(BigInt(m)), new Uint8Array(paddingLength), bigIntToVmNumber(1n)],
+    redeemScript,
+  );
 
   const input: Input = {
     outpointIndex: 0,
@@ -158,7 +146,7 @@ function buildSettleProgram(
 }
 
 function verifySettle(
-  vm: ReturnType<typeof createVirtualMachineBch2026>,
+  vm: BenchmarkVm,
   redeemScript: Uint8Array,
   p2sh32Lock: Uint8Array,
   numPayouts: number,
@@ -166,38 +154,6 @@ function verifySettle(
 ): boolean {
   const program = buildSettleProgram(redeemScript, p2sh32Lock, numPayouts, paddingLength);
   return vm.verify(program) === true;
-}
-
-function evaluateSettle(
-  vm: ReturnType<typeof createVirtualMachineBch2026>,
-  redeemScript: Uint8Array,
-  p2sh32Lock: Uint8Array,
-  numPayouts: number,
-  paddingLength: number,
-): SettleEvalResult {
-  const program = buildSettleProgram(redeemScript, p2sh32Lock, numPayouts, paddingLength);
-  const state = vm.evaluate(program);
-  if (typeof state === 'string') {
-    const unlockLen = program.transaction.inputs[0].unlockingBytecode.length;
-    return {
-      ok: false,
-      error: state,
-      opCost: -1,
-      budget: (41 + unlockLen) * 800,
-      instructions: -1,
-      redeemBytes: redeemScript.length,
-    };
-  }
-
-  const verified = state.error === undefined ? vm.verify(program) : state.error;
-  return {
-    ok: state.error === undefined && verified === true,
-    error: state.error ?? (verified === true ? undefined : verified),
-    opCost: state.metrics.operationCost,
-    budget: state.metrics.maximumOperationCost,
-    instructions: state.metrics.evaluatedInstructionCount,
-    redeemBytes: redeemScript.length,
-  };
 }
 
 function computeMaxPaddingBytes(redeemScript: Uint8Array, numPayouts: number): number {
@@ -220,11 +176,7 @@ function computeMaxPaddingBytes(redeemScript: Uint8Array, numPayouts: number): n
   return Math.min(maxDataLen, MAX_STACK_ITEM_BYTES);
 }
 
-function findMaxUnpaddedPayouts(
-  vm: ReturnType<typeof createVirtualMachineBch2026>,
-  redeemScript: Uint8Array,
-  p2sh32Lock: Uint8Array,
-): number {
+function findMaxUnpaddedPayouts(vm: BenchmarkVm, redeemScript: Uint8Array, p2sh32Lock: Uint8Array): number {
   let low = 1;
   let high = MAX_CASHTOO_PREIMAGE_PAYOUTS;
   let best = 0;
@@ -242,12 +194,7 @@ function findMaxUnpaddedPayouts(
   return best;
 }
 
-function findMinPaddingBytes(
-  vm: ReturnType<typeof createVirtualMachineBch2026>,
-  redeemScript: Uint8Array,
-  p2sh32Lock: Uint8Array,
-  numPayouts: number,
-): number {
+function findMinPaddingBytes(vm: BenchmarkVm, redeemScript: Uint8Array, p2sh32Lock: Uint8Array, numPayouts: number): number {
   if (verifySettle(vm, redeemScript, p2sh32Lock, numPayouts, 0)) {
     return 0;
   }
@@ -276,35 +223,31 @@ function findMinPaddingBytes(
   return best;
 }
 
-export function benchmarkCashtooLedgerVm(ledgerArtifact: Artifact): CashtooVmMetrics {
-  const vm = createVirtualMachineBch2026(true);
+export function benchmarkCashtooLedgerVm(
+  vm: BenchmarkVm,
+  ledgerArtifact: Artifact,
+): { vmRuns: VmMetrics[]; budget: CashtooBudgetMetrics } {
   const redeemScript = buildRedeemScript(ledgerArtifact);
-  const p2sh32Lock = flattenBinArray([
-    Uint8Array.of(0xaa, 0x20),
-    sha256.hash(sha256.hash(redeemScript)),
-    Uint8Array.of(0x87),
-  ]);
+  const p2sh32Lock = encodeP2sh32LockingBytecode(redeemScript);
 
-  const run35 = evaluateSettle(vm, redeemScript, p2sh32Lock, 35, 0);
-  if (!run35.ok) {
-    throw new Error(`Cashtoo Ledger.Settle (35 payouts) failed VM verification: ${run35.error ?? 'unknown error'}`);
-  }
+  const measureSettle = (numPayouts: number, paddingLength: number): { run: VmMetrics; budget: number } => {
+    const name = `Ledger.Settle (${numPayouts} payouts)`;
+    const program = buildSettleProgram(redeemScript, p2sh32Lock, numPayouts, paddingLength);
+    const { budget, ...metrics } = measureProgram(vm, name, program, redeemScript);
+    return { run: { name, ...metrics }, budget };
+  };
 
-  const maxUnpaddedPayouts = findMaxUnpaddedPayouts(vm, redeemScript, p2sh32Lock);
   const payouts178MinPaddingBytes = findMinPaddingBytes(vm, redeemScript, p2sh32Lock, MAX_CASHTOO_PREIMAGE_PAYOUTS);
-  const run178 = evaluateSettle(vm, redeemScript, p2sh32Lock, MAX_CASHTOO_PREIMAGE_PAYOUTS, payouts178MinPaddingBytes);
-  if (!run178.ok) {
-    throw new Error(`Cashtoo Ledger.Settle (178 payouts) failed VM verification: ${run178.error ?? 'unknown error'}`);
-  }
+  const payouts35 = measureSettle(35, 0);
+  const payouts178 = measureSettle(MAX_CASHTOO_PREIMAGE_PAYOUTS, payouts178MinPaddingBytes);
 
   return {
-    name: 'Cashtoo Ledger.Settle',
-    redeemBytes: run35.redeemBytes,
-    payouts35OpCost: run35.opCost,
-    payouts35Budget: run35.budget,
-    payouts35Instructions: run35.instructions,
-    maxUnpaddedPayouts,
-    payouts178OpCost: run178.opCost,
-    payouts178MinPaddingBytes,
+    vmRuns: [payouts35.run, payouts178.run],
+    budget: {
+      redeemBytes: redeemScript.length,
+      payouts35Budget: payouts35.budget,
+      maxUnpaddedPayouts: findMaxUnpaddedPayouts(vm, redeemScript, p2sh32Lock),
+      payouts178MinPaddingBytes,
+    },
   };
 }

@@ -5,58 +5,16 @@ import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { compileFile, compileString, version as cashcVersion } from 'cashc';
-import { asmToBytecode, asmToScript, countOpcodes, type Artifact } from '@cashscript/utils';
+import type { Artifact } from '@cashscript/utils';
 import { benchmarkCashtooLedgerVm } from './cashtoo-vm.js';
 import { discoverDirectoryBenchmarks, getDefaultBenchmarks, loadNormalizedImportGraph } from './fixtures.js';
 import { formatComparisonMarkdown, formatSnapshotMarkdown } from './format.js';
-import type { BenchmarkCase, BenchmarkSnapshot, CashtooVmMetrics, ContractMetrics } from './types.js';
+import { countBytecodeMetrics } from './metrics.js';
+import type { BenchmarkCase, BenchmarkSnapshot, ContractMetrics } from './types.js';
+import { createBenchmarkVm } from './vm.js';
+import { benchmarkMillerVm, benchmarkVkxVm } from './zk-vm.js';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-
-const STACK_MANAGEMENT_OPS = new Set([
-  'OP_PICK',
-  'OP_ROLL',
-  'OP_DUP',
-  'OP_2DUP',
-  'OP_3DUP',
-  'OP_OVER',
-  'OP_2OVER',
-  'OP_SWAP',
-  'OP_2SWAP',
-  'OP_ROT',
-  'OP_2ROT',
-  'OP_NIP',
-  'OP_TUCK',
-  'OP_DROP',
-  'OP_2DROP',
-  'OP_DEPTH',
-  'OP_IFDUP',
-  'OP_TOALTSTACK',
-  'OP_FROMALTSTACK',
-]);
-
-const INTROSPECTION_OPS = new Set([
-  'OP_INPUTINDEX',
-  'OP_ACTIVEBYTECODE',
-  'OP_TXVERSION',
-  'OP_TXINPUTCOUNT',
-  'OP_TXOUTPUTCOUNT',
-  'OP_TXLOCKTIME',
-  'OP_UTXOVALUE',
-  'OP_UTXOBYTECODE',
-  'OP_OUTPOINTTXHASH',
-  'OP_OUTPOINTINDEX',
-  'OP_INPUTBYTECODE',
-  'OP_INPUTSEQUENCENUMBER',
-  'OP_OUTPUTVALUE',
-  'OP_OUTPUTBYTECODE',
-  'OP_UTXOTOKENCATEGORY',
-  'OP_UTXOTOKENCOMMITMENT',
-  'OP_UTXOTOKENAMOUNT',
-  'OP_OUTPUTTOKENCATEGORY',
-  'OP_OUTPUTTOKENCOMMITMENT',
-  'OP_OUTPUTTOKENAMOUNT',
-]);
 
 interface CliOptions {
   jsonPath?: string;
@@ -83,7 +41,7 @@ Options:
   --filter <substr>    Run only contracts matching <substr> (case-insensitive)
   --all-paryon         Include all 27 contracts from @paryonusd/contracts
   --runs <n>           Number of timed compile runs per contract (default: 3)
-  --no-vm              Skip live BCH_2026_05 VM execution benchmarks
+  --no-vm              Skip the BCH_2026_05 VM execution benchmarks
   -h, --help           Show this help message`);
 }
 
@@ -188,29 +146,6 @@ function median(values: number[]): number {
   return (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
-function countBytecodeMetrics(bytecodeAsm: string): {
-  bytes: number;
-  opcount: number;
-  stackOps: number;
-  introspectionOps: number;
-} {
-  const bytes = asmToBytecode(bytecodeAsm).length;
-  // Matches `cashc --opcount` and `Contract.opcount` (excludes data and OP_0..OP_16 pushes).
-  const opcount = countOpcodes(asmToScript(bytecodeAsm));
-
-  let stackOps = 0;
-  let introspectionOps = 0;
-  for (const token of bytecodeAsm.split(/\s+/)) {
-    if (STACK_MANAGEMENT_OPS.has(token)) {
-      stackOps += 1;
-    } else if (INTROSPECTION_OPS.has(token)) {
-      introspectionOps += 1;
-    }
-  }
-
-  return { bytes, opcount, stackOps, introspectionOps };
-}
-
 function measureContract(benchCase: BenchmarkCase, runs: number): { metrics: ContractMetrics; artifact: Artifact } {
   const compileOnce = prepareCompile(benchCase);
   // Warmup compile so JIT and ANTLR parser tables are initialised before timing.
@@ -223,19 +158,33 @@ function measureContract(benchCase: BenchmarkCase, runs: number): { metrics: Con
     durations.push(performance.now() - start);
   }
 
-  const { bytes, opcount, stackOps, introspectionOps } = countBytecodeMetrics(artifact.bytecode);
-
   return {
     artifact,
     metrics: {
       archetype: benchCase.archetype,
       name: benchCase.name,
-      bytes,
-      opcount,
-      stackOps,
-      introspectionOps,
+      ...countBytecodeMetrics(artifact.bytecode),
       compileMs: Number(median(durations).toFixed(2)),
     },
+  };
+}
+
+function runVmBenchmarks(
+  findArtifact: (archetype: string, name: string) => Artifact | undefined,
+): Pick<BenchmarkSnapshot, 'vmRuns' | 'cashtooBudget'> {
+  const vm = createBenchmarkVm();
+  const ledger = findArtifact('Loops (Cashtoo)', 'Ledger');
+  const vkx = findArtifact('ZK (BN254)', 'vkx');
+  const miller = findArtifact('ZK (BN254)', 'miller');
+
+  const cashtoo = ledger && benchmarkCashtooLedgerVm(vm, ledger);
+  return {
+    vmRuns: [
+      ...(cashtoo?.vmRuns ?? []),
+      ...(vkx ? [benchmarkVkxVm(vm, vkx)] : []),
+      ...(miller ? [benchmarkMillerVm(vm, miller)] : []),
+    ],
+    cashtooBudget: cashtoo?.budget,
   };
 }
 
@@ -245,11 +194,11 @@ function readBaselineSnapshot(comparePath: string): BenchmarkSnapshot {
   if (
     !parsed ||
     typeof parsed !== 'object' ||
-    (parsed as Partial<BenchmarkSnapshot>).schemaVersion !== 1 ||
+    (parsed as Partial<BenchmarkSnapshot>).schemaVersion !== 2 ||
     !Array.isArray((parsed as Partial<BenchmarkSnapshot>).contracts) ||
     !Array.isArray((parsed as Partial<BenchmarkSnapshot>).vmRuns)
   ) {
-    throw new Error(`Invalid benchmark snapshot in ${comparePath}: expected schemaVersion 1`);
+    throw new Error(`Invalid benchmark snapshot in ${comparePath}: expected schemaVersion 2 (create a new one with --json)`);
   }
   return parsed as BenchmarkSnapshot;
 }
@@ -279,32 +228,23 @@ function main(): void {
     throw new Error('No benchmark contracts matched the selection.');
   }
 
-  const contracts: ContractMetrics[] = [];
-  let cashtooLedgerArtifact: Artifact | undefined;
+  const results = cases.map((benchCase) => ({ benchCase, ...measureContract(benchCase, options.runs) }));
 
-  for (const benchCase of cases) {
-    const { metrics, artifact } = measureContract(benchCase, options.runs);
-    contracts.push(metrics);
-    if (benchCase.archetype === 'Loops (Cashtoo)' && benchCase.name === 'Ledger') {
-      cashtooLedgerArtifact = artifact;
-    }
-  }
-
-  const vmRuns: CashtooVmMetrics[] = [];
-  if (!options.skipVm && cashtooLedgerArtifact) {
-    vmRuns.push(benchmarkCashtooLedgerVm(cashtooLedgerArtifact));
-  }
+  // The VM benchmarks use the arguments of specific contracts, so they only run on the built-in fixtures
+  const findArtifact = (archetype: string, name: string): Artifact | undefined =>
+    results.find(({ benchCase }) => benchCase.archetype === archetype && benchCase.name === name)?.artifact;
+  const vmResults = options.skipVm || options.dirPath ? { vmRuns: [] } : runVmBenchmarks(findArtifact);
 
   const { gitCommit, gitBranch } = readGitMetadata();
   const snapshot: BenchmarkSnapshot = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     timestamp: new Date().toISOString(),
     gitCommit,
     gitBranch,
     cashcVersion,
     runs: options.runs,
-    contracts,
-    vmRuns,
+    contracts: results.map(({ metrics }) => metrics),
+    ...vmResults,
   };
 
   if (options.jsonPath) {
