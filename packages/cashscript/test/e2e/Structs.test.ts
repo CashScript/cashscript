@@ -341,4 +341,101 @@ describe('Packed Commitment Structs (e2e)', () => {
     expect(() => validTx.debug()).not.toThrow();
     await expect(validTx.send()).resolves.toBeDefined();
   });
+
+  describe('length checks on pubkey, sig and datasig fields', () => {
+    // The parameter is declared as `bytes`, so that the SDK accepts any length, like a malicious spender could
+    const createTransaction = (type: string, newEntry: string, valueLength: number): TransactionBuilder => {
+      const artifact = compileString(`
+        struct Entry {
+          ${type} value;
+          byte flag;
+          bytes memo;
+        }
+
+        contract Test() {
+          function spend(bytes value, Entry old) {
+            Entry entry = ${newEntry};
+            require(entry.flag == old.flag);
+          }
+        }
+      `);
+
+      const provider = new MockNetworkProvider();
+      const contract = new Contract(artifact, [], { provider });
+      const utxo = provider.addUtxo(contract.address, randomUtxo({ satoshis: 100_000n }));
+      const unlocker = contract.unlock.spend(new Uint8Array(valueLength).fill(1), new Uint8Array(100));
+
+      return new TransactionBuilder({ provider })
+        .addInput(utxo, unlocker)
+        .addOutput({ to: contract.address, amount: 99_000n });
+    };
+
+    it.each([
+      { type: 'pubkey', size: 33 },
+      { type: 'sig', size: 65 },
+      { type: 'datasig', size: 64 },
+    ])('only accepts a $type of $size bytes', ({ type, size }) => {
+      const message = `Field 'value' of struct 'Entry' requires exactly ${size} bytes`;
+      const literal = `Entry({ value: ${type}(value), flag: old.flag, memo: old.memo })`;
+      const update = `old.with({ value: ${type}(value) })`;
+
+      [literal, update].forEach((newEntry) => {
+        expect(() => createTransaction(type, newEntry, size).debug()).not.toThrow();
+        expect(createTransaction(type, newEntry, size + 1)).toFailRequireWith(message);
+        expect(createTransaction(type, newEntry, size - 1)).toFailRequireWith(message);
+      });
+    });
+
+    it('does not let an oversized pubkey shift bytes into the next field of a fixed-size struct', () => {
+      const artifact = compileString(`
+        struct Keys {
+          pubkey first;
+          byte flag;
+          pubkey second;
+        }
+
+        contract Test() {
+          function spend(bytes first, bytes second) {
+            Keys keys = Keys({ first: pubkey(first), flag: 0x00, second: pubkey(second) });
+            require(keys.flag == 0x01);
+          }
+        }
+      `);
+
+      const provider = new MockNetworkProvider();
+      const contract = new Contract(artifact, [], { provider });
+      const utxo = provider.addUtxo(contract.address, randomUtxo({ satoshis: 100_000n }));
+
+      // The total length is correct, but the last byte of `first` ends up in the position of `flag`
+      const transaction = new TransactionBuilder({ provider })
+        .addInput(utxo, contract.unlock.spend(new Uint8Array(34).fill(1), new Uint8Array(32)))
+        .addOutput({ to: contract.address, amount: 99_000n });
+
+      expect(transaction).toFailRequireWith("Field 'first' of struct 'Keys' requires exactly 33 bytes");
+    });
+
+    it.each([
+      { name: 'copied from another struct', value: 'old.value' },
+      { name: 'cast from bytes33', value: 'pubkey(key)' },
+    ])('does not add a check for a value that is $name', ({ value }) => {
+      const artifact = compileString(`
+        struct Entry {
+          pubkey value;
+          byte flag;
+        }
+
+        contract Test() {
+          function spend(Entry old, bytes33 key) {
+            require(bytes(key) != bytes(old.value));
+            Entry next = Entry({ value: ${value}, flag: 0x00 });
+            require(tx.outputs[0].nftCommitment == next);
+          }
+        }
+      `);
+
+      expect(artifact.debug?.requires.map(({ message }) => message)).not.toContain(
+        "Field 'value' of struct 'Entry' requires exactly 33 bytes",
+      );
+    });
+  });
 });
