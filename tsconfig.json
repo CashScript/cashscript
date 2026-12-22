@@ -8,6 +8,7 @@
     "paths": {
       "cashc": ["./packages/cashc/src"],
       "cashscript": ["./packages/cashscript/src"],
+      "@cashscript/chaingraph-provider": ["./packages/chaingraph-provider/src"],
       "@cashscript/utils": ["./packages/utils/src"],
     },
   },
