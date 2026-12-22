@@ -1,4 +1,10 @@
-import { binToHex, decodeTransactionUnsafe, Transaction as LibauthTransaction, WalletTemplate } from '@bitauth/libauth';
+import {
+  binToHex,
+  decodeTransactionUnsafe,
+  hexToBin,
+  Transaction as LibauthTransaction,
+  WalletTemplate,
+} from '@bitauth/libauth';
 import semver from 'semver';
 import {
   BitauthTemplateOptions,
@@ -19,13 +25,13 @@ import SignatureTemplate from './SignatureTemplate.js';
 import { getBitauthUri, getLibauthTemplate } from './libauth-template/LibauthTemplate.js';
 import { createVirtualMachine, DEFAULT_VM_TARGET, VirtualMachineOptions } from './libauth-template/virtual-machine.js';
 import { computeTxid, extractOutputsAsUtxos } from './transaction-utils.js';
+import { generateLibauthSourceOutputs } from './utils.js';
 
 export interface BuiltTransactionData {
   provider: NetworkProvider;
   inputs: UnlockableUtxo[];
   outputs: Output[];
   locktime: number;
-  sourceOutputs: LibauthOutput[];
   encodedBytes: Uint8Array;
 }
 
@@ -57,19 +63,12 @@ export class BuiltTransaction {
   /** Immutable snapshot of the transaction outputs. */
   public readonly outputs: readonly Output[];
 
-  private readonly libauthTransaction: LibauthTransaction;
-  private readonly sourceOutputs: LibauthOutput[];
-
   /** @internal */
   constructor(data: BuiltTransactionData) {
     this.provider = data.provider;
     this.inputs = Object.freeze(data.inputs.map(snapshotInput));
     this.outputs = Object.freeze(data.outputs.map(snapshotOutput));
     this.locktime = data.locktime;
-    this.sourceOutputs = data.sourceOutputs;
-
-    // Decode from the finalized bytes so the internal libauth representation is isolated from any caller-held buffers
-    this.libauthTransaction = decodeTransactionUnsafe(data.encodedBytes);
     this.hex = binToHex(data.encodedBytes);
     this.txid = computeTxid(data.encodedBytes);
     this.size = data.encodedBytes.byteLength;
@@ -213,6 +212,16 @@ export class BuiltTransaction {
         ...(token ? { token: serializeTokenForJson(token) } : {}),
       })),
     };
+  }
+
+  // The libauth representations end up in the results of debug(), so they are created anew on every access.
+  // That way changing those results cannot affect this transaction.
+  private get libauthTransaction(): LibauthTransaction {
+    return decodeTransactionUnsafe(hexToBin(this.hex));
+  }
+
+  private get sourceOutputs(): LibauthOutput[] {
+    return generateLibauthSourceOutputs(this.inputs);
   }
 
   private evaluateTransaction(options?: VirtualMachineOptions): DebugResults {

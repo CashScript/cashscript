@@ -248,7 +248,7 @@ transactionBuilder.build(): BuiltTransaction
 
 Validates the draft (inputs, outputs, fee caps, minimum fee rate, transaction size, unlocking bytecode size, implicit fungible token burn), signs each input once, and returns an immutable [`BuiltTransaction`](#builttransaction) snapshot.
 
-`build()` rejects drafts that contain placeholder unlockers (throwing a `PlaceholderUnlockerError`); use [`generateWcTransactionObject()`](#generatewctransactionobject) for unsigned WalletConnect drafts instead. Further mutations on the `TransactionBuilder` do not affect previously built `BuiltTransaction` instances.
+`build()` rejects drafts that contain placeholder unlockers or placeholder signatures (throwing a `PlaceholderUnlockerError`); use [`generateWcTransactionObject()`](#generatewctransactionobject) for unsigned WalletConnect drafts instead. Further mutations on the `TransactionBuilder` do not affect previously built `BuiltTransaction` instances.
 
 #### Example
 ```ts
@@ -273,7 +273,7 @@ console.log(tx.txid, tx.fee, tx.hex);
 transactionBuilder.generateWcTransactionObject(options?: WcTransactionOptions): WcTransactionObject
 ```
 
-Generates a `WcTransactionObject` that can be used to sign a transaction with a WalletConnect client. Supports placeholder unlockers (`placeholderP2PKHUnlocker`) for inputs that the connected wallet will sign. It accepts an optional `WcTransactionOptions` object to customize the transaction object with custom `broadcast` and `userPrompt` properties.
+Generates a `WcTransactionObject` that can be used to sign a transaction with a WalletConnect client. Supports placeholders (`placeholderP2PKHUnlocker`, `placeholderSignature` and `placeholderPublicKey`) for inputs that the connected wallet will sign. It accepts an optional `WcTransactionOptions` object to customize the transaction object with custom `broadcast` and `userPrompt` properties.
 
 ```ts
 import type { TransactionCommon, Input, Output } from '@bitauth/libauth';

@@ -44,7 +44,7 @@ const tx = builder.build();
 const txHex = tx.hex;
 ```
 
-Note that because `build()` is synchronous, build-time validation errors (fee caps, minimum fee rate, implicit fungible token burn, missing inputs/outputs, or placeholder unlockers) now throw synchronously when calling `builder.build()` rather than rejecting the Promise returned by `send()`. If you previously caught build-time errors with `.send().catch(...)` or `await expect(builder.send()).rejects.toThrow(...)`, catch them around `builder.build()` instead.
+Note that because `build()` is synchronous, build-time validation errors (fee caps, minimum fee rate, implicit fungible token burn, missing inputs/outputs, or placeholders) now throw synchronously when calling `builder.build()` rather than rejecting the Promise returned by `send()`. If you previously caught build-time errors with `.send().catch(...)` or `await expect(builder.send()).rejects.toThrow(...)`, catch them around `builder.build()` instead.
 
 #### send() returns BuiltTransaction instead of TransactionDetails
 
@@ -64,9 +64,9 @@ console.log(tx.txid, tx.hex);
 
 Note that `BuiltTransaction.inputs` and `BuiltTransaction.outputs` expose the CashScript SDK `UnlockableUtxo` and `Output` snapshots (and `BuiltTransaction.outputsAsUtxos` exposes spendable `SpendableUtxo`s directly), rather than libauth's decoded `Transaction` fields. If you need libauth's decoded transaction structure, decode `tx.hex` with `decodeTransactionUnsafe(hexToBin(tx.hex))`.
 
-#### Placeholder unlockers rejected by build()
+#### Placeholders rejected by build()
 
-`TransactionBuilder.build()` now throws a `PlaceholderUnlockerError` if any input uses a placeholder unlocker (such as `placeholderP2PKHUnlocker()`). Use `TransactionBuilder.generateWcTransactionObject()` for unsigned WalletConnect drafts instead — `getTransactionSize()`, `calculateTransactionFee()`, and `addBchChangeOutputIfNeeded()` continue to support placeholder unlockers on the draft builder.
+`TransactionBuilder.build()` now throws a `PlaceholderUnlockerError` if any input uses a placeholder unlocker (such as `placeholderP2PKHUnlocker()`) or passes a `placeholderSignature()` to a contract function. Use `TransactionBuilder.generateWcTransactionObject()` for unsigned WalletConnect drafts instead — `getTransactionSize()`, `calculateTransactionFee()`, and `addBchChangeOutputIfNeeded()` continue to support placeholders on the draft builder.
 
 #### Vitest / Jest matchers expect BuiltTransaction
 

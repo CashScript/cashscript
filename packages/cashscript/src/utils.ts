@@ -236,7 +236,7 @@ export function libauthTokenDetailsToCashScriptTokenDetails(token: LibauthTokenD
   };
 }
 
-export function generateLibauthSourceOutputs(inputs: UnlockableUtxo[]): LibauthOutput[] {
+export function generateLibauthSourceOutputs(inputs: readonly UnlockableUtxo[]): LibauthOutput[] {
   const sourceOutputs = inputs.map((input) => {
     const sourceOutput = {
       amount: input.satoshis,

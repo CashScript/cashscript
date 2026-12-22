@@ -278,7 +278,7 @@ describe('Transaction Builder', () => {
         .addOutput({ to: aliceAddress, amount: 1_000n });
 
       expect(() => builder.build()).toThrow(PlaceholderUnlockerError);
-      expect(() => builder.build()).toThrow('placeholder unlocker at input #0');
+      expect(() => builder.build()).toThrow('placeholder unlocker or signature at input #0');
     });
   });
 

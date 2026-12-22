@@ -7,10 +7,12 @@ import {
   InputOptions,
   isUnlockableUtxo,
   isPlaceholderUnlocker,
+  isContractUnlocker,
   BchChangeOutputOptions,
   TokenChangeOutputOptions,
   LibauthOutput,
 } from './interfaces.js';
+import { FunctionArgument } from './Argument.js';
 import { PLACEHOLDER_P2PKH_UNLOCKING_SIZE } from './constants.js';
 import { NetworkProvider } from './network/index.js';
 import {
@@ -330,21 +332,23 @@ export class TransactionBuilder {
   /**
    * Validate, sign once, and snapshot the draft into an immutable `BuiltTransaction`.
    *
-   * Rejects transactions containing placeholder unlockers (use `generateWcTransactionObject()` for
+   * Rejects transactions containing placeholder unlockers or signatures (use `generateWcTransactionObject()` for
    * unsigned WalletConnect drafts instead). Further mutations on this builder do not affect
    * previously built `BuiltTransaction` instances.
    *
    * @returns An immutable `BuiltTransaction` ready to inspect, debug, or broadcast.
-   * @throws If the transaction contains placeholder unlockers, fails fee/size/input/output checks,
+   * @throws If the transaction contains placeholder unlockers or signatures, fails fee/size/input/output checks,
    *   or implicitly burns fungible tokens without `allowImplicitFungibleTokenBurn` enabled.
    */
   build(): BuiltTransaction {
-    const placeholderInputIndex = this.inputs.findIndex((input) => isPlaceholderUnlocker(input.unlocker));
+    const placeholderInputIndex = this.inputs.findIndex(
+      ({ unlocker }) => isPlaceholderUnlocker(unlocker) || hasPlaceholderSignature(unlocker),
+    );
     if (placeholderInputIndex !== -1) {
       throw new PlaceholderUnlockerError(placeholderInputIndex);
     }
 
-    const { transaction, sourceOutputs } = this.buildLibauthTransaction();
+    const { transaction } = this.buildLibauthTransaction();
     const encodedBytes = encodeTransaction(transaction);
 
     return new BuiltTransaction({
@@ -352,7 +356,6 @@ export class TransactionBuilder {
       inputs: this.inputs,
       outputs: this.outputs,
       locktime: this.locktime,
-      sourceOutputs,
       encodedBytes,
     });
   }
@@ -512,3 +515,20 @@ export class TransactionBuilder {
     }
   }
 }
+
+// Schnorr and ECDSA, see placeholderSignature() and SignatureTemplate.generatePlaceholderSignature()
+const PLACEHOLDER_SIGNATURE_SIZES = [65, 72];
+
+// Only `sig` parameters are checked, because an all-zero value can be valid data for other types
+const hasPlaceholderSignature = (unlocker: Unlocker): boolean =>
+  isContractUnlocker(unlocker) &&
+  unlocker.abiFunction.inputs.some(({ type }, i) => type === 'sig' && isPlaceholderSignature(unlocker.params[i]));
+
+const isPlaceholderSignature = (argument: FunctionArgument): boolean => {
+  const signature = typeof argument === 'string' ? hexToBin(argument.replace(/^0x/, '')) : argument;
+  return (
+    signature instanceof Uint8Array &&
+    PLACEHOLDER_SIGNATURE_SIZES.includes(signature.length) &&
+    signature.every((byte) => byte === 0)
+  );
+};

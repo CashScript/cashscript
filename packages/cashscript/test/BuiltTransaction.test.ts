@@ -4,10 +4,13 @@ import {
   Contract,
   MockNetworkProvider,
   PlaceholderUnlockerError,
+  SignatureAlgorithm,
   SignatureTemplate,
   TransactionBuilder,
   getOutputsAsUtxos,
   placeholderP2PKHUnlocker,
+  placeholderPublicKey,
+  placeholderSignature,
   randomToken,
   randomUtxo,
   toTxid,
@@ -121,6 +124,28 @@ describe('BuiltTransaction', () => {
     expect(Object.isFrozen(tx1.outputs[0])).toBe(true);
   });
 
+  it('is not affected by changes to the results of debug()', () => {
+    const provider = new MockNetworkProvider();
+    const contract = new Contract(p2pkhArtifact, [alicePkh], { provider });
+    const contractUtxo = provider.addUtxo(contract.address, randomUtxo({ satoshis: 20_000n, token: randomToken() }));
+
+    const tx = new TransactionBuilder({ provider })
+      .addInput(contractUtxo, contract.unlock.spend(alicePub, new SignatureTemplate(alicePriv)))
+      .addOutput({ to: aliceTokenAddress, amount: 18_000n, token: contractUtxo.token })
+      .build();
+    const { outputsAsUtxos } = tx;
+
+    const { transaction, sourceOutputs } = tx.debug()[0][0].program;
+    transaction.outputs[0].valueSatoshis = 1n;
+    transaction.outputs[0].lockingBytecode.fill(0);
+    transaction.inputs[0].unlockingBytecode.fill(0);
+    sourceOutputs[0].valueSatoshis = 1n;
+    sourceOutputs[0].token!.amount = 1n;
+
+    expect(tx).not.toFailRequire();
+    expect(tx.outputsAsUtxos).toEqual(outputsAsUtxos);
+  });
+
   it('supports chaining transactions before broadcasting either', async () => {
     const provider = new MockNetworkProvider();
     const initialUtxo = provider.addUtxo(aliceAddress, randomUtxo({ satoshis: 20_000n }));
@@ -166,6 +191,28 @@ describe('BuiltTransaction', () => {
     }
 
     // WalletConnect draft generation still succeeds on the same builder
+    expect(() => builder.generateWcTransactionObject()).not.toThrow();
+  });
+
+  const ecdsaTemplate = new SignatureTemplate(alicePriv, undefined, SignatureAlgorithm.ECDSA);
+
+  it.each([
+    { name: 'bytes', signature: placeholderSignature() },
+    { name: 'hex', signature: binToHex(placeholderSignature()) },
+    { name: 'ECDSA', signature: ecdsaTemplate.generatePlaceholderSignature() },
+  ])('rejects a placeholder signature argument in build() ($name)', ({ signature }) => {
+    const provider = new MockNetworkProvider();
+    const contract = new Contract(p2pkhArtifact, [alicePkh], { provider });
+    const contractUtxo = provider.addUtxo(contract.address, randomUtxo({ satoshis: 20_000n }));
+
+    const builder = new TransactionBuilder({ provider })
+      .addInput(contractUtxo, contract.unlock.spend(placeholderPublicKey(), signature))
+      .addOutput({ to: aliceAddress, amount: 18_000n });
+
+    expect(() => builder.build()).toThrow(new PlaceholderUnlockerError(0));
+
+    // Drafts with placeholder signatures can still be sized and sent to a wallet
+    expect(builder.getTransactionSize()).toBeGreaterThan(0);
     expect(() => builder.generateWcTransactionObject()).not.toThrow();
   });
 

@@ -13,7 +13,7 @@ This release contains breaking changes, please refer to the [migration notes](/d
   - `BuiltTransaction` snapshots the signed transaction bytes alongside SDK metadata and exposes `hex`, `txid`, `size`, `fee`, `outputsAsUtxos`, `inputs`, `outputs`, and `locktime`.
   - Finalized transaction operations (`send()`, `debug()`, `getVmResourceUsage()`, `getBitauthUri()`, and `getLibauthTemplate()`) now live on `BuiltTransaction` and operate on the same signed bytes without re-signing.
 - :hammer_and_wrench: **BREAKING**: `BuiltTransaction.send()` now returns `Promise<BuiltTransaction>` directly without polling `getRawTransaction()`. The `TransactionDetails` interface and `send(true)` overload have been removed.
-- :hammer_and_wrench: **BREAKING**: `TransactionBuilder.build()` now rejects placeholder unlockers with a `PlaceholderUnlockerError`. Use `TransactionBuilder.generateWcTransactionObject()` for unsigned WalletConnect drafts instead.
+- :hammer_and_wrench: **BREAKING**: `TransactionBuilder.build()` now rejects placeholder unlockers and signatures with a `PlaceholderUnlockerError`. Use `TransactionBuilder.generateWcTransactionObject()` for unsigned WalletConnect drafts instead.
 - :hammer_and_wrench: **BREAKING**: The `cashscript/vitest` and `cashscript/jest` test matchers (`toLog`, `toFailRequire`, `toFailRequireWith`) now expect a `BuiltTransaction` (call `.build()` first) and throw a `TypeError` if passed an unbuilt `TransactionBuilder`.
 
 ## v0.14.1
