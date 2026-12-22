@@ -135,7 +135,7 @@ const recompiled = compileString(artifact.source, { ...artifact.compiler.options
 
 ### Compilation Warnings
 
-Non-fatal issues, such as variables not marked [`unused`](/docs/language/contracts#intentionally-unused-values), produce compiler warnings printed via `console.warn`. Pass a `warningListener` option to capture structured warnings programmatically, optionally calling `defaultWarningListener` to keep the console output.
+Non-fatal issues, such as unused variables that are not marked [`unused`](/docs/language/contracts#intentionally-unused-values), produce compiler warnings printed via `console.warn`. Pass a `warningListener` option to capture structured warnings programmatically, optionally calling `defaultWarningListener` to keep the console output.
 
 ```ts
 import { compileString, defaultWarningListener } from 'cashc';

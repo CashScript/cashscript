@@ -164,7 +164,7 @@ contract Withdraw(bytes32 category, bytes32 adminCategory, int maxWithdrawal) {
 }
 ```
 
-To add a new operation, deploy a new function contract UTXO — the treasury itself doesn't change. Because the treasury delegates all state and value rules, the function contracts are the security boundary of the system.
+To add a new operation, mint a function NFT to a new function contract — the treasury itself doesn't change. This is only possible at genesis, unless you keep a `minting` NFT. Because the treasury delegates all state and value rules, the function contracts are the security boundary of the system.
 
 ### Transaction Layout
 

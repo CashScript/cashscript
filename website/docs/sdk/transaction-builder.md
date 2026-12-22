@@ -328,7 +328,7 @@ transactionBuilder.getVmResourceUsage(verbose: boolean = false): Array<VmResourc
 
 The `getVmResourceUsage()` function allows you to get the VM resource usage for the transaction. This can be useful for debugging and optimization. The VM resource usage is calculated for each input individually so the result is an array of `VmResourceUsage` results corresponding to each of the transaction inputs.
 
-Inputs that exceed their operation cost, hashing, or signature check budgets are still measured against their actual limits and report how many extra bytes of `unused` padding are needed (`requiredPaddingBytes`). Other evaluation failures (such as a failing `require`) still throw.
+Inputs that exceed their operation cost, hashing, or signature check budgets are still measured against their actual limits and report how many extra bytes of `unused` padding are needed (`requiredPaddingBytes`). Other evaluation failures still throw, such as a failing `require` or a cost above the maximum achievable budget.
 
 ```ts
 interface VmResourceUsage {

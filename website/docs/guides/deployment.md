@@ -11,7 +11,7 @@ Deployment is only needed for **stateful contract systems** where CashTokens aut
 
 ### Contract Addresses
 
-CashScript contract addresses are deterministic — derived solely from the compiled artifact and constructor arguments. Anyone with both can reconstruct the exact address offline, which is what makes [deployment verification](#verifying-a-deployment) possible.
+CashScript contract addresses are deterministic — derived from the compiled artifact, the constructor arguments, the contract type (`p2sh32` by default) and the network. Anyone with these can reconstruct the exact address offline, which is what makes [deployment verification](#verifying-a-deployment) possible.
 
 ```ts
 import { Contract } from 'cashscript';
@@ -48,7 +48,7 @@ Double-check all constructor arguments before deploying. Values like fee address
 
 ### Token IDs and vout0 UTXOs
 
-On Bitcoin Cash, spending a `vout: 0` UTXO creates a new token category whose ID equals that UTXO's `txid`. Prepare one `vout: 0` UTXO per token category up front so every token ID is known before instantiating contracts that reference them. Independent genesis transactions can then be broadcast in parallel.
+On Bitcoin Cash, spending a `vout: 0` UTXO can create a new token category whose ID equals that UTXO's `txid`. Prepare one `vout: 0` UTXO per token category up front so every token ID is known before instantiating contracts that reference them. Independent genesis transactions can then be broadcast in parallel.
 
 ### Setup Wallet
 
