@@ -197,7 +197,7 @@ describe('HodlVault', () => {
       );
 
       // datasig: unlocker should not throw when given a proper length, but transaction should fail on invalid sig
-      // TODO: This somehow fails with "FailedRequireError" instead of "FailedTransactionEvaluationError", check why
+      // Note that this fails with "FailedRequireError" because the failing signature check is part of the require statement
       await expect(
         new TransactionBuilder({ provider })
           .addInputs(utxos, hodlVault.unlock.spend(signatureTemplate, placeholder(64), message))

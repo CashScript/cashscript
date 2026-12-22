@@ -73,11 +73,7 @@ Because the arguments are provided by the user when spending from the contract, 
 Function parameters are passed in the reversed order of their declaration, but may be reordered by the compiler when enforcing function parameter types. This can be important when debugging, optimizing or when creating transactions manually.
 :::
 
-In CashScript the types for the function arguments are **not** enforced automatically at the contract level. This can be especially relevant for types like `bool`, `bytesX` and other semantic bytes types. Instead this type information is only used by the SDK to check whether these arguments match the expected type during transaction building.
-
-:::info
-The typings for function arguments are enforced by default for boolean values and bounded bytes types such as `bytes20` and `bytes32`.
-:::
+By default, the compiler enforces the length of bounded bytes parameters (e.g. `bytes20`, `bytes32`) and converts `bool` parameters to a boolean. Other types (`int`, `string`, `bytes`, `pubkey`, `sig`, `datasig`) are only checked by the SDK during transaction building. See [`enforceFunctionParameterTypes`](/docs/compiler#enforcefunctionparametertypes).
 
 ## User-defined functions
 Reusable functions are declared at the **top level** of a `.cash` file, outside the contract. The compiler chooses between inlining their bodies and sharing them with the BCH VM's native function opcodes (`OP_DEFINE`/`OP_INVOKE`), based on the resulting bytecode size. Single-use functions are inlined; recursive functions remain shared definitions.
@@ -166,7 +162,7 @@ This first version of user-defined functions is intentionally limited in scope:
 - A contract function cannot end with a call to a void function, it must still end with a `require` statement itself.
 
 :::note
-Recursive and mutually recursive functions are allowed and compile fine. At runtime the VM control stack is limited to 100 entries, shared between recursion depth and nested `if` and loop blocks, so excessively deep recursion will fail when the contract gets spent.
+Recursive and mutually recursive functions are supported. At runtime, recursion depth shares the 100-entry VM control stack with nested `if`/loop blocks, though the operation cost limit is often hit first.
 :::
 
 ## Global constants
@@ -174,14 +170,14 @@ Global constants are declared at the **top level** of a `.cash` file, outside th
 
 ```solidity
 int constant MAX_ATTEMPTS = 3;
-int constant TIMEOUT = 2 hours;
-int constant EXTENDED_TIMEOUT = TIMEOUT + 30 minutes;
+int constant TIMEOUT = 12; // 12 blocks
+int constant EXTENDED_TIMEOUT = TIMEOUT + 6; // 18 blocks
 bytes32 constant EMPTY_HASH = 0x0000000000000000000000000000000000000000000000000000000000000000;
 
 contract Example() {
     function spend(int attempts) {
         require(attempts < MAX_ATTEMPTS);
-        require(tx.time >= EXTENDED_TIMEOUT);
+        require(this.age >= EXTENDED_TIMEOUT);
     }
 }
 ```
@@ -295,7 +291,7 @@ contract Versioned(bytes unused reserved) {
 ```
 
 ### Variable assignment
-After their initial declaration, any variable can be reassigned later on. CashScript supports regular assignment with `=`, the compound assignment operators `+=` and `-=`, and the increment and decrement operators `++` and `--`. The compound and increment/decrement operators are only valid on `int` variables.
+Variables can be reassigned with `=`, `+=`, `-=`, `++`, and `--`. `+=` works on `int` as well as `bytes` and `string` (concatenation); `-=`, `++`, and `--` are `int`-only.
 
 #### Example
 ```solidity

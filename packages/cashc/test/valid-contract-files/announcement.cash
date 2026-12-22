@@ -6,6 +6,10 @@ pragma cashscript >=0.8.0;
  */
 contract Announcement() {
     function announce() {
+        // Require that there is only a single contract input to prevent
+        // multiple contract UTXOs being spent in a single transaction
+        require(tx.inputs.length == 1);
+
         // Create the memo.cash announcement output
         bytes announcement = new LockingBytecodeNullData([
             0x6d02,

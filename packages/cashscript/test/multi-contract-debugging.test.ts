@@ -10,6 +10,7 @@ import {
   ARTIFACT_PREFIX_NAME_SHORT,
   ARTIFACT_PREFIX_NAME_LONG,
 } from './fixture/debugging/multi_contract_debugging_contracts.js';
+import { artifactTestMultilineRequires } from './fixture/debugging/debugging_contracts.js';
 import { addressToLockScript } from '../src/utils.js';
 import SiblingIntrospectionArtifact from './fixture/SiblingIntrospection.artifact.js';
 
@@ -403,6 +404,23 @@ describe('Multi-Contract-Debugging tests', () => {
   });
 
   describe('Non-require error messages', () => {
-    it.todo('should fail with correct error message and statement when a multiline non-require statement fails');
+    it('should fail with correct error message and statement when a multiline non-require statement fails', async () => {
+      const p2pkhContract = new Contract(p2pkhArtifact, [bobPkh], { provider });
+      const multiLineContract = new Contract(artifactTestMultilineRequires, [], { provider });
+      const p2pkhUtxo = provider.addUtxo(p2pkhContract.address, randomUtxo());
+      const multiLineUtxo = provider.addUtxo(multiLineContract.address, randomUtxo());
+
+      const transaction = new TransactionBuilder({ provider })
+        .addInput(p2pkhUtxo, p2pkhContract.unlock.spend(bobPub, bobSignatureTemplate))
+        .addInput(multiLineUtxo, multiLineContract.unlock.test_multiline_non_require_error())
+        .addOutput({ to: p2pkhContract.address, amount: 1000n });
+
+      expect(() => transaction.debug()).toThrow(
+        'Test.cash:43 Error in transaction at input 1 in contract Test.cash at line 43.',
+      );
+      expect(() => transaction.debug()).toThrow(`Failing statement: tx.outputs[
+        5
+      ].value`);
+    });
   });
 });

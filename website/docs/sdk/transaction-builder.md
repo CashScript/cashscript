@@ -60,7 +60,7 @@ transactionBuilder.addInput(utxo: SpendableUtxo, unlocker: Unlocker, options?: I
 Adds a single input UTXO to the transaction that can be unlocked using the provided unlocker. The unlocker can be derived from a `SignatureTemplate` or a `Contract` instance's spending functions. The `InputOptions` object can be used to specify the sequence number of the input. The default sequence number is `0xfffffffe` (non-final sequence number).
 
 :::note
-It is possible to create custom unlockers by implementing the `Unlocker` interface. Most use cases however are covered by the `SignatureTemplate` and `Contract` classes.
+It is possible to create [custom unlockers](#custom-unlockers) by implementing the `Unlocker` interface. Most use cases however are covered by the `SignatureTemplate` and `Contract` classes.
 :::
 
 #### Example
@@ -453,6 +453,42 @@ interface FailedRequireError {
 }
 ```
 
-If you are using an artifact compiled with an older version of `cashc`, the error will always be of the type `FailedTransactionError`. In this case, you can use the `reason` property of the error to determine the reason for the failure.
+If you are using an artifact compiled with an older version of `cashc`, or if a custom unlocker input fails, the error will always be of the type `FailedTransactionError`. In this case, you can use the `reason` property of the error to determine the reason for the failure. For custom unlocker inputs the error also has an `inputIndex` property.
+
+## Custom Unlockers
+
+To spend a UTXO whose locking script does not come from a `Contract` artifact (e.g. a hand-written script), you can pass a custom `Unlocker` to [`addInput()`](#addinput) or [`addInputs()`](#addinputs):
+
+```ts
+interface Unlocker {
+  generateUnlockingBytecode: (options: GenerateUnlockingBytecodeOptions) => Uint8Array;
+}
+
+interface GenerateUnlockingBytecodeOptions {
+  transaction: Transaction;
+  sourceOutputs: LibauthOutput[];
+  inputIndex: number;
+  usePlaceholderSignatures?: boolean;
+}
+```
+
+When `usePlaceholderSignatures` is `true`, the TransactionBuilder is estimating transaction size for [`addBchChangeOutputIfNeeded()`](#addbchchangeoutputifneeded). Because ECDSA signatures vary in length, a custom unlocker that uses them should return placeholder signatures using [`SignatureTemplate.generatePlaceholderSignature()`][SignatureTemplate]; otherwise the fee can end up slightly below `feeRate` and trigger a `TransactionFeePerByteTooLowError`.
+
+#### Example
+```ts
+import { type Unlocker } from 'cashscript';
+import { scriptToBytecode } from '@cashscript/utils';
+import { secret } from './somewhere.js';
+
+// Unlocks a hand-written hash lock (OP_SHA256 <hash> OP_EQUAL)
+const customUnlocker: Unlocker = {
+  generateUnlockingBytecode: () => scriptToBytecode([secret]),
+};
+```
+
+:::note
+Transactions with custom unlockers can be debugged and sent like any other transaction, but `getBitauthUri()` and `getLibauthTemplate()` throw an error for them.
+:::
 
 [bitcoin-wiki-timelocks]: https://en.bitcoin.it/wiki/Timelock
+[SignatureTemplate]: /docs/sdk/signature-templates

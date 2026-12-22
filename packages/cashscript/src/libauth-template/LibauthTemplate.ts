@@ -56,7 +56,7 @@ export const getLibauthTemplate = (
   options: BitauthTemplateOptions = {},
 ): WalletTemplate => {
   if (transactionBuilder.inputs.some((input) => !isStandardUnlockableUtxo(input))) {
-    throw new Error('Cannot use debugging functionality with a transaction that contains custom unlockers');
+    throw new Error('Cannot generate a Bitauth template for a transaction that contains custom unlockers');
   }
 
   const includePrivateKeys = options.includePrivateKeys ?? false;

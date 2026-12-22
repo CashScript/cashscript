@@ -134,7 +134,7 @@ const contract = new Contract(artifact, contractArguments, {provider});
 // Get the contract address and info about its balance
 console.log("Contract address: " + contract.address);
 console.log("Contract balance: " + await contract.getBalance());
-console.log("Contract UTXOs: " + await contract.getUtxos());
+console.log("Contract UTXOs:", await contract.getUtxos());
 ```
 
 Next, to spend from the smart contract we've initialised, you would need to make sure there is an actual contract balance on the smart contract address.
@@ -169,7 +169,7 @@ const bobSignatureTemplate = new SignatureTemplate(bobPriv)
 const transferDetails = await new TransactionBuilder({ provider })
   .addInput(contractMockUtxo, contract.unlock.transfer(bobSignatureTemplate))
   .addOutput({
-    to: 'bitcoincash:qrhea03074073ff3zv9whh0nggxc7k03ssh8jv9mkx',
+    to: 'bchtest:qrhea03074073ff3zv9whh0nggxc7k03ssn4kt8v36',
     amount: 10000n
   })
   .send();

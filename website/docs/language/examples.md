@@ -48,7 +48,7 @@ For how to put the HodlVault contract to use in a Typescript application, see th
 ## Licho's Mecenas
 Donations are a great way to support the projects you love, and periodic donations can incentivise continuous improvement to the product. But platforms like Patreon generally take fees of 10%+ and don't accept cryptocurrencies. Instead you can create a peer-to-peer smart contract that allows a recipient to withdraw a specific amount every month.
 
-The contract works by checking that a UTXO is at least 30 days old, after which it uses a covenant to enforce that the `pledge` amount is sent to the recipient, while the remainder is sent back to the contract itself. By sending it back, the `this.age` counter is effectively reset, meaning this process can only be repeated when another 30 days have past.
+The contract checks that a UTXO is at least `period` blocks old (e.g. `4320` for ~30 days), sends `pledge` to the recipient, and returns the remainder to the contract. Sending the remainder back resets `this.age`, enforcing the wait before the next claim.
 
 Due to the nature of covenants, we have to be very specific about the outputs (amounts and destinations) of the transaction. This also means that we have to account for the special case where the remaining contract balance is lower than the `pledge` amount, meaning no remainder should be sent back. Finally, we have to account for a small fee that has to be taken from the contract's balance to pay the miners.
 
@@ -74,7 +74,7 @@ contract Mecenas(bytes20 recipient, bytes20 funder, int pledge, int period) {
 
         // If there is not enough left for *another* pledge after this one,
         // we send the remainder to the recipient. Otherwise we send the
-        // remainder to the recipient and the change back to the contract
+        // pledge to the recipient and the change back to the contract
         if (changeValue <= pledge + minerFee) {
             require(tx.outputs[0].value == currentValue - minerFee);
         } else {

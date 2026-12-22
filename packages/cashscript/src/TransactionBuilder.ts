@@ -19,6 +19,7 @@ import {
   isContractUnlocker,
   isP2PKHUnlocker,
   isPlaceholderUnlocker,
+  isStandardUnlockableUtxo,
   BchChangeOutputOptions,
   TokenChangeOutputOptions,
   BitauthTemplateOptions,
@@ -37,6 +38,8 @@ import {
 } from './utils.js';
 import {
   FailedTransactionError,
+  InsufficientFundsError,
+  InvalidUnlockingBytecodeError,
   TransactionFeeTooHighError,
   TransactionFeePerByteTooHighError,
   TransactionFeePerByteTooLowError,
@@ -220,7 +223,10 @@ export class TransactionBuilder {
     const tentativeChangeAmount = tentativeSurplus - tentativeFee;
 
     if (tentativeChangeAmount < 0n) {
-      throw new Error(
+      throw new InsufficientFundsError(
+        totalBchOutputAmount + tentativeFee,
+        totalBchInputAmount,
+        undefined,
         `Transaction does not have enough funds to cover the transaction fee rate of ${changeOutputOptions.feeRate} even without adding a change output. Current surplus: ${tentativeSurplus}, current fee: ${tentativeFee}, current change amount: ${tentativeChangeAmount}`,
       );
     }
@@ -287,7 +293,7 @@ export class TransactionBuilder {
       amount: 0n,
       token: { amount: changeAmount, category },
     };
-    changeOutput.amount = BigInt(calculateDust(changeOutput));
+    changeOutput.amount = calculateDust(changeOutput);
 
     this.addOutput(changeOutput);
     this.changeLocks[category] = true;
@@ -388,6 +394,7 @@ export class TransactionBuilder {
     );
 
     inputScripts.forEach((script, i) => {
+      if (!(script instanceof Uint8Array)) throw new InvalidUnlockingBytecodeError(i);
       if (!skipChecks) this.checkUnlockingBytecodeSize(script);
       transaction.inputs[i].unlockingBytecode = script;
     });
@@ -546,6 +553,11 @@ export class TransactionBuilder {
 
   // Building the link must not replace the error it is attached to
   private getBitauthUriWithFallback(libauthTransaction?: LibauthTransaction): string {
+    // Avoid catching the expected getLibauthTemplate() error as a generic generation failure
+    if (this.inputs.some((input) => !isStandardUnlockableUtxo(input))) {
+      return 'not available for transactions that contain custom or placeholder unlockers';
+    }
+
     try {
       const template = libauthTransaction ? getLibauthTemplate(this, libauthTransaction) : this.getLibauthTemplate();
       return getBitauthUri(template);

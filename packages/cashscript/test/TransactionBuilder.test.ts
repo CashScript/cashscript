@@ -41,6 +41,7 @@ import { generateWcTransactionObjectFixture } from './fixture/walletconnect/fixt
 import {
   FailedTransactionError,
   InputMissingLockingBytecodeError,
+  InsufficientFundsError,
   OutputBchChangeLockedError,
   OutputTokenChangeLockedError,
   TokensToNonTokenAddressError,
@@ -448,41 +449,6 @@ describe('Transaction Builder', () => {
     });
   });
 
-  // TODO: Currently, P2PKH inputs are not evaluated at all
-  it.skip('should fail when invalidly spending from only P2PKH inputs', async () => {
-    const aliceUtxos = (await provider.getUtxos(aliceAddress)).filter(isNonTokenUtxo);
-    const incorrectSigTemplate = new SignatureTemplate(bobPriv);
-
-    expect(aliceUtxos.length).toBeGreaterThan(2);
-
-    const change = aliceUtxos[0].satoshis + aliceUtxos[1].satoshis - 1000n;
-
-    const transaction = new TransactionBuilder({ provider })
-      .addInput(aliceUtxos[0], incorrectSigTemplate.unlockP2PKH())
-      .addInput(aliceUtxos[1], incorrectSigTemplate.unlockP2PKH())
-      .addOutput({ to: aliceAddress, amount: change });
-
-    await expect(transaction.send()).rejects.toThrow();
-  });
-
-  // TODO: Currently, P2PKH inputs are not evaluated at all
-  it.skip('should fail when invalidly spending from P2PKH and correctly from contract inputs', async () => {
-    const aliceUtxos = (await provider.getUtxos(aliceAddress)).filter(isNonTokenUtxo);
-    const p2pkhUtxos = (await p2pkhInstance.getUtxos()).filter(isNonTokenUtxo).sort(utxoComparator).reverse();
-    const incorrectSigTemplate = new SignatureTemplate(bobPriv);
-
-    expect(aliceUtxos.length).toBeGreaterThan(2);
-
-    const change = aliceUtxos[0].satoshis + aliceUtxos[1].satoshis - 1000n;
-
-    const transaction = new TransactionBuilder({ provider })
-      .addInput(aliceUtxos[0], incorrectSigTemplate.unlockP2PKH())
-      .addInput(p2pkhUtxos[0], p2pkhInstance.unlock.spend(carolPub, new SignatureTemplate(carolPriv)))
-      .addOutput({ to: aliceAddress, amount: change });
-
-    await expect(transaction.send()).rejects.toThrow();
-  });
-
   describe('change output management', () => {
     const carolUnlocker = (): ReturnType<typeof p2pkhInstance.unlock.spend> =>
       p2pkhInstance.unlock.spend(carolPub, new SignatureTemplate(carolPriv));
@@ -512,6 +478,23 @@ describe('Transaction Builder', () => {
 
         expect(builder.outputs.length).toBe(outputCountBefore);
         expect(() => builder.addOpReturnOutput(['hello'])).toThrow(OutputBchChangeLockedError);
+      });
+
+      it('should throw InsufficientFundsError when inputs cannot cover outputs and fee', () => {
+        const builder = new TransactionBuilder({ provider })
+          .addInput(randomContractUtxo({ satoshis: 1_000n }), carolUnlocker())
+          .addOutput({ to: bobAddress, amount: 1_000n });
+
+        try {
+          builder.addBchChangeOutputIfNeeded({ to: aliceAddress, feeRate: 1.0 });
+          expect.unreachable();
+        } catch (error) {
+          expect(error).toBeInstanceOf(InsufficientFundsError);
+          const insufficient = error as InsufficientFundsError;
+          expect(insufficient.available).toBe(1_000n);
+          expect(insufficient.shortfall).toBe(insufficient.required - 1_000n);
+          expect(insufficient.shortfall).toBeGreaterThan(0n);
+        }
       });
     });
 

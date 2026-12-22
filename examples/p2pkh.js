@@ -3,8 +3,8 @@ import { compileFile } from 'cashc';
 import { Contract, SignatureTemplate, TransactionBuilder, MockNetworkProvider, randomUtxo } from 'cashscript';
 import { stringify } from '@bitauth/libauth';
 
-// Import Alice's keys from common.ts
-import { alicePkh, alicePriv, aliceAddress, alicePub } from './common.js';
+// Import Alice's keys from common-js.js
+import { alicePkh, alicePriv, aliceAddress, alicePub } from './common-js.js';
 
 // Compile the P2PKH contract to an artifact object
 const artifact = compileFile(new URL('p2pkh.cash', import.meta.url));

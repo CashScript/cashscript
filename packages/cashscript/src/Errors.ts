@@ -112,6 +112,12 @@ export class UnlockingBytecodeTooLargeError extends Error {
   }
 }
 
+export class InvalidUnlockingBytecodeError extends Error {
+  constructor(public inputIndex: number) {
+    super(`The unlocker for input #${inputIndex} did not return its unlocking bytecode as a Uint8Array`);
+  }
+}
+
 export class UnlockerLockingBytecodeMismatchError extends Error {
   constructor(
     public inputIndex: number,
@@ -151,6 +157,24 @@ export class TransactionFeePerByteTooLowError extends Error {
   }
 }
 
+export class InsufficientFundsError extends Error {
+  public readonly shortfall: bigint;
+
+  constructor(
+    public readonly required: bigint,
+    public readonly available: bigint,
+    public readonly tokenCategory?: string,
+    message?: string,
+  ) {
+    const shortfall = required - available;
+    const defaultMessage = tokenCategory
+      ? `Not enough fungible tokens of category ${tokenCategory} to cover the required amount (required: ${required}, available: ${available}, shortfall: ${shortfall})`
+      : `Not enough funds to cover the required amount (required: ${required}, available: ${available}, shortfall: ${shortfall})`;
+    super(message ?? defaultMessage);
+    this.shortfall = shortfall;
+  }
+}
+
 export class NoDebugInformationInArtifactError extends Error {
   constructor() {
     super('No debug information found in artifact, please recompile with cashc version 0.10.0 or newer.');
@@ -161,8 +185,10 @@ export class FailedTransactionError extends Error {
   constructor(
     public reason: string,
     public bitauthUri: string,
+    public inputIndex?: number,
   ) {
-    super(`${reason}${bitauthUri ? `\n\nBitauth URI: ${bitauthUri}` : ''}`);
+    const location = inputIndex === undefined ? '' : `Error in transaction at input ${inputIndex}.\nReason: `;
+    super(`${location}${reason}${bitauthUri ? `\n\nBitauth URI: ${bitauthUri}` : ''}`);
   }
 }
 

@@ -1,5 +1,8 @@
-import { Utxo } from './interfaces.js';
-import { isFungibleTokenUtxo, isNonTokenUtxo } from './utils.js';
+import { binToHex, decodeTransaction, hexToBin, isHex, Transaction as LibauthTransaction } from '@bitauth/libauth';
+import { hash256, Op } from '@cashscript/utils';
+import { SpendableUtxo, Utxo } from './interfaces.js';
+import { InsufficientFundsError } from './Errors.js';
+import { isFungibleTokenUtxo, isNonTokenUtxo, libauthOutputToSpendableUtxo } from './utils.js';
 
 /**
  * Result of `gatherBchUtxos` and `gatherFungibleTokenUtxos`: the selected UTXOs and the total
@@ -32,7 +35,7 @@ export function gatherBchUtxos<U extends Utxo>(utxos: U[], amount: bigint): Gath
   }
 
   if (total < amount) {
-    throw new Error('Not enough funds to cover the required amount');
+    throw new InsufficientFundsError(amount, total);
   }
 
   return { utxos: targetUtxos, totalAmount: total };
@@ -67,10 +70,56 @@ export function gatherFungibleTokenUtxos<U extends Utxo>(
   }
 
   if (total < amount) {
-    throw new Error('Not enough fungible tokens to cover the required amount');
+    throw new InsufficientFundsError(amount, total, tokenCategory);
   }
 
   return { utxos: targetUtxos, totalAmount: total };
+}
+
+/**
+ * Compute the transaction ID (lowercase hex, display byte order) of an encoded transaction.
+ *
+ * @param tx - The raw transaction as a hex string or `Uint8Array` (e.g. from `TransactionBuilder.build()`).
+ * @returns The transaction ID as a 64-character hex string.
+ * @throws If `tx` is not a valid encoded transaction.
+ */
+export function toTxid(tx: string | Uint8Array): string {
+  const { bytes } = parseRawTransaction(tx);
+  return binToHex(hash256(bytes).reverse());
+}
+
+/**
+ * Extract the spendable outputs of an encoded transaction as `SpendableUtxo` objects (with the
+ * computed `txid`, original `vout`, `satoshis`, `lockingBytecode`, and optional `token`).
+ * Unspendable `OP_RETURN` outputs are excluded while preserving the original `vout` indices of
+ * remaining outputs. Useful for chaining transactions before broadcast or spending outputs from
+ * externally signed or fetched transactions.
+ *
+ * @param tx - The raw transaction as a hex string or `Uint8Array` (e.g. from `TransactionBuilder.build()`).
+ * @returns The spendable outputs as `SpendableUtxo` objects.
+ * @throws If `tx` is not a valid encoded transaction.
+ */
+export function getOutputsAsUtxos(tx: string | Uint8Array): SpendableUtxo[] {
+  const { transaction, bytes } = parseRawTransaction(tx);
+  const txid = binToHex(hash256(bytes).reverse());
+
+  return transaction.outputs.flatMap((output, vout) =>
+    output.lockingBytecode[0] === Op.OP_RETURN ? [] : [libauthOutputToSpendableUtxo(output, txid, vout)],
+  );
+}
+
+function parseRawTransaction(tx: string | Uint8Array): { transaction: LibauthTransaction; bytes: Uint8Array } {
+  if (typeof tx === 'string' && !isHex(tx)) {
+    throw new Error('Invalid transaction hex');
+  }
+
+  const bytes = typeof tx === 'string' ? hexToBin(tx) : tx;
+  const decoded = decodeTransaction(bytes);
+  if (typeof decoded === 'string') {
+    throw new Error(`Invalid transaction: ${decoded}`);
+  }
+
+  return { transaction: decoded, bytes };
 }
 
 function compareBigIntDesc(a: bigint, b: bigint): number {

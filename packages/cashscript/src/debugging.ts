@@ -134,11 +134,11 @@ const debugSingleInput = (
       error,
     } = finalDebugStep;
 
-    // If there is no artifact, this is a P2PKH debug error, error can occur when final CHECKSIG fails with NULLFAIL or when
-    // public key does not match pkh in EQUALVERIFY
+    // If there is no artifact, this is a P2PKH or custom unlocker debug error, for P2PKH the error can occur when
+    // final CHECKSIG fails with NULLFAIL or when public key does not match pkh in EQUALVERIFY
     // Note: due to P2PKHUnlocker implementation, the CHECKSIG cannot fail in practice, only the EQUALVERIFY can fail
     if (!artifact) {
-      throw new FailedTransactionError(error, getErrorBitauthUri());
+      throw new FailedTransactionError(error, getErrorBitauthUri(), inputIndex);
     }
 
     const frame = resolveFrame(artifact, failingStep);
@@ -190,10 +190,11 @@ const debugSingleInput = (
       program: { inputIndex },
     } = finalDebugStep;
 
-    // If there is no artifact, this is a P2PKH debug error, final verify can only occur when final CHECKSIG failed
+    // If there is no artifact, this is a P2PKH or custom unlocker debug error, for P2PKH the final verify can only occur
+    // when final CHECKSIG failed
     // Note: due to P2PKHUnlocker implementation, this cannot happen in practice
     if (!artifact) {
-      throw new FailedTransactionError(evaluationResult, getErrorBitauthUri());
+      throw new FailedTransactionError(evaluationResult, getErrorBitauthUri(), inputIndex);
     }
 
     const frame = resolveFrame(artifact, finalDebugStep);

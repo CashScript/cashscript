@@ -5,7 +5,7 @@ title: Testing Setup
 For the ease of development, CashScript has a `MockNetwork` environment where you can create virtual UTXOs. This has the advantages of not needing any testnet balances, not having to set up smart contract UTXOs and not having network latency. Because of this the MockNetwork environment is the ideal setup to run repeated automated tests with a testing framework for increased smart contract security.
 
 :::tip
-For a quick start with a CashScript testing setup, check out the [example testing-suite](https://github.com/CashScript/cashscript/tree/next/examples/testing-suite) that demonstrates a full development and testing environment for CashScript contracts, similar to Hardhat on Ethereum.
+For a quick start with a CashScript testing setup, check out the [example testing-suite](https://github.com/CashScript/cashscript/tree/master/examples/testing-suite) that demonstrates a full development and testing environment for CashScript contracts, similar to Hardhat on Ethereum.
 :::
 
 ## MockNetworkProvider
@@ -114,7 +114,7 @@ contract Example() {
 
 ```ts title="Example test file"
 import artifact from '../artifacts/example.artifact.js';
-import { Contract, MockNetworkProvider, randomUtxo } from 'cashscript';
+import { Contract, MockNetworkProvider, TransactionBuilder, randomUtxo } from 'cashscript';
 import 'cashscript/vitest';
 
 describe('Example contract', () => {

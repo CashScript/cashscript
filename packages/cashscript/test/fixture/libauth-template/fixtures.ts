@@ -1256,27 +1256,6 @@ export const fixtures: Fixture[] = [
       },
     },
   },
-  // TODO: Make it work with different sighash types and signature algorithms
-  // {
-  //   name: 'P2PKH (sending NFTs)',
-  //   transaction: (() => {
-  //     const contract = new Contract(P2PKH, [alicePkh], { provider });
-  //     provider.addUtxo(contract.address, randomUtxo());
-
-  //     const to = contract.address;
-  //     const amount = 1000n;
-
-  //     const sighashType = SighashType.SIGHASH_SINGLE | SighashType.SIGHASH_ANYONECANPAY;
-  //     const signatureAlgorithm = SignatureAlgorithm.ECDSA;
-
-  //     const tx = contract.functions
-  //       .spend(alicePub, new SignatureTemplate(alicePriv, sighashType, signatureAlgorithm))
-  //       .to(to, amount);
-
-  //     return tx;
-  //   })(),
-  //   template: {} as any,
-  // },
   {
     name: 'P2PKH (with P2PKH inputs & P2SH20 address type & ECDSA signature algorithm)',
     transaction: (() => {

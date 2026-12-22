@@ -4,4 +4,4 @@ export * as utils from '@cashscript/utils';
 export { compileFile, compileString, type CompileOptions, type CompileStringOptions } from './compiler.js';
 export * from './ast/Location.js';
 
-export const version = '0.14.0';
+export const version = '0.14.1';
