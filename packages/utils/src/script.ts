@@ -12,7 +12,7 @@ import {
 import { optimisationReplacements } from './optimisations.js';
 import { range } from './data.js';
 import { FullLocationData, PositionHint, SingleLocationData, SourceTagEntry, SourceTagKind } from './types.js';
-import { InlineRange, LogEntry, RequireStatement } from './artifact.js';
+import { InlineRange, LogEntry, ProofObligation, RequireStatement } from './artifact.js';
 
 export const Op = OpcodesBch;
 export type Op = number;
@@ -160,6 +160,7 @@ export interface OptimiseBytecodeResult {
   requires: RequireStatement[];
   sourceTags: SourceTagEntry[];
   inlineRanges: InlineRange[];
+  proofObligations: ProofObligation[];
 }
 
 export function optimiseBytecode(
@@ -171,6 +172,7 @@ export function optimiseBytecode(
   inlineRanges: InlineRange[],
   constructorParamLength: number,
   runs: number = 1000,
+  proofObligations: ProofObligation[] = [],
 ): OptimiseBytecodeResult {
   for (let i = 0; i < runs; i += 1) {
     const result = replaceOps(
@@ -180,6 +182,7 @@ export function optimiseBytecode(
       requires,
       sourceTags,
       inlineRanges,
+      proofObligations,
       constructorParamLength,
       optimisationReplacements,
     );
@@ -187,7 +190,7 @@ export function optimiseBytecode(
     // Break on fixed point
     if (!result.changed) break;
 
-    ({ script, locationData, logs, requires, sourceTags, inlineRanges } = result);
+    ({ script, locationData, logs, requires, sourceTags, inlineRanges, proofObligations } = result);
   }
 
   return {
@@ -197,6 +200,7 @@ export function optimiseBytecode(
     requires,
     sourceTags: reconcileScopeCleanupTags(script, sourceTags),
     inlineRanges,
+    proofObligations,
   };
 }
 
@@ -251,6 +255,7 @@ function replaceOps(
   requires: RequireStatement[],
   sourceTags: SourceTagEntry[],
   inlineRanges: InlineRange[],
+  proofObligations: ProofObligation[],
   constructorParamLength: number,
   optimisations: [string, string][],
 ): ReplaceOpsResult {
@@ -261,6 +266,7 @@ function replaceOps(
   let newRequires = [...requires];
   let newSourceTags = [...sourceTags];
   let newInlineRanges = [...inlineRanges];
+  let newProofObligations = [...proofObligations];
 
   optimisations.forEach(([pattern, replacement]) => {
     const patternTokens = pattern.split(/\s+/);
@@ -376,6 +382,17 @@ function replaceOps(
         startIp: adjustPosition(inlineRange.startIp, scriptIp),
         endIp: adjustPosition(inlineRange.endIp, scriptIp),
       }));
+
+      newProofObligations = newProofObligations.map((obligation) => {
+        if (obligation.ip <= scriptIp) return obligation;
+        if (obligation.ip >= scriptIp + patternLength) return { ...obligation, ip: obligation.ip - lengthDiff };
+
+        // An obligation inside the pattern moves to the start of the pattern, where the stack is the same
+        // before and after the replacement
+        const tokensBeforeObligation = patternTokens.slice(0, obligation.ip - scriptIp);
+        const stackIndex = findStackIndexBefore(tokensBeforeObligation, obligation.stackIndex);
+        return { ...obligation, ip: scriptIp, stackIndex };
+      });
     }
 
     asm = asm.replace(regex, replacement).replace(/\s+/g, ' ').trim();
@@ -389,7 +406,40 @@ function replaceOps(
     requires: newRequires,
     sourceTags: newSourceTags,
     inlineRanges: newInlineRanges,
+    proofObligations: newProofObligations,
   };
+}
+
+type StackOperation = (stack: number[]) => number[];
+
+const pick = (stack: number[], depth: number): number[] => [...stack, stack.at(-1 - depth)!];
+const roll = (stack: number[], depth: number): number[] => [...stack.toSpliced(-1 - depth, 1), stack.at(-1 - depth)!];
+
+// The effect of the opcodes that only move or copy stack items (the top of the stack is the last item)
+const STACK_OPERATIONS: Record<string, StackOperation> = {
+  OP_DROP: (stack) => stack.slice(0, -1),
+  OP_2DROP: (stack) => stack.slice(0, -2),
+  OP_NIP: (stack) => stack.toSpliced(-2, 1),
+  OP_DUP: (stack) => pick(stack, 0),
+  OP_2DUP: (stack) => pick(pick(stack, 1), 1),
+  OP_OVER: (stack) => pick(stack, 1),
+  OP_SWAP: (stack) => roll(stack, 1),
+  OP_ROT: (stack) => roll(stack, 2),
+  OP_2SWAP: (stack) => roll(roll(stack, 3), 3),
+  ...Object.fromEntries(range(0, 16).map((depth) => [`OP_${depth} OP_PICK`, (stack: number[]) => pick(stack, depth)])),
+  ...Object.fromEntries(range(0, 16).map((depth) => [`OP_${depth} OP_ROLL`, (stack: number[]) => roll(stack, depth)])),
+};
+
+// Find where a stack item was before the given tokens were executed. Returns -1 ("unknown") if the tokens do more than
+// moving stack items around, so that a verifier never looks at the wrong stack item.
+function findStackIndexBefore(tokens: string[], stackIndex: number): number {
+  const operations = tokens.join(' ').match(/OP_\d+ OP_(PICK|ROLL)|\S+/g) ?? [];
+  if (stackIndex < 0 || operations.some((operation) => !(operation in STACK_OPERATIONS))) return -1;
+
+  // Every item starts as its own stack index, and the stack is deep enough for every operation
+  const initialStack = range(0, stackIndex + 20 * tokens.length).reverse();
+  const finalStack = operations.reduce((stack, operation) => STACK_OPERATIONS[operation](stack), initialStack);
+  return finalStack.at(-1 - stackIndex)!;
 }
 
 const getHighestEndLocation = (locations: SingleLocationData[]): SingleLocationData => {

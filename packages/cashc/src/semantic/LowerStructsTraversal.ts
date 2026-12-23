@@ -40,6 +40,7 @@ import {
   WhileNode,
 } from '../ast/AST.js';
 import AstTraversal from '../ast/AstTraversal.js';
+import { createProofObligation } from './RecordUnsafeCastsTraversal.js';
 import { Class, GLOBAL_SYMBOL_TABLE, GlobalFunction } from '../ast/Globals.js';
 import { Location } from '../ast/Location.js';
 import { BinaryOperator, UnaryOperator } from '../ast/Operator.js';
@@ -60,6 +61,7 @@ export class LowerStructsTraversal extends AstTraversal {
   private tempCounter = 0;
   private pendingStatements: StatementNode[] = [];
   private canHoistStatements = false;
+  private currentSourceFile?: string;
 
   constructor(private enforceFunctionParameterTypes: boolean = true) {
     super();
@@ -99,6 +101,7 @@ export class LowerStructsTraversal extends AstTraversal {
   }
 
   visitFunctionDefinition(node: FunctionDefinitionNode): Node {
+    this.currentSourceFile = node.sourceFile;
     const paramLengthGuards: StatementNode[] = [];
 
     if (node.kind === FunctionKind.CONTRACT && this.enforceFunctionParameterTypes) {
@@ -258,7 +261,8 @@ export class LowerStructsTraversal extends AstTraversal {
     // - Bare `StructName(expr)` is only allowed for statically sized inputs (or `fixedSize === 0`) and emits 0 check opcodes.
     // - `StructName.check(expr)` emits a runtime length guard (`== fixedSize` or `>= fixedSize`) for unbounded `bytes`
     //   and is a 0-op pass-through when the static type already proves length.
-    // - `StructName.unsafe(expr)` emits zero extra opcodes (no runtime length guard).
+    // - `StructName.unsafe(expr)` emits zero extra opcodes (no runtime length guard), and records a proof obligation
+    //   if the length is not certain.
     if (node.identifier.symbol?.symbolType === SymbolType.STRUCT) {
       const structType = node.identifier.symbol.type as StructType;
       const rawArgType = node.parameters[0].type;
@@ -278,7 +282,20 @@ export class LowerStructsTraversal extends AstTraversal {
         );
       }
 
-      return wrapAsBytes(loweredArg, structType.underlyingType, node.location);
+      const wrapped = wrapAsBytes(loweredArg, structType.underlyingType, node.location);
+      if (node.isUnsafeStructCast && needsProofObligation(rawArgType, structType)) {
+        const cast = new CastNode(structType.underlyingType, wrapped, true);
+        cast.location = node.location;
+        const kind = structType.hasDynamicTail ? 'minLength' : 'exactLength';
+        cast.proofObligation = createProofObligation(
+          node,
+          { type: structType.name, kind, bytes: structType.fixedSize },
+          this.currentSourceFile,
+        );
+        return cast;
+      }
+
+      return wrapped;
     }
 
     node.identifier = this.visit(node.identifier) as IdentifierNode;
@@ -700,6 +717,21 @@ export function destructuringReachesFixedSize(structType: StructType, targets: r
     rightmostLayout.offset === structType.fixedSize ||
     (rightmostLayout.size !== undefined && rightmostLayout.offset + rightmostLayout.size === structType.fixedSize)
   );
+}
+
+function needsProofObligation(rawType: Type | undefined, structType: StructType): boolean {
+  if (structType.fixedSize === 0) return false;
+  if (rawType instanceof StructType) {
+    if (rawType.name === structType.name) return false;
+    return structType.hasDynamicTail
+      ? rawType.fixedSize < structType.fixedSize
+      : rawType.hasDynamicTail || rawType.fixedSize !== structType.fixedSize;
+  }
+  if (rawType instanceof BytesType) {
+    if (rawType.bound === undefined) return true;
+    return structType.hasDynamicTail ? rawType.bound < structType.fixedSize : rawType.bound !== structType.fixedSize;
+  }
+  return true;
 }
 
 function isKeyOrSignatureType(type: Type): boolean {

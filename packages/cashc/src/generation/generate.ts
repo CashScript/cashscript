@@ -12,6 +12,7 @@ import {
   optimiseBytecode,
   OptimiseBytecodeResult,
   parseSourceTags,
+  ProofObligation,
   RequireStatement,
   Script,
   scriptToAsm,
@@ -32,6 +33,7 @@ export interface GeneratedTarget {
   requires: RequireStatement[];
   sourceTags: SourceTagEntry[];
   inlineRanges: CompilerInlineRange[];
+  proofObligations: ProofObligation[];
   frames: DebugFrame[];
 }
 
@@ -47,6 +49,7 @@ export function generateTarget(ast: Ast, compilerOptions: InternalCompilerOption
     traversal.requires,
     traversal.consoleLogs,
     emitter.sourceTags,
+    traversal.proofObligations,
     emitter.ipOffset,
   );
 
@@ -60,6 +63,7 @@ export function generateTarget(ast: Ast, compilerOptions: InternalCompilerOption
     requires: traversal.requires,
     sourceTags: emitter.sourceTags,
     inlineRanges: traversal.inlineRanges,
+    proofObligations: traversal.proofObligations,
     frames,
   };
 }
@@ -115,7 +119,7 @@ function defineGlobalFunctions(
   return frames;
 }
 
-function compileGlobalFunctionBody(
+export function compileGlobalFunctionBody(
   func: FunctionDefinitionNode,
   compilerOptions: InternalCompilerOptions,
 ): OptimiseBytecodeResult {
@@ -123,7 +127,14 @@ function compileGlobalFunctionBody(
   const traversal = new GenerateTargetTraversal(compilerOptions, emitter);
   traversal.compileGlobalFunction(func);
 
-  mergeInlinedDebugInfo(traversal.inlineRanges, traversal.requires, traversal.consoleLogs, emitter.sourceTags, 0);
+  mergeInlinedDebugInfo(
+    traversal.inlineRanges,
+    traversal.requires,
+    traversal.consoleLogs,
+    emitter.sourceTags,
+    traversal.proofObligations,
+    0,
+  );
 
   return optimiseBytecode(
     emitter.output,
@@ -133,6 +144,8 @@ function compileGlobalFunctionBody(
     emitter.sourceTags,
     traversal.inlineRanges,
     0,
+    undefined,
+    traversal.proofObligations,
   );
 }
 
@@ -153,6 +166,7 @@ function buildDebugFrame(node: FunctionDefinitionNode, optimised: OptimiseByteco
     logs: optimised.logs,
     requires: optimised.requires,
     inlineRanges: generateInlineRanges(optimised.inlineRanges) || undefined,
+    ...(optimised.proofObligations.length > 0 ? { proofObligations: optimised.proofObligations } : {}),
   };
 }
 
@@ -161,6 +175,7 @@ function mergeInlinedDebugInfo(
   requires: RequireStatement[],
   consoleLogs: LogEntry[],
   sourceTags: SourceTagEntry[],
+  proofObligations: ProofObligation[],
   ipOffset: number,
 ): void {
   inlineRanges.forEach(({ startIp, frame, line }) => {
@@ -190,10 +205,20 @@ function mergeInlinedDebugInfo(
         endIndex: entry.endIndex + startIndex,
       })),
     );
+
+    if (frame.proofObligations && frame.proofObligations.length > 0) {
+      proofObligations.push(
+        ...frame.proofObligations.map((entry) => ({
+          ...entry,
+          ip: entry.ip + startIp,
+        })),
+      );
+    }
   });
 
   // Restore overall program order, since the merged entries were appended after this program's own
   requires.sort((a, b) => a.ip - b.ip);
   consoleLogs.sort((a, b) => a.ip - b.ip);
   sourceTags.sort((a, b) => a.startIndex - b.startIndex);
+  proofObligations.sort((a, b) => a.ip - b.ip);
 }

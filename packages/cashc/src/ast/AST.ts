@@ -386,7 +386,18 @@ export abstract class ExpressionNode extends Node {
   type?: Type;
 }
 
+export interface AstProofObligation {
+  type: string;
+  kind: 'exactLength' | 'minLength';
+  bytes: number;
+  sourceFile?: string;
+  line: number;
+  column: number;
+}
+
 export class CastNode extends ExpressionNode implements Typed {
+  proofObligation?: AstProofObligation;
+
   constructor(
     public type: Type,
     public expression: ExpressionNode,

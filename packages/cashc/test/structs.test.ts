@@ -1686,6 +1686,149 @@ contract Test() {
       expect(spend(partial, [hexToBin('01112233')])).toBe("Struct 'Packet' requires at least 5 bytes");
     });
 
+    it('emits IP-anchored artifact.debug.proofObligations for unsafe casts (also in frames)', () => {
+      const source = [
+        'pragma cashscript ^0.14.0;',
+        'struct FixedRec {',
+        '  byte kind;',
+        '  bytes4 val;',
+        '}',
+        'struct DynRec {',
+        '  bytes3 hdr;',
+        '  bytes body;',
+        '}',
+        'contract ProofObligationTest(bytes4 ctorVal) {',
+        '  function spend(bytes rawFixed, bytes rawDyn, bytes5 alreadyExact) {',
+        '    FixedRec f = FixedRec.unsafe(rawFixed);',
+        '    DynRec d = DynRec.unsafe(rawDyn);',
+        '    FixedRec exact = FixedRec.unsafe(alreadyExact);',
+        '    require(f.val == ctorVal);',
+        '    require(d.hdr == 0x010203);',
+        '    require(exact.val == ctorVal);',
+        '  }',
+        '}',
+      ].join('\n');
+
+      const art = compileString(source);
+      const obs = art.debug?.proofObligations;
+      expect(obs).toBeDefined();
+      // `FixedRec.unsafe(alreadyExact)` is statically proven bytes5 === 5 -> emits NO proof obligation!
+      expect(obs).toHaveLength(2);
+      const fixedOb = obs!.find((o) => o.type === 'FixedRec')!;
+      const dynOb = obs!.find((o) => o.type === 'DynRec')!;
+      expect(fixedOb).toMatchObject({
+        type: 'FixedRec',
+        kind: 'exactLength',
+        bytes: 5,
+        line: 12,
+      });
+      expect(fixedOb.stackIndex).toBeGreaterThanOrEqual(0);
+      expect(fixedOb.ip).toBeGreaterThanOrEqual(art.constructorInputs.length);
+      expect(fixedOb.ip).toBeLessThanOrEqual(asmToScript(art.bytecode).length + art.constructorInputs.length);
+
+      expect(dynOb).toMatchObject({
+        type: 'DynRec',
+        kind: 'minLength',
+        bytes: 3,
+        line: 13,
+      });
+      expect(dynOb.stackIndex).toBeGreaterThanOrEqual(0);
+      expect(dynOb.ip).toBeGreaterThanOrEqual(art.constructorInputs.length);
+      expect(dynOb.ip).toBeLessThanOrEqual(asmToScript(art.bytecode).length + art.constructorInputs.length);
+
+      // Top-level artifact NEVER carries proofObligations
+      expect('proofObligations' in art).toBe(false);
+
+      // Defined OP_DEFINE helper in an imported file attaches frame-local proofObligations with sourceFile
+      const files = {
+        './helpers.cash': [
+          'struct Pair { bytes4 a; bytes4 b; }',
+          'function checkPair(bytes raw, bytes4 expected) {',
+          '  Pair p = Pair.unsafe(raw);',
+          '  require(p.a == expected);',
+          '  require(p.b == expected);',
+          '}',
+        ].join('\n'),
+      };
+      const importedSrc = [
+        'import "./helpers.cash";',
+        'contract HelperProof() {',
+        '  function spend(bytes r1, bytes r2, bytes4 e) {',
+        '    checkPair(r1, e);',
+        '    checkPair(r2, e);',
+        '    require(r1.length > 0);',
+        '  }',
+        '}',
+      ].join('\n');
+
+      const importedArt = compileString(importedSrc, { files });
+      const frame = importedArt.debug?.functions?.find((f) => f.name === 'checkPair');
+      expect(frame).toBeDefined();
+      expect(frame!.proofObligations).toBeDefined();
+      expect(frame!.proofObligations).toHaveLength(1);
+      expect(frame!.proofObligations![0]).toMatchObject({
+        stackIndex: 0,
+        type: 'Pair',
+        kind: 'exactLength',
+        bytes: 8,
+        sourceFile: 'helpers.cash',
+        line: 3,
+      });
+    });
+
+    it('updates proofObligation stackIndex across OP_SWAP peephole elision and never merges distinct unsafe casts', () => {
+      // `require(expected == S.unsafe(raw))` with param stack [raw, expected]:
+      // OP_SWAP OP_EQUAL -> OP_EQUAL leaves `expected` at stack[0] and `raw` at stack[1],
+      // so the proof obligation MUST anchor at OP_EQUAL with stackIndex === 1 (pointing at `raw`, not `expected`).
+      const swapSrc = [
+        'struct S { bytes4 x; }',
+        'contract SwapProof() {',
+        '  function spend(bytes raw, bytes4 expected) {',
+        '    require(expected == S.unsafe(raw));',
+        '  }',
+        '}',
+      ].join('\n');
+
+      const art = compileString(swapSrc);
+      const obs = art.debug?.proofObligations;
+      expect(obs).toBeDefined();
+      expect(obs).toHaveLength(1);
+      const ob = obs![0];
+      const ops = asmToScript(art.bytecode);
+      expect(ops[ob.ip]).toBe(Op.OP_EQUAL);
+      expect(ob).toMatchObject({
+        stackIndex: 1,
+        type: 'S',
+        kind: 'exactLength',
+        bytes: 4,
+        line: 4,
+      });
+
+      // Two distinct same-size unsafe casts on the same raw input MUST both emit their own ProofObligations
+      // (CSE must never collapse A.unsafe(raw) and B.unsafe(raw) into one obligation).
+      const multiCastSrc = [
+        'struct A { bytes4 x; }',
+        'struct B { bytes4 y; }',
+        'contract DualUnsafe() {',
+        '  function spend(bytes raw, bytes4 exp1, bytes4 exp2) {',
+        '    require(A.unsafe(raw).x == exp1);',
+        '    require(B.unsafe(raw).y == exp2);',
+        '  }',
+        '}',
+      ].join('\n');
+
+      const multiCastArt = compileString(multiCastSrc);
+      const multiCastObs = multiCastArt.debug?.proofObligations;
+      expect(multiCastObs).toBeDefined();
+      expect(multiCastObs).toHaveLength(2);
+      expect(multiCastObs!.map((o) => o.type).sort()).toEqual(['A', 'B']);
+      for (const multiCastOb of multiCastObs!) {
+        expect(multiCastOb.stackIndex).toBeGreaterThanOrEqual(0);
+        expect(multiCastOb.kind).toBe('exactLength');
+        expect(multiCastOb.bytes).toBe(4);
+      }
+    });
+
     it('enforces explicit StructName.check(expr) on fixed-size and dynamic-tail structs with live VM validation', () => {
       const fixedCheckedSrc = `
         struct LoanState {

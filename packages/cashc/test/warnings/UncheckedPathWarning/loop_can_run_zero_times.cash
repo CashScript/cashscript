@@ -1,0 +1,5 @@
+contract Test() {
+    function hello(int a) {
+        for (int i = 0; i < a; i++) { require(i == 0); }
+    }
+}
