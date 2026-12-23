@@ -378,7 +378,7 @@ const verifyFullTransaction = (
   }
 };
 
-const isSignatureCheckWithoutVerify = (instruction: AuthenticationInstruction): boolean => {
+export const isSignatureCheckWithoutVerify = (instruction: AuthenticationInstruction): boolean => {
   return [Op.OP_CHECKSIG, Op.OP_CHECKMULTISIG, Op.OP_CHECKDATASIG].includes(instruction.opcode);
 };
 
@@ -390,4 +390,4 @@ const RESOURCE_LIMIT_ERRORS: string[] = [
   AuthenticationErrorCommon.exceededMaximumOperationCount,
 ];
 
-const isResourceLimitError = (error: string): boolean => RESOURCE_LIMIT_ERRORS.some((limit) => error.includes(limit));
+export const isResourceLimitError = (error: string): boolean => RESOURCE_LIMIT_ERRORS.some((limit) => error.includes(limit));

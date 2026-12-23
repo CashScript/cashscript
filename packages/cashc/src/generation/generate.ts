@@ -115,7 +115,7 @@ function defineGlobalFunctions(
   return frames;
 }
 
-function compileGlobalFunctionBody(
+export function compileGlobalFunctionBody(
   func: FunctionDefinitionNode,
   compilerOptions: InternalCompilerOptions,
 ): OptimiseBytecodeResult {

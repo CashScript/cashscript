@@ -215,9 +215,9 @@ const findMatchingFrameInvokeIp = (
   return frameInvokeIps[position];
 };
 
-const isAuthenticationProgramStackFrame = (
-  item: AuthenticationProgramStackFrame | boolean | number,
-): item is AuthenticationProgramStackFrame => typeof item === 'object';
+export const isAuthenticationProgramStackFrame = (
+  item: AuthenticationProgramStackFrame | boolean | number | undefined,
+): item is AuthenticationProgramStackFrame => typeof item === 'object' && item !== null;
 
 const toCallStackEntry = (frame: ResolvedFrame, instructionPointer: number): CallStackEntry => {
   const { lineNumber, statement } = getLocationDataForFrame(frame, instructionPointer);
