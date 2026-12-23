@@ -17,6 +17,7 @@ export interface AbiFunction {
 export interface ArtifactStructField {
   name: string;
   type: string;
+  struct?: string;
   size?: number;
   offset: number;
 }

@@ -198,6 +198,8 @@ expression
     : '(' expression ')' # Parenthesised
     | typeCast '(' castable=expression ','? ')' # Cast
     | Identifier '(' '{' (structFieldInit (',' structFieldInit)* ','?)? '}' ')' # StructLiteral
+    | Identifier '.unsafe' expressionList # UnsafeStructCast
+    | Identifier '.check' expressionList # CheckedStructCast
     | functionCall # FunctionCallExpression
     | 'new' Identifier expressionList #Instantiation
     | expression '[' index=NumberLiteral ']' # TupleIndexOp
@@ -239,6 +241,9 @@ memberToken
     | '.tokenCategory'
     | '.nftCommitment'
     | '.tokenAmount'
+    | '.unsafe'
+    | '.check'
+    | MemberName
     ;
 
 modifier
@@ -349,6 +354,11 @@ NullaryOp
     | 'tx.outputs.length'
     | 'tx.version'
     | 'tx.locktime'
+    ;
+
+// Without this token, a field such as `.withdrawn` would be read as `.with` followed by `drawn`
+MemberName
+    : '.' [a-zA-Z] [a-zA-Z0-9_]*
     ;
 
 Identifier

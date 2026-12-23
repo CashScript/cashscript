@@ -87,26 +87,29 @@ export default class CashScriptParser extends Parser {
 	public static readonly T__66 = 67;
 	public static readonly T__67 = 68;
 	public static readonly T__68 = 69;
-	public static readonly VersionLiteral = 70;
-	public static readonly BooleanLiteral = 71;
-	public static readonly NumberUnit = 72;
-	public static readonly NumberLiteral = 73;
-	public static readonly NumberPart = 74;
-	public static readonly ExponentPart = 75;
-	public static readonly PrimitiveType = 76;
-	public static readonly UnboundedBytes = 77;
-	public static readonly BoundedBytes = 78;
-	public static readonly Bound = 79;
-	public static readonly StringLiteral = 80;
-	public static readonly DateLiteral = 81;
-	public static readonly HexLiteral = 82;
-	public static readonly TxVar = 83;
-	public static readonly UnsafeCast = 84;
-	public static readonly NullaryOp = 85;
-	public static readonly Identifier = 86;
-	public static readonly WHITESPACE = 87;
-	public static readonly COMMENT = 88;
-	public static readonly LINE_COMMENT = 89;
+	public static readonly T__69 = 70;
+	public static readonly T__70 = 71;
+	public static readonly VersionLiteral = 72;
+	public static readonly BooleanLiteral = 73;
+	public static readonly NumberUnit = 74;
+	public static readonly NumberLiteral = 75;
+	public static readonly NumberPart = 76;
+	public static readonly ExponentPart = 77;
+	public static readonly PrimitiveType = 78;
+	public static readonly UnboundedBytes = 79;
+	public static readonly BoundedBytes = 80;
+	public static readonly Bound = 81;
+	public static readonly StringLiteral = 82;
+	public static readonly DateLiteral = 83;
+	public static readonly HexLiteral = 84;
+	public static readonly TxVar = 85;
+	public static readonly UnsafeCast = 86;
+	public static readonly NullaryOp = 87;
+	public static readonly MemberName = 88;
+	public static readonly Identifier = 89;
+	public static readonly WHITESPACE = 90;
+	public static readonly COMMENT = 91;
+	public static readonly LINE_COMMENT = 92;
 	public static override readonly EOF = Token.EOF;
 	public static readonly RULE_sourceFile = 0;
 	public static readonly RULE_pragmaDirective = 1;
@@ -179,9 +182,10 @@ export default class CashScriptParser extends Parser {
                                                             "'console.log'", 
                                                             "'if'", "'else'", 
                                                             "'do'", "'while'", 
-                                                            "'for'", "'new'", 
-                                                            "'['", "']'", 
-                                                            "'tx.outputs'", 
+                                                            "'for'", "'.unsafe'", 
+                                                            "'.check'", 
+                                                            "'new'", "'['", 
+                                                            "']'", "'tx.outputs'", 
                                                             "'.value'", 
                                                             "'.lockingBytecode'", 
                                                             "'.tokenCategory'", 
@@ -244,6 +248,7 @@ export default class CashScriptParser extends Parser {
                                                              null, null, 
                                                              null, null, 
                                                              null, null, 
+                                                             null, null, 
                                                              "VersionLiteral", 
                                                              "BooleanLiteral", 
                                                              "NumberUnit", 
@@ -258,6 +263,7 @@ export default class CashScriptParser extends Parser {
                                                              "HexLiteral", 
                                                              "TxVar", "UnsafeCast", 
                                                              "NullaryOp", 
+                                                             "MemberName", 
                                                              "Identifier", 
                                                              "WHITESPACE", 
                                                              "COMMENT", 
@@ -330,7 +336,7 @@ export default class CashScriptParser extends Parser {
 			this.state = 117;
 			this._errHandler.sync(this);
 			_la = this._input.LA(1);
-			while ((((_la) & ~0x1F) === 0 && ((1 << _la) & 2134016) !== 0) || ((((_la - 76)) & ~0x1F) === 0 && ((1 << (_la - 76)) & 1031) !== 0)) {
+			while ((((_la) & ~0x1F) === 0 && ((1 << _la) & 2134016) !== 0) || ((((_la - 78)) & ~0x1F) === 0 && ((1 << (_la - 78)) & 2055) !== 0)) {
 				{
 				{
 				this.state = 114;
@@ -428,7 +434,7 @@ export default class CashScriptParser extends Parser {
 			this.state = 131;
 			this._errHandler.sync(this);
 			_la = this._input.LA(1);
-			if ((((_la) & ~0x1F) === 0 && ((1 << _la) & 2032) !== 0) || _la===70) {
+			if ((((_la) & ~0x1F) === 0 && ((1 << _la) & 2032) !== 0) || _la===72) {
 				{
 				this.state = 130;
 				this.versionConstraint();
@@ -564,10 +570,10 @@ export default class CashScriptParser extends Parser {
 				this.globalFunctionDefinition();
 				}
 				break;
-			case 76:
-			case 77:
 			case 78:
-			case 86:
+			case 79:
+			case 80:
+			case 89:
 				this.enterOuterAlt(localctx, 2);
 				{
 				this.state = 145;
@@ -623,7 +629,7 @@ export default class CashScriptParser extends Parser {
 			this.state = 156;
 			this._errHandler.sync(this);
 			_la = this._input.LA(1);
-			while (((((_la - 76)) & ~0x1F) === 0 && ((1 << (_la - 76)) & 1031) !== 0)) {
+			while (((((_la - 78)) & ~0x1F) === 0 && ((1 << (_la - 78)) & 2055) !== 0)) {
 				{
 				{
 				this.state = 153;
@@ -872,7 +878,7 @@ export default class CashScriptParser extends Parser {
 			this.state = 212;
 			this._errHandler.sync(this);
 			_la = this._input.LA(1);
-			while (((((_la - 17)) & ~0x1F) === 0 && ((1 << (_la - 17)) & 243745) !== 0) || ((((_la - 76)) & ~0x1F) === 0 && ((1 << (_la - 76)) & 1031) !== 0)) {
+			while (((((_la - 17)) & ~0x1F) === 0 && ((1 << (_la - 17)) & 243745) !== 0) || ((((_la - 78)) & ~0x1F) === 0 && ((1 << (_la - 78)) & 2055) !== 0)) {
 				{
 				{
 				this.state = 209;
@@ -915,7 +921,7 @@ export default class CashScriptParser extends Parser {
 			this.state = 229;
 			this._errHandler.sync(this);
 			_la = this._input.LA(1);
-			if (((((_la - 76)) & ~0x1F) === 0 && ((1 << (_la - 76)) & 1031) !== 0)) {
+			if (((((_la - 78)) & ~0x1F) === 0 && ((1 << (_la - 78)) & 2055) !== 0)) {
 				{
 				this.state = 218;
 				this.parameter();
@@ -981,7 +987,7 @@ export default class CashScriptParser extends Parser {
 			this.state = 237;
 			this._errHandler.sync(this);
 			_la = this._input.LA(1);
-			while (_la===20 || _la===69) {
+			while (_la===20 || _la===71) {
 				{
 				{
 				this.state = 234;
@@ -1027,7 +1033,7 @@ export default class CashScriptParser extends Parser {
 				this.state = 246;
 				this._errHandler.sync(this);
 				_la = this._input.LA(1);
-				while (((((_la - 17)) & ~0x1F) === 0 && ((1 << (_la - 17)) & 243745) !== 0) || ((((_la - 76)) & ~0x1F) === 0 && ((1 << (_la - 76)) & 1031) !== 0)) {
+				while (((((_la - 17)) & ~0x1F) === 0 && ((1 << (_la - 17)) & 243745) !== 0) || ((((_la - 78)) & ~0x1F) === 0 && ((1 << (_la - 78)) & 2055) !== 0)) {
 					{
 					{
 					this.state = 243;
@@ -1050,10 +1056,10 @@ export default class CashScriptParser extends Parser {
 			case 32:
 			case 33:
 			case 34:
-			case 76:
-			case 77:
 			case 78:
-			case 86:
+			case 79:
+			case 80:
+			case 89:
 				this.enterOuterAlt(localctx, 2);
 				{
 				this.state = 250;
@@ -1100,10 +1106,10 @@ export default class CashScriptParser extends Parser {
 			case 22:
 			case 28:
 			case 29:
-			case 76:
-			case 77:
 			case 78:
-			case 86:
+			case 79:
+			case 80:
+			case 89:
 				this.enterOuterAlt(localctx, 2);
 				{
 				this.state = 254;
@@ -1341,7 +1347,7 @@ export default class CashScriptParser extends Parser {
 			this.state = 289;
 			this._errHandler.sync(this);
 			_la = this._input.LA(1);
-			while (_la===20 || _la===69) {
+			while (_la===20 || _la===71) {
 				{
 				{
 				this.state = 286;
@@ -1383,10 +1389,10 @@ export default class CashScriptParser extends Parser {
 			this.state = 318;
 			this._errHandler.sync(this);
 			switch (this._input.LA(1)) {
-			case 76:
-			case 77:
 			case 78:
-			case 86:
+			case 79:
+			case 80:
+			case 89:
 				this.enterOuterAlt(localctx, 1);
 				{
 				this.state = 296;
@@ -1479,7 +1485,7 @@ export default class CashScriptParser extends Parser {
 				this.state = 324;
 				this._errHandler.sync(this);
 				_la = this._input.LA(1);
-				while (_la===20 || _la===69) {
+				while (_la===20 || _la===71) {
 					{
 					{
 					this.state = 321;
@@ -1533,7 +1539,7 @@ export default class CashScriptParser extends Parser {
 			this.state = 345;
 			this._errHandler.sync(this);
 			_la = this._input.LA(1);
-			if (_la===20 || _la===69 || _la===86) {
+			if (_la===20 || _la===71 || _la===89) {
 				{
 				this.state = 334;
 				this.structDestructuringTarget();
@@ -1605,7 +1611,7 @@ export default class CashScriptParser extends Parser {
 				this.state = 354;
 				this._errHandler.sync(this);
 				_la = this._input.LA(1);
-				while (_la===20 || _la===69) {
+				while (_la===20 || _la===71) {
 					{
 					{
 					this.state = 351;
@@ -1630,7 +1636,7 @@ export default class CashScriptParser extends Parser {
 				this.state = 363;
 				this._errHandler.sync(this);
 				_la = this._input.LA(1);
-				while (_la===20 || _la===69) {
+				while (_la===20 || _la===71) {
 					{
 					{
 					this.state = 360;
@@ -2115,18 +2121,18 @@ export default class CashScriptParser extends Parser {
 			this.state = 445;
 			this._errHandler.sync(this);
 			switch (this._input.LA(1)) {
-			case 86:
+			case 89:
 				this.enterOuterAlt(localctx, 1);
 				{
 				this.state = 443;
 				this.match(CashScriptParser.Identifier);
 				}
 				break;
-			case 71:
 			case 73:
-			case 80:
-			case 81:
+			case 75:
 			case 82:
+			case 83:
+			case 84:
 				this.enterOuterAlt(localctx, 2);
 				{
 				this.state = 444;
@@ -2165,7 +2171,7 @@ export default class CashScriptParser extends Parser {
 			this.state = 459;
 			this._errHandler.sync(this);
 			_la = this._input.LA(1);
-			if (((((_la - 71)) & ~0x1F) === 0 && ((1 << (_la - 71)) & 36357) !== 0)) {
+			if (((((_la - 73)) & ~0x1F) === 0 && ((1 << (_la - 73)) & 69125) !== 0)) {
 				{
 				this.state = 448;
 				this.consoleParameter();
@@ -2259,7 +2265,7 @@ export default class CashScriptParser extends Parser {
 			this.state = 478;
 			this._errHandler.sync(this);
 			_la = this._input.LA(1);
-			if (_la===5 || _la===17 || ((((_la - 35)) & ~0x1F) === 0 && ((1 << (_la - 35)) & 3146251) !== 0) || ((((_la - 71)) & ~0x1F) === 0 && ((1 << (_la - 71)) & 61029) !== 0)) {
+			if (_la===5 || _la===17 || ((((_la - 37)) & ~0x1F) === 0 && ((1 << (_la - 37)) & 3146251) !== 0) || ((((_la - 73)) & ~0x1F) === 0 && ((1 << (_la - 73)) & 93797) !== 0)) {
 				{
 				this.state = 467;
 				this.expression(0);
@@ -2332,7 +2338,7 @@ export default class CashScriptParser extends Parser {
 			let _alt: number;
 			this.enterOuterAlt(localctx, 1);
 			{
-			this.state = 549;
+			this.state = 555;
 			this._errHandler.sync(this);
 			switch ( this._interp.adaptivePredict(this._input, 53, this._ctx) ) {
 			case 1:
@@ -2388,7 +2394,7 @@ export default class CashScriptParser extends Parser {
 				this.state = 509;
 				this._errHandler.sync(this);
 				_la = this._input.LA(1);
-				if (_la===86) {
+				if (_la===89) {
 					{
 					this.state = 498;
 					this.structFieldInit();
@@ -2431,68 +2437,69 @@ export default class CashScriptParser extends Parser {
 				break;
 			case 4:
 				{
-				localctx = new FunctionCallExpressionContext(this, localctx);
+				localctx = new UnsafeStructCastContext(this, localctx);
 				this._ctx = localctx;
 				_prevctx = localctx;
 				this.state = 513;
-				this.functionCall();
+				this.match(CashScriptParser.Identifier);
+				this.state = 514;
+				this.match(CashScriptParser.T__34);
+				this.state = 515;
+				this.expressionList();
 				}
 				break;
 			case 5:
 				{
-				localctx = new InstantiationContext(this, localctx);
+				localctx = new CheckedStructCastContext(this, localctx);
 				this._ctx = localctx;
 				_prevctx = localctx;
-				this.state = 514;
-				this.match(CashScriptParser.T__34);
-				this.state = 515;
-				this.match(CashScriptParser.Identifier);
 				this.state = 516;
+				this.match(CashScriptParser.Identifier);
+				this.state = 517;
+				this.match(CashScriptParser.T__35);
+				this.state = 518;
 				this.expressionList();
 				}
 				break;
 			case 6:
 				{
-				localctx = new UnaryIntrospectionOpContext(this, localctx);
+				localctx = new FunctionCallExpressionContext(this, localctx);
 				this._ctx = localctx;
 				_prevctx = localctx;
-				this.state = 517;
-				(localctx as UnaryIntrospectionOpContext)._scope = this.match(CashScriptParser.T__37);
-				this.state = 518;
-				this.match(CashScriptParser.T__35);
 				this.state = 519;
-				this.expression(0);
-				this.state = 520;
-				this.match(CashScriptParser.T__36);
-				this.state = 521;
-				(localctx as UnaryIntrospectionOpContext)._op = this._input.LT(1);
-				_la = this._input.LA(1);
-				if(!(((((_la - 39)) & ~0x1F) === 0 && ((1 << (_la - 39)) & 31) !== 0))) {
-				    (localctx as UnaryIntrospectionOpContext)._op = this._errHandler.recoverInline(this);
-				}
-				else {
-					this._errHandler.reportMatch(this);
-				    this.consume();
-				}
+				this.functionCall();
 				}
 				break;
 			case 7:
+				{
+				localctx = new InstantiationContext(this, localctx);
+				this._ctx = localctx;
+				_prevctx = localctx;
+				this.state = 520;
+				this.match(CashScriptParser.T__36);
+				this.state = 521;
+				this.match(CashScriptParser.Identifier);
+				this.state = 522;
+				this.expressionList();
+				}
+				break;
+			case 8:
 				{
 				localctx = new UnaryIntrospectionOpContext(this, localctx);
 				this._ctx = localctx;
 				_prevctx = localctx;
 				this.state = 523;
-				(localctx as UnaryIntrospectionOpContext)._scope = this.match(CashScriptParser.T__43);
+				(localctx as UnaryIntrospectionOpContext)._scope = this.match(CashScriptParser.T__39);
 				this.state = 524;
-				this.match(CashScriptParser.T__35);
+				this.match(CashScriptParser.T__37);
 				this.state = 525;
 				this.expression(0);
 				this.state = 526;
-				this.match(CashScriptParser.T__36);
+				this.match(CashScriptParser.T__38);
 				this.state = 527;
 				(localctx as UnaryIntrospectionOpContext)._op = this._input.LT(1);
 				_la = this._input.LA(1);
-				if(!(((((_la - 39)) & ~0x1F) === 0 && ((1 << (_la - 39)) & 991) !== 0))) {
+				if(!(((((_la - 41)) & ~0x1F) === 0 && ((1 << (_la - 41)) & 31) !== 0))) {
 				    (localctx as UnaryIntrospectionOpContext)._op = this._errHandler.recoverInline(this);
 				}
 				else {
@@ -2501,63 +2508,88 @@ export default class CashScriptParser extends Parser {
 				}
 				}
 				break;
-			case 8:
+			case 9:
+				{
+				localctx = new UnaryIntrospectionOpContext(this, localctx);
+				this._ctx = localctx;
+				_prevctx = localctx;
+				this.state = 529;
+				(localctx as UnaryIntrospectionOpContext)._scope = this.match(CashScriptParser.T__45);
+				this.state = 530;
+				this.match(CashScriptParser.T__37);
+				this.state = 531;
+				this.expression(0);
+				this.state = 532;
+				this.match(CashScriptParser.T__38);
+				this.state = 533;
+				(localctx as UnaryIntrospectionOpContext)._op = this._input.LT(1);
+				_la = this._input.LA(1);
+				if(!(((((_la - 41)) & ~0x1F) === 0 && ((1 << (_la - 41)) & 991) !== 0))) {
+				    (localctx as UnaryIntrospectionOpContext)._op = this._errHandler.recoverInline(this);
+				}
+				else {
+					this._errHandler.reportMatch(this);
+				    this.consume();
+				}
+				}
+				break;
+			case 10:
 				{
 				localctx = new UnaryOpContext(this, localctx);
 				this._ctx = localctx;
 				_prevctx = localctx;
-				this.state = 529;
+				this.state = 535;
 				(localctx as UnaryOpContext)._op = this._input.LT(1);
 				_la = this._input.LA(1);
-				if(!(_la===5 || _la===55 || _la===56)) {
+				if(!(_la===5 || _la===57 || _la===58)) {
 				    (localctx as UnaryOpContext)._op = this._errHandler.recoverInline(this);
 				}
 				else {
 					this._errHandler.reportMatch(this);
 				    this.consume();
 				}
-				this.state = 530;
+				this.state = 536;
 				this.expression(15);
 				}
 				break;
-			case 9:
+			case 11:
 				{
 				localctx = new ArrayContext(this, localctx);
 				this._ctx = localctx;
 				_prevctx = localctx;
-				this.state = 531;
-				this.match(CashScriptParser.T__35);
-				this.state = 543;
+				this.state = 537;
+				this.match(CashScriptParser.T__37);
+				this.state = 549;
 				this._errHandler.sync(this);
 				_la = this._input.LA(1);
-				if (_la===5 || _la===17 || ((((_la - 35)) & ~0x1F) === 0 && ((1 << (_la - 35)) & 3146251) !== 0) || ((((_la - 71)) & ~0x1F) === 0 && ((1 << (_la - 71)) & 61029) !== 0)) {
+				if (_la===5 || _la===17 || ((((_la - 37)) & ~0x1F) === 0 && ((1 << (_la - 37)) & 3146251) !== 0) || ((((_la - 73)) & ~0x1F) === 0 && ((1 << (_la - 73)) & 93797) !== 0)) {
 					{
-					this.state = 532;
+					this.state = 538;
 					this.expression(0);
-					this.state = 537;
+					this.state = 543;
 					this._errHandler.sync(this);
 					_alt = this._interp.adaptivePredict(this._input, 50, this._ctx);
 					while (_alt !== 2 && _alt !== ATN.INVALID_ALT_NUMBER) {
 						if (_alt === 1) {
 							{
 							{
-							this.state = 533;
+							this.state = 539;
 							this.match(CashScriptParser.T__17);
-							this.state = 534;
+							this.state = 540;
 							this.expression(0);
 							}
 							}
 						}
-						this.state = 539;
+						this.state = 545;
 						this._errHandler.sync(this);
 						_alt = this._interp.adaptivePredict(this._input, 50, this._ctx);
 					}
-					this.state = 541;
+					this.state = 547;
 					this._errHandler.sync(this);
 					_la = this._input.LA(1);
 					if (_la===18) {
 						{
-						this.state = 540;
+						this.state = 546;
 						this.match(CashScriptParser.T__17);
 						}
 					}
@@ -2565,40 +2597,40 @@ export default class CashScriptParser extends Parser {
 					}
 				}
 
-				this.state = 545;
-				this.match(CashScriptParser.T__36);
-				}
-				break;
-			case 10:
-				{
-				localctx = new NullaryOpContext(this, localctx);
-				this._ctx = localctx;
-				_prevctx = localctx;
-				this.state = 546;
-				this.match(CashScriptParser.NullaryOp);
-				}
-				break;
-			case 11:
-				{
-				localctx = new IdentifierContext(this, localctx);
-				this._ctx = localctx;
-				_prevctx = localctx;
-				this.state = 547;
-				this.match(CashScriptParser.Identifier);
+				this.state = 551;
+				this.match(CashScriptParser.T__38);
 				}
 				break;
 			case 12:
 				{
+				localctx = new NullaryOpContext(this, localctx);
+				this._ctx = localctx;
+				_prevctx = localctx;
+				this.state = 552;
+				this.match(CashScriptParser.NullaryOp);
+				}
+				break;
+			case 13:
+				{
+				localctx = new IdentifierContext(this, localctx);
+				this._ctx = localctx;
+				_prevctx = localctx;
+				this.state = 553;
+				this.match(CashScriptParser.Identifier);
+				}
+				break;
+			case 14:
+				{
 				localctx = new LiteralExpressionContext(this, localctx);
 				this._ctx = localctx;
 				_prevctx = localctx;
-				this.state = 548;
+				this.state = 554;
 				this.literal();
 				}
 				break;
 			}
 			this._ctx.stop = this._input.LT(-1);
-			this.state = 628;
+			this.state = 634;
 			this._errHandler.sync(this);
 			_alt = this._interp.adaptivePredict(this._input, 59, this._ctx);
 			while (_alt !== 2 && _alt !== ATN.INVALID_ALT_NUMBER) {
@@ -2608,7 +2640,7 @@ export default class CashScriptParser extends Parser {
 					}
 					_prevctx = localctx;
 					{
-					this.state = 626;
+					this.state = 632;
 					this._errHandler.sync(this);
 					switch ( this._interp.adaptivePredict(this._input, 58, this._ctx) ) {
 					case 1:
@@ -2616,21 +2648,21 @@ export default class CashScriptParser extends Parser {
 						localctx = new BinaryOpContext(this, new ExpressionContext(this, _parentctx, _parentState));
 						(localctx as BinaryOpContext)._left = _prevctx;
 						this.pushNewRecursionContext(localctx, _startState, CashScriptParser.RULE_expression);
-						this.state = 551;
+						this.state = 557;
 						if (!(this.precpred(this._ctx, 14))) {
 							throw this.createFailedPredicateException("this.precpred(this._ctx, 14)");
 						}
-						this.state = 552;
+						this.state = 558;
 						(localctx as BinaryOpContext)._op = this._input.LT(1);
 						_la = this._input.LA(1);
-						if(!(((((_la - 57)) & ~0x1F) === 0 && ((1 << (_la - 57)) & 7) !== 0))) {
+						if(!(((((_la - 59)) & ~0x1F) === 0 && ((1 << (_la - 59)) & 7) !== 0))) {
 						    (localctx as BinaryOpContext)._op = this._errHandler.recoverInline(this);
 						}
 						else {
 							this._errHandler.reportMatch(this);
 						    this.consume();
 						}
-						this.state = 553;
+						this.state = 559;
 						(localctx as BinaryOpContext)._right = this.expression(15);
 						}
 						break;
@@ -2639,21 +2671,21 @@ export default class CashScriptParser extends Parser {
 						localctx = new BinaryOpContext(this, new ExpressionContext(this, _parentctx, _parentState));
 						(localctx as BinaryOpContext)._left = _prevctx;
 						this.pushNewRecursionContext(localctx, _startState, CashScriptParser.RULE_expression);
-						this.state = 554;
+						this.state = 560;
 						if (!(this.precpred(this._ctx, 13))) {
 							throw this.createFailedPredicateException("this.precpred(this._ctx, 13)");
 						}
-						this.state = 555;
+						this.state = 561;
 						(localctx as BinaryOpContext)._op = this._input.LT(1);
 						_la = this._input.LA(1);
-						if(!(_la===56 || _la===60)) {
+						if(!(_la===58 || _la===62)) {
 						    (localctx as BinaryOpContext)._op = this._errHandler.recoverInline(this);
 						}
 						else {
 							this._errHandler.reportMatch(this);
 						    this.consume();
 						}
-						this.state = 556;
+						this.state = 562;
 						(localctx as BinaryOpContext)._right = this.expression(14);
 						}
 						break;
@@ -2662,55 +2694,9 @@ export default class CashScriptParser extends Parser {
 						localctx = new BinaryOpContext(this, new ExpressionContext(this, _parentctx, _parentState));
 						(localctx as BinaryOpContext)._left = _prevctx;
 						this.pushNewRecursionContext(localctx, _startState, CashScriptParser.RULE_expression);
-						this.state = 557;
+						this.state = 563;
 						if (!(this.precpred(this._ctx, 12))) {
 							throw this.createFailedPredicateException("this.precpred(this._ctx, 12)");
-						}
-						this.state = 558;
-						(localctx as BinaryOpContext)._op = this._input.LT(1);
-						_la = this._input.LA(1);
-						if(!(_la===61 || _la===62)) {
-						    (localctx as BinaryOpContext)._op = this._errHandler.recoverInline(this);
-						}
-						else {
-							this._errHandler.reportMatch(this);
-						    this.consume();
-						}
-						this.state = 559;
-						(localctx as BinaryOpContext)._right = this.expression(13);
-						}
-						break;
-					case 4:
-						{
-						localctx = new BinaryOpContext(this, new ExpressionContext(this, _parentctx, _parentState));
-						(localctx as BinaryOpContext)._left = _prevctx;
-						this.pushNewRecursionContext(localctx, _startState, CashScriptParser.RULE_expression);
-						this.state = 560;
-						if (!(this.precpred(this._ctx, 11))) {
-							throw this.createFailedPredicateException("this.precpred(this._ctx, 11)");
-						}
-						this.state = 561;
-						(localctx as BinaryOpContext)._op = this._input.LT(1);
-						_la = this._input.LA(1);
-						if(!((((_la) & ~0x1F) === 0 && ((1 << _la) & 960) !== 0))) {
-						    (localctx as BinaryOpContext)._op = this._errHandler.recoverInline(this);
-						}
-						else {
-							this._errHandler.reportMatch(this);
-						    this.consume();
-						}
-						this.state = 562;
-						(localctx as BinaryOpContext)._right = this.expression(12);
-						}
-						break;
-					case 5:
-						{
-						localctx = new BinaryOpContext(this, new ExpressionContext(this, _parentctx, _parentState));
-						(localctx as BinaryOpContext)._left = _prevctx;
-						this.pushNewRecursionContext(localctx, _startState, CashScriptParser.RULE_expression);
-						this.state = 563;
-						if (!(this.precpred(this._ctx, 10))) {
-							throw this.createFailedPredicateException("this.precpred(this._ctx, 10)");
 						}
 						this.state = 564;
 						(localctx as BinaryOpContext)._op = this._input.LT(1);
@@ -2723,6 +2709,52 @@ export default class CashScriptParser extends Parser {
 						    this.consume();
 						}
 						this.state = 565;
+						(localctx as BinaryOpContext)._right = this.expression(13);
+						}
+						break;
+					case 4:
+						{
+						localctx = new BinaryOpContext(this, new ExpressionContext(this, _parentctx, _parentState));
+						(localctx as BinaryOpContext)._left = _prevctx;
+						this.pushNewRecursionContext(localctx, _startState, CashScriptParser.RULE_expression);
+						this.state = 566;
+						if (!(this.precpred(this._ctx, 11))) {
+							throw this.createFailedPredicateException("this.precpred(this._ctx, 11)");
+						}
+						this.state = 567;
+						(localctx as BinaryOpContext)._op = this._input.LT(1);
+						_la = this._input.LA(1);
+						if(!((((_la) & ~0x1F) === 0 && ((1 << _la) & 960) !== 0))) {
+						    (localctx as BinaryOpContext)._op = this._errHandler.recoverInline(this);
+						}
+						else {
+							this._errHandler.reportMatch(this);
+						    this.consume();
+						}
+						this.state = 568;
+						(localctx as BinaryOpContext)._right = this.expression(12);
+						}
+						break;
+					case 5:
+						{
+						localctx = new BinaryOpContext(this, new ExpressionContext(this, _parentctx, _parentState));
+						(localctx as BinaryOpContext)._left = _prevctx;
+						this.pushNewRecursionContext(localctx, _startState, CashScriptParser.RULE_expression);
+						this.state = 569;
+						if (!(this.precpred(this._ctx, 10))) {
+							throw this.createFailedPredicateException("this.precpred(this._ctx, 10)");
+						}
+						this.state = 570;
+						(localctx as BinaryOpContext)._op = this._input.LT(1);
+						_la = this._input.LA(1);
+						if(!(_la===65 || _la===66)) {
+						    (localctx as BinaryOpContext)._op = this._errHandler.recoverInline(this);
+						}
+						else {
+							this._errHandler.reportMatch(this);
+						    this.consume();
+						}
+						this.state = 571;
 						(localctx as BinaryOpContext)._right = this.expression(11);
 						}
 						break;
@@ -2731,13 +2763,13 @@ export default class CashScriptParser extends Parser {
 						localctx = new BinaryOpContext(this, new ExpressionContext(this, _parentctx, _parentState));
 						(localctx as BinaryOpContext)._left = _prevctx;
 						this.pushNewRecursionContext(localctx, _startState, CashScriptParser.RULE_expression);
-						this.state = 566;
+						this.state = 572;
 						if (!(this.precpred(this._ctx, 9))) {
 							throw this.createFailedPredicateException("this.precpred(this._ctx, 9)");
 						}
-						this.state = 567;
-						(localctx as BinaryOpContext)._op = this.match(CashScriptParser.T__64);
-						this.state = 568;
+						this.state = 573;
+						(localctx as BinaryOpContext)._op = this.match(CashScriptParser.T__66);
+						this.state = 574;
 						(localctx as BinaryOpContext)._right = this.expression(10);
 						}
 						break;
@@ -2746,13 +2778,13 @@ export default class CashScriptParser extends Parser {
 						localctx = new BinaryOpContext(this, new ExpressionContext(this, _parentctx, _parentState));
 						(localctx as BinaryOpContext)._left = _prevctx;
 						this.pushNewRecursionContext(localctx, _startState, CashScriptParser.RULE_expression);
-						this.state = 569;
+						this.state = 575;
 						if (!(this.precpred(this._ctx, 8))) {
 							throw this.createFailedPredicateException("this.precpred(this._ctx, 8)");
 						}
-						this.state = 570;
+						this.state = 576;
 						(localctx as BinaryOpContext)._op = this.match(CashScriptParser.T__3);
-						this.state = 571;
+						this.state = 577;
 						(localctx as BinaryOpContext)._right = this.expression(9);
 						}
 						break;
@@ -2761,13 +2793,13 @@ export default class CashScriptParser extends Parser {
 						localctx = new BinaryOpContext(this, new ExpressionContext(this, _parentctx, _parentState));
 						(localctx as BinaryOpContext)._left = _prevctx;
 						this.pushNewRecursionContext(localctx, _startState, CashScriptParser.RULE_expression);
-						this.state = 572;
+						this.state = 578;
 						if (!(this.precpred(this._ctx, 7))) {
 							throw this.createFailedPredicateException("this.precpred(this._ctx, 7)");
 						}
-						this.state = 573;
-						(localctx as BinaryOpContext)._op = this.match(CashScriptParser.T__65);
-						this.state = 574;
+						this.state = 579;
+						(localctx as BinaryOpContext)._op = this.match(CashScriptParser.T__67);
+						this.state = 580;
 						(localctx as BinaryOpContext)._right = this.expression(8);
 						}
 						break;
@@ -2776,13 +2808,13 @@ export default class CashScriptParser extends Parser {
 						localctx = new BinaryOpContext(this, new ExpressionContext(this, _parentctx, _parentState));
 						(localctx as BinaryOpContext)._left = _prevctx;
 						this.pushNewRecursionContext(localctx, _startState, CashScriptParser.RULE_expression);
-						this.state = 575;
+						this.state = 581;
 						if (!(this.precpred(this._ctx, 6))) {
 							throw this.createFailedPredicateException("this.precpred(this._ctx, 6)");
 						}
-						this.state = 576;
-						(localctx as BinaryOpContext)._op = this.match(CashScriptParser.T__66);
-						this.state = 577;
+						this.state = 582;
+						(localctx as BinaryOpContext)._op = this.match(CashScriptParser.T__68);
+						this.state = 583;
 						(localctx as BinaryOpContext)._right = this.expression(7);
 						}
 						break;
@@ -2791,13 +2823,13 @@ export default class CashScriptParser extends Parser {
 						localctx = new BinaryOpContext(this, new ExpressionContext(this, _parentctx, _parentState));
 						(localctx as BinaryOpContext)._left = _prevctx;
 						this.pushNewRecursionContext(localctx, _startState, CashScriptParser.RULE_expression);
-						this.state = 578;
+						this.state = 584;
 						if (!(this.precpred(this._ctx, 5))) {
 							throw this.createFailedPredicateException("this.precpred(this._ctx, 5)");
 						}
-						this.state = 579;
-						(localctx as BinaryOpContext)._op = this.match(CashScriptParser.T__67);
-						this.state = 580;
+						this.state = 585;
+						(localctx as BinaryOpContext)._op = this.match(CashScriptParser.T__69);
+						this.state = 586;
 						(localctx as BinaryOpContext)._right = this.expression(6);
 						}
 						break;
@@ -2805,30 +2837,30 @@ export default class CashScriptParser extends Parser {
 						{
 						localctx = new TupleIndexOpContext(this, new ExpressionContext(this, _parentctx, _parentState));
 						this.pushNewRecursionContext(localctx, _startState, CashScriptParser.RULE_expression);
-						this.state = 581;
+						this.state = 587;
 						if (!(this.precpred(this._ctx, 23))) {
 							throw this.createFailedPredicateException("this.precpred(this._ctx, 23)");
 						}
-						this.state = 582;
-						this.match(CashScriptParser.T__35);
-						this.state = 583;
+						this.state = 588;
+						this.match(CashScriptParser.T__37);
+						this.state = 589;
 						(localctx as TupleIndexOpContext)._index = this.match(CashScriptParser.NumberLiteral);
-						this.state = 584;
-						this.match(CashScriptParser.T__36);
+						this.state = 590;
+						this.match(CashScriptParser.T__38);
 						}
 						break;
 					case 12:
 						{
 						localctx = new UnaryOpContext(this, new ExpressionContext(this, _parentctx, _parentState));
 						this.pushNewRecursionContext(localctx, _startState, CashScriptParser.RULE_expression);
-						this.state = 585;
+						this.state = 591;
 						if (!(this.precpred(this._ctx, 20))) {
 							throw this.createFailedPredicateException("this.precpred(this._ctx, 20)");
 						}
-						this.state = 586;
+						this.state = 592;
 						(localctx as UnaryOpContext)._op = this._input.LT(1);
 						_la = this._input.LA(1);
-						if(!(_la===49 || _la===50)) {
+						if(!(_la===51 || _la===52)) {
 						    (localctx as UnaryOpContext)._op = this._errHandler.recoverInline(this);
 						}
 						else {
@@ -2842,17 +2874,17 @@ export default class CashScriptParser extends Parser {
 						localctx = new BinaryOpContext(this, new ExpressionContext(this, _parentctx, _parentState));
 						(localctx as BinaryOpContext)._left = _prevctx;
 						this.pushNewRecursionContext(localctx, _startState, CashScriptParser.RULE_expression);
-						this.state = 587;
+						this.state = 593;
 						if (!(this.precpred(this._ctx, 19))) {
 							throw this.createFailedPredicateException("this.precpred(this._ctx, 19)");
 						}
-						this.state = 588;
-						(localctx as BinaryOpContext)._op = this.match(CashScriptParser.T__50);
-						this.state = 589;
+						this.state = 594;
+						(localctx as BinaryOpContext)._op = this.match(CashScriptParser.T__52);
+						this.state = 595;
 						this.match(CashScriptParser.T__16);
-						this.state = 590;
+						this.state = 596;
 						(localctx as BinaryOpContext)._right = this.expression(0);
-						this.state = 591;
+						this.state = 597;
 						this.match(CashScriptParser.T__18);
 						}
 						break;
@@ -2861,21 +2893,21 @@ export default class CashScriptParser extends Parser {
 						localctx = new SliceContext(this, new ExpressionContext(this, _parentctx, _parentState));
 						(localctx as SliceContext)._element = _prevctx;
 						this.pushNewRecursionContext(localctx, _startState, CashScriptParser.RULE_expression);
-						this.state = 593;
+						this.state = 599;
 						if (!(this.precpred(this._ctx, 18))) {
 							throw this.createFailedPredicateException("this.precpred(this._ctx, 18)");
 						}
-						this.state = 594;
-						this.match(CashScriptParser.T__51);
-						this.state = 595;
+						this.state = 600;
+						this.match(CashScriptParser.T__53);
+						this.state = 601;
 						this.match(CashScriptParser.T__16);
-						this.state = 596;
+						this.state = 602;
 						(localctx as SliceContext)._start = this.expression(0);
-						this.state = 597;
+						this.state = 603;
 						this.match(CashScriptParser.T__17);
-						this.state = 598;
+						this.state = 604;
 						(localctx as SliceContext)._end = this.expression(0);
-						this.state = 599;
+						this.state = 605;
 						this.match(CashScriptParser.T__18);
 						}
 						break;
@@ -2883,47 +2915,47 @@ export default class CashScriptParser extends Parser {
 						{
 						localctx = new StructWithContext(this, new ExpressionContext(this, _parentctx, _parentState));
 						this.pushNewRecursionContext(localctx, _startState, CashScriptParser.RULE_expression);
-						this.state = 601;
+						this.state = 607;
 						if (!(this.precpred(this._ctx, 17))) {
 							throw this.createFailedPredicateException("this.precpred(this._ctx, 17)");
 						}
-						this.state = 602;
-						this.match(CashScriptParser.T__52);
-						this.state = 603;
+						this.state = 608;
+						this.match(CashScriptParser.T__54);
+						this.state = 609;
 						this.match(CashScriptParser.T__16);
-						this.state = 604;
+						this.state = 610;
 						this.match(CashScriptParser.T__12);
-						this.state = 616;
+						this.state = 622;
 						this._errHandler.sync(this);
 						_la = this._input.LA(1);
-						if (_la===86) {
+						if (_la===89) {
 							{
-							this.state = 605;
+							this.state = 611;
 							this.structFieldInit();
-							this.state = 610;
+							this.state = 616;
 							this._errHandler.sync(this);
 							_alt = this._interp.adaptivePredict(this._input, 54, this._ctx);
 							while (_alt !== 2 && _alt !== ATN.INVALID_ALT_NUMBER) {
 								if (_alt === 1) {
 									{
 									{
-									this.state = 606;
+									this.state = 612;
 									this.match(CashScriptParser.T__17);
-									this.state = 607;
+									this.state = 613;
 									this.structFieldInit();
 									}
 									}
 								}
-								this.state = 612;
+								this.state = 618;
 								this._errHandler.sync(this);
 								_alt = this._interp.adaptivePredict(this._input, 54, this._ctx);
 							}
-							this.state = 614;
+							this.state = 620;
 							this._errHandler.sync(this);
 							_la = this._input.LA(1);
 							if (_la===18) {
 								{
-								this.state = 613;
+								this.state = 619;
 								this.match(CashScriptParser.T__17);
 								}
 							}
@@ -2931,9 +2963,9 @@ export default class CashScriptParser extends Parser {
 							}
 						}
 
-						this.state = 618;
+						this.state = 624;
 						this.match(CashScriptParser.T__13);
-						this.state = 619;
+						this.state = 625;
 						this.match(CashScriptParser.T__18);
 						}
 						break;
@@ -2941,32 +2973,35 @@ export default class CashScriptParser extends Parser {
 						{
 						localctx = new FieldAccessContext(this, new ExpressionContext(this, _parentctx, _parentState));
 						this.pushNewRecursionContext(localctx, _startState, CashScriptParser.RULE_expression);
-						this.state = 620;
+						this.state = 626;
 						if (!(this.precpred(this._ctx, 16))) {
 							throw this.createFailedPredicateException("this.precpred(this._ctx, 16)");
 						}
-						this.state = 624;
+						this.state = 630;
 						this._errHandler.sync(this);
 						switch (this._input.LA(1)) {
-						case 54:
+						case 56:
 							{
-							this.state = 621;
-							this.match(CashScriptParser.T__53);
-							this.state = 622;
+							this.state = 627;
+							this.match(CashScriptParser.T__55);
+							this.state = 628;
 							this.match(CashScriptParser.Identifier);
 							}
 							break;
-						case 39:
-						case 40:
+						case 35:
+						case 36:
 						case 41:
 						case 42:
 						case 43:
+						case 44:
 						case 45:
-						case 46:
 						case 47:
 						case 48:
+						case 49:
+						case 50:
+						case 88:
 							{
-							this.state = 623;
+							this.state = 629;
 							this.memberToken();
 							}
 							break;
@@ -2978,7 +3013,7 @@ export default class CashScriptParser extends Parser {
 					}
 					}
 				}
-				this.state = 630;
+				this.state = 636;
 				this._errHandler.sync(this);
 				_alt = this._interp.adaptivePredict(this._input, 59, this._ctx);
 			}
@@ -3005,11 +3040,11 @@ export default class CashScriptParser extends Parser {
 		try {
 			this.enterOuterAlt(localctx, 1);
 			{
-			this.state = 631;
+			this.state = 637;
 			this.match(CashScriptParser.Identifier);
-			this.state = 632;
+			this.state = 638;
 			this.match(CashScriptParser.T__22);
-			this.state = 633;
+			this.state = 639;
 			this.expression(0);
 			}
 		}
@@ -3035,9 +3070,9 @@ export default class CashScriptParser extends Parser {
 		try {
 			this.enterOuterAlt(localctx, 1);
 			{
-			this.state = 635;
+			this.state = 641;
 			_la = this._input.LA(1);
-			if(!(((((_la - 39)) & ~0x1F) === 0 && ((1 << (_la - 39)) & 991) !== 0))) {
+			if(!(((((_la - 35)) & ~0x1F) === 0 && ((1 << (_la - 35)) & 63427) !== 0) || _la===88)) {
 			this._errHandler.recoverInline(this);
 			}
 			else {
@@ -3068,9 +3103,9 @@ export default class CashScriptParser extends Parser {
 		try {
 			this.enterOuterAlt(localctx, 1);
 			{
-			this.state = 637;
+			this.state = 643;
 			_la = this._input.LA(1);
-			if(!(_la===20 || _la===69)) {
+			if(!(_la===20 || _la===71)) {
 			this._errHandler.recoverInline(this);
 			}
 			else {
@@ -3098,41 +3133,41 @@ export default class CashScriptParser extends Parser {
 		let localctx: LiteralContext = new LiteralContext(this, this._ctx, this.state);
 		this.enterRule(localctx, 94, CashScriptParser.RULE_literal);
 		try {
-			this.state = 644;
+			this.state = 650;
 			this._errHandler.sync(this);
 			switch (this._input.LA(1)) {
-			case 71:
+			case 73:
 				this.enterOuterAlt(localctx, 1);
 				{
-				this.state = 639;
+				this.state = 645;
 				this.match(CashScriptParser.BooleanLiteral);
 				}
 				break;
-			case 73:
+			case 75:
 				this.enterOuterAlt(localctx, 2);
 				{
-				this.state = 640;
+				this.state = 646;
 				this.numberLiteral();
 				}
 				break;
-			case 80:
+			case 82:
 				this.enterOuterAlt(localctx, 3);
 				{
-				this.state = 641;
+				this.state = 647;
 				this.match(CashScriptParser.StringLiteral);
 				}
 				break;
-			case 81:
+			case 83:
 				this.enterOuterAlt(localctx, 4);
 				{
-				this.state = 642;
+				this.state = 648;
 				this.match(CashScriptParser.DateLiteral);
 				}
 				break;
-			case 82:
+			case 84:
 				this.enterOuterAlt(localctx, 5);
 				{
-				this.state = 643;
+				this.state = 649;
 				this.match(CashScriptParser.HexLiteral);
 				}
 				break;
@@ -3161,14 +3196,14 @@ export default class CashScriptParser extends Parser {
 		try {
 			this.enterOuterAlt(localctx, 1);
 			{
-			this.state = 646;
+			this.state = 652;
 			this.match(CashScriptParser.NumberLiteral);
-			this.state = 648;
+			this.state = 654;
 			this._errHandler.sync(this);
 			switch ( this._interp.adaptivePredict(this._input, 61, this._ctx) ) {
 			case 1:
 				{
-				this.state = 647;
+				this.state = 653;
 				this.match(CashScriptParser.NumberUnit);
 				}
 				break;
@@ -3197,9 +3232,9 @@ export default class CashScriptParser extends Parser {
 		try {
 			this.enterOuterAlt(localctx, 1);
 			{
-			this.state = 650;
+			this.state = 656;
 			_la = this._input.LA(1);
-			if(!(((((_la - 76)) & ~0x1F) === 0 && ((1 << (_la - 76)) & 1031) !== 0))) {
+			if(!(((((_la - 78)) & ~0x1F) === 0 && ((1 << (_la - 78)) & 2055) !== 0))) {
 			this._errHandler.recoverInline(this);
 			}
 			else {
@@ -3230,9 +3265,9 @@ export default class CashScriptParser extends Parser {
 		try {
 			this.enterOuterAlt(localctx, 1);
 			{
-			this.state = 652;
+			this.state = 658;
 			_la = this._input.LA(1);
-			if(!(((((_la - 76)) & ~0x1F) === 0 && ((1 << (_la - 76)) & 259) !== 0))) {
+			if(!(((((_la - 78)) & ~0x1F) === 0 && ((1 << (_la - 78)) & 259) !== 0))) {
 			this._errHandler.recoverInline(this);
 			}
 			else {
@@ -3301,7 +3336,7 @@ export default class CashScriptParser extends Parser {
 		return true;
 	}
 
-	public static readonly _serializedATN: number[] = [4,1,89,655,2,0,7,0,2,
+	public static readonly _serializedATN: number[] = [4,1,92,661,2,0,7,0,2,
 	1,7,1,2,2,7,2,2,3,7,3,2,4,7,4,2,5,7,5,2,6,7,6,2,7,7,7,2,8,7,8,2,9,7,9,2,
 	10,7,10,2,11,7,11,2,12,7,12,2,13,7,13,2,14,7,14,2,15,7,15,2,16,7,16,2,17,
 	7,17,2,18,7,18,2,19,7,19,2,20,7,20,2,21,7,21,2,22,7,22,2,23,7,23,2,24,7,
@@ -3342,104 +3377,105 @@ export default class CashScriptParser extends Parser {
 	43,3,43,492,8,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,5,43,502,8,43,
 	10,43,12,43,505,9,43,1,43,3,43,508,8,43,3,43,510,8,43,1,43,1,43,1,43,1,
 	43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,
-	1,43,1,43,1,43,1,43,1,43,1,43,5,43,536,8,43,10,43,12,43,539,9,43,1,43,3,
-	43,542,8,43,3,43,544,8,43,1,43,1,43,1,43,1,43,3,43,550,8,43,1,43,1,43,1,
+	1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,5,43,542,8,
+	43,10,43,12,43,545,9,43,1,43,3,43,548,8,43,3,43,550,8,43,1,43,1,43,1,43,
+	1,43,3,43,556,8,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,
 	43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,
 	1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,
 	43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,
-	1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,1,43,5,43,609,8,43,10,
-	43,12,43,612,9,43,1,43,3,43,615,8,43,3,43,617,8,43,1,43,1,43,1,43,1,43,
-	1,43,1,43,3,43,625,8,43,5,43,627,8,43,10,43,12,43,630,9,43,1,44,1,44,1,
-	44,1,44,1,45,1,45,1,46,1,46,1,47,1,47,1,47,1,47,1,47,3,47,645,8,47,1,48,
-	1,48,3,48,649,8,48,1,49,1,49,1,50,1,50,1,50,0,1,86,51,0,2,4,6,8,10,12,14,
-	16,18,20,22,24,26,28,30,32,34,36,38,40,42,44,46,48,50,52,54,56,58,60,62,
-	64,66,68,70,72,74,76,78,80,82,84,86,88,90,92,94,96,98,100,0,15,1,0,4,10,
-	2,0,10,10,24,25,1,0,26,27,1,0,39,43,2,0,39,43,45,48,2,0,5,5,55,56,1,0,57,
-	59,2,0,56,56,60,60,1,0,61,62,1,0,6,9,1,0,63,64,1,0,49,50,2,0,20,20,69,69,
-	2,0,76,78,86,86,2,0,76,77,84,84,702,0,105,1,0,0,0,2,122,1,0,0,0,4,127,1,
-	0,0,0,6,129,1,0,0,0,8,134,1,0,0,0,10,138,1,0,0,0,12,140,1,0,0,0,14,148,
-	1,0,0,0,16,150,1,0,0,0,18,161,1,0,0,0,20,165,1,0,0,0,22,184,1,0,0,0,24,
-	191,1,0,0,0,26,203,1,0,0,0,28,208,1,0,0,0,30,217,1,0,0,0,32,233,1,0,0,0,
-	34,251,1,0,0,0,36,257,1,0,0,0,38,268,1,0,0,0,40,270,1,0,0,0,42,272,1,0,
-	0,0,44,283,1,0,0,0,46,285,1,0,0,0,48,318,1,0,0,0,50,330,1,0,0,0,52,332,
-	1,0,0,0,54,367,1,0,0,0,56,374,1,0,0,0,58,376,1,0,0,0,60,387,1,0,0,0,62,
-	396,1,0,0,0,64,399,1,0,0,0,66,411,1,0,0,0,68,413,1,0,0,0,70,421,1,0,0,0,
-	72,427,1,0,0,0,74,439,1,0,0,0,76,441,1,0,0,0,78,445,1,0,0,0,80,447,1,0,
-	0,0,82,463,1,0,0,0,84,466,1,0,0,0,86,549,1,0,0,0,88,631,1,0,0,0,90,635,
-	1,0,0,0,92,637,1,0,0,0,94,644,1,0,0,0,96,646,1,0,0,0,98,650,1,0,0,0,100,
-	652,1,0,0,0,102,104,3,2,1,0,103,102,1,0,0,0,104,107,1,0,0,0,105,103,1,0,
-	0,0,105,106,1,0,0,0,106,111,1,0,0,0,107,105,1,0,0,0,108,110,3,12,6,0,109,
-	108,1,0,0,0,110,113,1,0,0,0,111,109,1,0,0,0,111,112,1,0,0,0,112,117,1,0,
-	0,0,113,111,1,0,0,0,114,116,3,14,7,0,115,114,1,0,0,0,116,119,1,0,0,0,117,
-	115,1,0,0,0,117,118,1,0,0,0,118,120,1,0,0,0,119,117,1,0,0,0,120,121,5,0,
-	0,1,121,1,1,0,0,0,122,123,5,1,0,0,123,124,3,4,2,0,124,125,3,6,3,0,125,126,
-	5,2,0,0,126,3,1,0,0,0,127,128,5,3,0,0,128,5,1,0,0,0,129,131,3,8,4,0,130,
-	132,3,8,4,0,131,130,1,0,0,0,131,132,1,0,0,0,132,7,1,0,0,0,133,135,3,10,
-	5,0,134,133,1,0,0,0,134,135,1,0,0,0,135,136,1,0,0,0,136,137,5,70,0,0,137,
-	9,1,0,0,0,138,139,7,0,0,0,139,11,1,0,0,0,140,141,5,11,0,0,141,142,5,80,
-	0,0,142,143,5,2,0,0,143,13,1,0,0,0,144,149,3,20,10,0,145,149,3,22,11,0,
-	146,149,3,16,8,0,147,149,3,24,12,0,148,144,1,0,0,0,148,145,1,0,0,0,148,
-	146,1,0,0,0,148,147,1,0,0,0,149,15,1,0,0,0,150,151,5,12,0,0,151,152,5,86,
-	0,0,152,156,5,13,0,0,153,155,3,18,9,0,154,153,1,0,0,0,155,158,1,0,0,0,156,
-	154,1,0,0,0,156,157,1,0,0,0,157,159,1,0,0,0,158,156,1,0,0,0,159,160,5,14,
-	0,0,160,17,1,0,0,0,161,162,3,98,49,0,162,163,5,86,0,0,163,164,5,2,0,0,164,
-	19,1,0,0,0,165,166,5,15,0,0,166,167,5,86,0,0,167,180,3,30,15,0,168,169,
-	5,16,0,0,169,170,5,17,0,0,170,175,3,98,49,0,171,172,5,18,0,0,172,174,3,
-	98,49,0,173,171,1,0,0,0,174,177,1,0,0,0,175,173,1,0,0,0,175,176,1,0,0,0,
-	176,178,1,0,0,0,177,175,1,0,0,0,178,179,5,19,0,0,179,181,1,0,0,0,180,168,
-	1,0,0,0,180,181,1,0,0,0,181,182,1,0,0,0,182,183,3,28,14,0,183,21,1,0,0,
-	0,184,185,3,98,49,0,185,186,5,20,0,0,186,187,5,86,0,0,187,188,5,10,0,0,
-	188,189,3,86,43,0,189,190,5,2,0,0,190,23,1,0,0,0,191,192,5,21,0,0,192,193,
-	5,86,0,0,193,194,3,30,15,0,194,198,5,13,0,0,195,197,3,26,13,0,196,195,1,
-	0,0,0,197,200,1,0,0,0,198,196,1,0,0,0,198,199,1,0,0,0,199,201,1,0,0,0,200,
-	198,1,0,0,0,201,202,5,14,0,0,202,25,1,0,0,0,203,204,5,15,0,0,204,205,5,
-	86,0,0,205,206,3,30,15,0,206,207,3,28,14,0,207,27,1,0,0,0,208,212,5,13,
-	0,0,209,211,3,36,18,0,210,209,1,0,0,0,211,214,1,0,0,0,212,210,1,0,0,0,212,
-	213,1,0,0,0,213,215,1,0,0,0,214,212,1,0,0,0,215,216,5,14,0,0,216,29,1,0,
-	0,0,217,229,5,17,0,0,218,223,3,32,16,0,219,220,5,18,0,0,220,222,3,32,16,
-	0,221,219,1,0,0,0,222,225,1,0,0,0,223,221,1,0,0,0,223,224,1,0,0,0,224,227,
-	1,0,0,0,225,223,1,0,0,0,226,228,5,18,0,0,227,226,1,0,0,0,227,228,1,0,0,
-	0,228,230,1,0,0,0,229,218,1,0,0,0,229,230,1,0,0,0,230,231,1,0,0,0,231,232,
-	5,19,0,0,232,31,1,0,0,0,233,237,3,98,49,0,234,236,3,92,46,0,235,234,1,0,
-	0,0,236,239,1,0,0,0,237,235,1,0,0,0,237,238,1,0,0,0,238,240,1,0,0,0,239,
-	237,1,0,0,0,240,241,5,86,0,0,241,33,1,0,0,0,242,246,5,13,0,0,243,245,3,
-	36,18,0,244,243,1,0,0,0,245,248,1,0,0,0,246,244,1,0,0,0,246,247,1,0,0,0,
-	247,249,1,0,0,0,248,246,1,0,0,0,249,252,5,14,0,0,250,252,3,36,18,0,251,
-	242,1,0,0,0,251,250,1,0,0,0,252,35,1,0,0,0,253,258,3,44,22,0,254,255,3,
-	38,19,0,255,256,5,2,0,0,256,258,1,0,0,0,257,253,1,0,0,0,257,254,1,0,0,0,
-	258,37,1,0,0,0,259,269,3,46,23,0,260,269,3,48,24,0,261,269,3,52,26,0,262,
-	269,3,56,28,0,263,269,3,58,29,0,264,269,3,60,30,0,265,269,3,40,20,0,266,
-	269,3,62,31,0,267,269,3,42,21,0,268,259,1,0,0,0,268,260,1,0,0,0,268,261,
-	1,0,0,0,268,262,1,0,0,0,268,263,1,0,0,0,268,264,1,0,0,0,268,265,1,0,0,0,
-	268,266,1,0,0,0,268,267,1,0,0,0,269,39,1,0,0,0,270,271,3,82,41,0,271,41,
-	1,0,0,0,272,273,5,22,0,0,273,278,3,86,43,0,274,275,5,18,0,0,275,277,3,86,
-	43,0,276,274,1,0,0,0,277,280,1,0,0,0,278,276,1,0,0,0,278,279,1,0,0,0,279,
-	43,1,0,0,0,280,278,1,0,0,0,281,284,3,64,32,0,282,284,3,66,33,0,283,281,
-	1,0,0,0,283,282,1,0,0,0,284,45,1,0,0,0,285,289,3,98,49,0,286,288,3,92,46,
-	0,287,286,1,0,0,0,288,291,1,0,0,0,289,287,1,0,0,0,289,290,1,0,0,0,290,292,
-	1,0,0,0,291,289,1,0,0,0,292,293,5,86,0,0,293,294,5,10,0,0,294,295,3,86,
-	43,0,295,47,1,0,0,0,296,299,3,50,25,0,297,298,5,18,0,0,298,300,3,50,25,
-	0,299,297,1,0,0,0,300,301,1,0,0,0,301,299,1,0,0,0,301,302,1,0,0,0,302,303,
-	1,0,0,0,303,304,5,10,0,0,304,305,3,86,43,0,305,319,1,0,0,0,306,307,5,17,
-	0,0,307,310,3,50,25,0,308,309,5,18,0,0,309,311,3,50,25,0,310,308,1,0,0,
-	0,311,312,1,0,0,0,312,310,1,0,0,0,312,313,1,0,0,0,313,314,1,0,0,0,314,315,
-	5,19,0,0,315,316,5,10,0,0,316,317,3,86,43,0,317,319,1,0,0,0,318,296,1,0,
-	0,0,318,306,1,0,0,0,319,49,1,0,0,0,320,324,3,98,49,0,321,323,3,92,46,0,
-	322,321,1,0,0,0,323,326,1,0,0,0,324,322,1,0,0,0,324,325,1,0,0,0,325,327,
-	1,0,0,0,326,324,1,0,0,0,327,328,5,86,0,0,328,331,1,0,0,0,329,331,5,86,0,
-	0,330,320,1,0,0,0,330,329,1,0,0,0,331,51,1,0,0,0,332,333,5,86,0,0,333,345,
-	5,13,0,0,334,339,3,54,27,0,335,336,5,18,0,0,336,338,3,54,27,0,337,335,1,
-	0,0,0,338,341,1,0,0,0,339,337,1,0,0,0,339,340,1,0,0,0,340,343,1,0,0,0,341,
-	339,1,0,0,0,342,344,5,18,0,0,343,342,1,0,0,0,343,344,1,0,0,0,344,346,1,
-	0,0,0,345,334,1,0,0,0,345,346,1,0,0,0,346,347,1,0,0,0,347,348,5,14,0,0,
-	348,349,5,10,0,0,349,350,3,86,43,0,350,53,1,0,0,0,351,353,3,92,46,0,352,
-	351,1,0,0,0,353,356,1,0,0,0,354,352,1,0,0,0,354,355,1,0,0,0,355,357,1,0,
-	0,0,356,354,1,0,0,0,357,368,5,86,0,0,358,359,5,86,0,0,359,363,5,23,0,0,
-	360,362,3,92,46,0,361,360,1,0,0,0,362,365,1,0,0,0,363,361,1,0,0,0,363,364,
-	1,0,0,0,364,366,1,0,0,0,365,363,1,0,0,0,366,368,5,86,0,0,367,354,1,0,0,
-	0,367,358,1,0,0,0,368,55,1,0,0,0,369,370,5,86,0,0,370,371,7,1,0,0,371,375,
-	3,86,43,0,372,373,5,86,0,0,373,375,7,2,0,0,374,369,1,0,0,0,374,372,1,0,
-	0,0,375,57,1,0,0,0,376,377,5,28,0,0,377,378,5,17,0,0,378,379,5,83,0,0,379,
+	1,43,1,43,1,43,5,43,615,8,43,10,43,12,43,618,9,43,1,43,3,43,621,8,43,3,
+	43,623,8,43,1,43,1,43,1,43,1,43,1,43,1,43,3,43,631,8,43,5,43,633,8,43,10,
+	43,12,43,636,9,43,1,44,1,44,1,44,1,44,1,45,1,45,1,46,1,46,1,47,1,47,1,47,
+	1,47,1,47,3,47,651,8,47,1,48,1,48,3,48,655,8,48,1,49,1,49,1,50,1,50,1,50,
+	0,1,86,51,0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,36,38,40,42,
+	44,46,48,50,52,54,56,58,60,62,64,66,68,70,72,74,76,78,80,82,84,86,88,90,
+	92,94,96,98,100,0,16,1,0,4,10,2,0,10,10,24,25,1,0,26,27,1,0,41,45,2,0,41,
+	45,47,50,2,0,5,5,57,58,1,0,59,61,2,0,58,58,62,62,1,0,63,64,1,0,6,9,1,0,
+	65,66,1,0,51,52,4,0,35,36,41,45,47,50,88,88,2,0,20,20,71,71,2,0,78,80,89,
+	89,2,0,78,79,86,86,710,0,105,1,0,0,0,2,122,1,0,0,0,4,127,1,0,0,0,6,129,
+	1,0,0,0,8,134,1,0,0,0,10,138,1,0,0,0,12,140,1,0,0,0,14,148,1,0,0,0,16,150,
+	1,0,0,0,18,161,1,0,0,0,20,165,1,0,0,0,22,184,1,0,0,0,24,191,1,0,0,0,26,
+	203,1,0,0,0,28,208,1,0,0,0,30,217,1,0,0,0,32,233,1,0,0,0,34,251,1,0,0,0,
+	36,257,1,0,0,0,38,268,1,0,0,0,40,270,1,0,0,0,42,272,1,0,0,0,44,283,1,0,
+	0,0,46,285,1,0,0,0,48,318,1,0,0,0,50,330,1,0,0,0,52,332,1,0,0,0,54,367,
+	1,0,0,0,56,374,1,0,0,0,58,376,1,0,0,0,60,387,1,0,0,0,62,396,1,0,0,0,64,
+	399,1,0,0,0,66,411,1,0,0,0,68,413,1,0,0,0,70,421,1,0,0,0,72,427,1,0,0,0,
+	74,439,1,0,0,0,76,441,1,0,0,0,78,445,1,0,0,0,80,447,1,0,0,0,82,463,1,0,
+	0,0,84,466,1,0,0,0,86,555,1,0,0,0,88,637,1,0,0,0,90,641,1,0,0,0,92,643,
+	1,0,0,0,94,650,1,0,0,0,96,652,1,0,0,0,98,656,1,0,0,0,100,658,1,0,0,0,102,
+	104,3,2,1,0,103,102,1,0,0,0,104,107,1,0,0,0,105,103,1,0,0,0,105,106,1,0,
+	0,0,106,111,1,0,0,0,107,105,1,0,0,0,108,110,3,12,6,0,109,108,1,0,0,0,110,
+	113,1,0,0,0,111,109,1,0,0,0,111,112,1,0,0,0,112,117,1,0,0,0,113,111,1,0,
+	0,0,114,116,3,14,7,0,115,114,1,0,0,0,116,119,1,0,0,0,117,115,1,0,0,0,117,
+	118,1,0,0,0,118,120,1,0,0,0,119,117,1,0,0,0,120,121,5,0,0,1,121,1,1,0,0,
+	0,122,123,5,1,0,0,123,124,3,4,2,0,124,125,3,6,3,0,125,126,5,2,0,0,126,3,
+	1,0,0,0,127,128,5,3,0,0,128,5,1,0,0,0,129,131,3,8,4,0,130,132,3,8,4,0,131,
+	130,1,0,0,0,131,132,1,0,0,0,132,7,1,0,0,0,133,135,3,10,5,0,134,133,1,0,
+	0,0,134,135,1,0,0,0,135,136,1,0,0,0,136,137,5,72,0,0,137,9,1,0,0,0,138,
+	139,7,0,0,0,139,11,1,0,0,0,140,141,5,11,0,0,141,142,5,82,0,0,142,143,5,
+	2,0,0,143,13,1,0,0,0,144,149,3,20,10,0,145,149,3,22,11,0,146,149,3,16,8,
+	0,147,149,3,24,12,0,148,144,1,0,0,0,148,145,1,0,0,0,148,146,1,0,0,0,148,
+	147,1,0,0,0,149,15,1,0,0,0,150,151,5,12,0,0,151,152,5,89,0,0,152,156,5,
+	13,0,0,153,155,3,18,9,0,154,153,1,0,0,0,155,158,1,0,0,0,156,154,1,0,0,0,
+	156,157,1,0,0,0,157,159,1,0,0,0,158,156,1,0,0,0,159,160,5,14,0,0,160,17,
+	1,0,0,0,161,162,3,98,49,0,162,163,5,89,0,0,163,164,5,2,0,0,164,19,1,0,0,
+	0,165,166,5,15,0,0,166,167,5,89,0,0,167,180,3,30,15,0,168,169,5,16,0,0,
+	169,170,5,17,0,0,170,175,3,98,49,0,171,172,5,18,0,0,172,174,3,98,49,0,173,
+	171,1,0,0,0,174,177,1,0,0,0,175,173,1,0,0,0,175,176,1,0,0,0,176,178,1,0,
+	0,0,177,175,1,0,0,0,178,179,5,19,0,0,179,181,1,0,0,0,180,168,1,0,0,0,180,
+	181,1,0,0,0,181,182,1,0,0,0,182,183,3,28,14,0,183,21,1,0,0,0,184,185,3,
+	98,49,0,185,186,5,20,0,0,186,187,5,89,0,0,187,188,5,10,0,0,188,189,3,86,
+	43,0,189,190,5,2,0,0,190,23,1,0,0,0,191,192,5,21,0,0,192,193,5,89,0,0,193,
+	194,3,30,15,0,194,198,5,13,0,0,195,197,3,26,13,0,196,195,1,0,0,0,197,200,
+	1,0,0,0,198,196,1,0,0,0,198,199,1,0,0,0,199,201,1,0,0,0,200,198,1,0,0,0,
+	201,202,5,14,0,0,202,25,1,0,0,0,203,204,5,15,0,0,204,205,5,89,0,0,205,206,
+	3,30,15,0,206,207,3,28,14,0,207,27,1,0,0,0,208,212,5,13,0,0,209,211,3,36,
+	18,0,210,209,1,0,0,0,211,214,1,0,0,0,212,210,1,0,0,0,212,213,1,0,0,0,213,
+	215,1,0,0,0,214,212,1,0,0,0,215,216,5,14,0,0,216,29,1,0,0,0,217,229,5,17,
+	0,0,218,223,3,32,16,0,219,220,5,18,0,0,220,222,3,32,16,0,221,219,1,0,0,
+	0,222,225,1,0,0,0,223,221,1,0,0,0,223,224,1,0,0,0,224,227,1,0,0,0,225,223,
+	1,0,0,0,226,228,5,18,0,0,227,226,1,0,0,0,227,228,1,0,0,0,228,230,1,0,0,
+	0,229,218,1,0,0,0,229,230,1,0,0,0,230,231,1,0,0,0,231,232,5,19,0,0,232,
+	31,1,0,0,0,233,237,3,98,49,0,234,236,3,92,46,0,235,234,1,0,0,0,236,239,
+	1,0,0,0,237,235,1,0,0,0,237,238,1,0,0,0,238,240,1,0,0,0,239,237,1,0,0,0,
+	240,241,5,89,0,0,241,33,1,0,0,0,242,246,5,13,0,0,243,245,3,36,18,0,244,
+	243,1,0,0,0,245,248,1,0,0,0,246,244,1,0,0,0,246,247,1,0,0,0,247,249,1,0,
+	0,0,248,246,1,0,0,0,249,252,5,14,0,0,250,252,3,36,18,0,251,242,1,0,0,0,
+	251,250,1,0,0,0,252,35,1,0,0,0,253,258,3,44,22,0,254,255,3,38,19,0,255,
+	256,5,2,0,0,256,258,1,0,0,0,257,253,1,0,0,0,257,254,1,0,0,0,258,37,1,0,
+	0,0,259,269,3,46,23,0,260,269,3,48,24,0,261,269,3,52,26,0,262,269,3,56,
+	28,0,263,269,3,58,29,0,264,269,3,60,30,0,265,269,3,40,20,0,266,269,3,62,
+	31,0,267,269,3,42,21,0,268,259,1,0,0,0,268,260,1,0,0,0,268,261,1,0,0,0,
+	268,262,1,0,0,0,268,263,1,0,0,0,268,264,1,0,0,0,268,265,1,0,0,0,268,266,
+	1,0,0,0,268,267,1,0,0,0,269,39,1,0,0,0,270,271,3,82,41,0,271,41,1,0,0,0,
+	272,273,5,22,0,0,273,278,3,86,43,0,274,275,5,18,0,0,275,277,3,86,43,0,276,
+	274,1,0,0,0,277,280,1,0,0,0,278,276,1,0,0,0,278,279,1,0,0,0,279,43,1,0,
+	0,0,280,278,1,0,0,0,281,284,3,64,32,0,282,284,3,66,33,0,283,281,1,0,0,0,
+	283,282,1,0,0,0,284,45,1,0,0,0,285,289,3,98,49,0,286,288,3,92,46,0,287,
+	286,1,0,0,0,288,291,1,0,0,0,289,287,1,0,0,0,289,290,1,0,0,0,290,292,1,0,
+	0,0,291,289,1,0,0,0,292,293,5,89,0,0,293,294,5,10,0,0,294,295,3,86,43,0,
+	295,47,1,0,0,0,296,299,3,50,25,0,297,298,5,18,0,0,298,300,3,50,25,0,299,
+	297,1,0,0,0,300,301,1,0,0,0,301,299,1,0,0,0,301,302,1,0,0,0,302,303,1,0,
+	0,0,303,304,5,10,0,0,304,305,3,86,43,0,305,319,1,0,0,0,306,307,5,17,0,0,
+	307,310,3,50,25,0,308,309,5,18,0,0,309,311,3,50,25,0,310,308,1,0,0,0,311,
+	312,1,0,0,0,312,310,1,0,0,0,312,313,1,0,0,0,313,314,1,0,0,0,314,315,5,19,
+	0,0,315,316,5,10,0,0,316,317,3,86,43,0,317,319,1,0,0,0,318,296,1,0,0,0,
+	318,306,1,0,0,0,319,49,1,0,0,0,320,324,3,98,49,0,321,323,3,92,46,0,322,
+	321,1,0,0,0,323,326,1,0,0,0,324,322,1,0,0,0,324,325,1,0,0,0,325,327,1,0,
+	0,0,326,324,1,0,0,0,327,328,5,89,0,0,328,331,1,0,0,0,329,331,5,89,0,0,330,
+	320,1,0,0,0,330,329,1,0,0,0,331,51,1,0,0,0,332,333,5,89,0,0,333,345,5,13,
+	0,0,334,339,3,54,27,0,335,336,5,18,0,0,336,338,3,54,27,0,337,335,1,0,0,
+	0,338,341,1,0,0,0,339,337,1,0,0,0,339,340,1,0,0,0,340,343,1,0,0,0,341,339,
+	1,0,0,0,342,344,5,18,0,0,343,342,1,0,0,0,343,344,1,0,0,0,344,346,1,0,0,
+	0,345,334,1,0,0,0,345,346,1,0,0,0,346,347,1,0,0,0,347,348,5,14,0,0,348,
+	349,5,10,0,0,349,350,3,86,43,0,350,53,1,0,0,0,351,353,3,92,46,0,352,351,
+	1,0,0,0,353,356,1,0,0,0,354,352,1,0,0,0,354,355,1,0,0,0,355,357,1,0,0,0,
+	356,354,1,0,0,0,357,368,5,89,0,0,358,359,5,89,0,0,359,363,5,23,0,0,360,
+	362,3,92,46,0,361,360,1,0,0,0,362,365,1,0,0,0,363,361,1,0,0,0,363,364,1,
+	0,0,0,364,366,1,0,0,0,365,363,1,0,0,0,366,368,5,89,0,0,367,354,1,0,0,0,
+	367,358,1,0,0,0,368,55,1,0,0,0,369,370,5,89,0,0,370,371,7,1,0,0,371,375,
+	3,86,43,0,372,373,5,89,0,0,373,375,7,2,0,0,374,369,1,0,0,0,374,372,1,0,
+	0,0,375,57,1,0,0,0,376,377,5,28,0,0,377,378,5,17,0,0,378,379,5,85,0,0,379,
 	380,5,6,0,0,380,383,3,86,43,0,381,382,5,18,0,0,382,384,3,76,38,0,383,381,
 	1,0,0,0,383,384,1,0,0,0,384,385,1,0,0,0,385,386,5,19,0,0,386,59,1,0,0,0,
 	387,388,5,28,0,0,388,389,5,17,0,0,389,392,3,86,43,0,390,391,5,18,0,0,391,
@@ -3455,71 +3491,73 @@ export default class CashScriptParser extends Parser {
 	0,426,71,1,0,0,0,427,428,5,34,0,0,428,429,5,17,0,0,429,430,3,74,37,0,430,
 	431,5,2,0,0,431,432,3,86,43,0,432,433,5,2,0,0,433,434,3,56,28,0,434,435,
 	5,19,0,0,435,436,3,34,17,0,436,73,1,0,0,0,437,440,3,46,23,0,438,440,3,56,
-	28,0,439,437,1,0,0,0,439,438,1,0,0,0,440,75,1,0,0,0,441,442,5,80,0,0,442,
-	77,1,0,0,0,443,446,5,86,0,0,444,446,3,94,47,0,445,443,1,0,0,0,445,444,1,
+	28,0,439,437,1,0,0,0,439,438,1,0,0,0,440,75,1,0,0,0,441,442,5,82,0,0,442,
+	77,1,0,0,0,443,446,5,89,0,0,444,446,3,94,47,0,445,443,1,0,0,0,445,444,1,
 	0,0,0,446,79,1,0,0,0,447,459,5,17,0,0,448,453,3,78,39,0,449,450,5,18,0,
 	0,450,452,3,78,39,0,451,449,1,0,0,0,452,455,1,0,0,0,453,451,1,0,0,0,453,
 	454,1,0,0,0,454,457,1,0,0,0,455,453,1,0,0,0,456,458,5,18,0,0,457,456,1,
 	0,0,0,457,458,1,0,0,0,458,460,1,0,0,0,459,448,1,0,0,0,459,460,1,0,0,0,460,
-	461,1,0,0,0,461,462,5,19,0,0,462,81,1,0,0,0,463,464,5,86,0,0,464,465,3,
+	461,1,0,0,0,461,462,5,19,0,0,462,81,1,0,0,0,463,464,5,89,0,0,464,465,3,
 	84,42,0,465,83,1,0,0,0,466,478,5,17,0,0,467,472,3,86,43,0,468,469,5,18,
 	0,0,469,471,3,86,43,0,470,468,1,0,0,0,471,474,1,0,0,0,472,470,1,0,0,0,472,
 	473,1,0,0,0,473,476,1,0,0,0,474,472,1,0,0,0,475,477,5,18,0,0,476,475,1,
 	0,0,0,476,477,1,0,0,0,477,479,1,0,0,0,478,467,1,0,0,0,478,479,1,0,0,0,479,
 	480,1,0,0,0,480,481,5,19,0,0,481,85,1,0,0,0,482,483,6,43,-1,0,483,484,5,
-	17,0,0,484,485,3,86,43,0,485,486,5,19,0,0,486,550,1,0,0,0,487,488,3,100,
+	17,0,0,484,485,3,86,43,0,485,486,5,19,0,0,486,556,1,0,0,0,487,488,3,100,
 	50,0,488,489,5,17,0,0,489,491,3,86,43,0,490,492,5,18,0,0,491,490,1,0,0,
-	0,491,492,1,0,0,0,492,493,1,0,0,0,493,494,5,19,0,0,494,550,1,0,0,0,495,
-	496,5,86,0,0,496,497,5,17,0,0,497,509,5,13,0,0,498,503,3,88,44,0,499,500,
+	0,491,492,1,0,0,0,492,493,1,0,0,0,493,494,5,19,0,0,494,556,1,0,0,0,495,
+	496,5,89,0,0,496,497,5,17,0,0,497,509,5,13,0,0,498,503,3,88,44,0,499,500,
 	5,18,0,0,500,502,3,88,44,0,501,499,1,0,0,0,502,505,1,0,0,0,503,501,1,0,
 	0,0,503,504,1,0,0,0,504,507,1,0,0,0,505,503,1,0,0,0,506,508,5,18,0,0,507,
 	506,1,0,0,0,507,508,1,0,0,0,508,510,1,0,0,0,509,498,1,0,0,0,509,510,1,0,
-	0,0,510,511,1,0,0,0,511,512,5,14,0,0,512,550,5,19,0,0,513,550,3,82,41,0,
-	514,515,5,35,0,0,515,516,5,86,0,0,516,550,3,84,42,0,517,518,5,38,0,0,518,
-	519,5,36,0,0,519,520,3,86,43,0,520,521,5,37,0,0,521,522,7,3,0,0,522,550,
-	1,0,0,0,523,524,5,44,0,0,524,525,5,36,0,0,525,526,3,86,43,0,526,527,5,37,
-	0,0,527,528,7,4,0,0,528,550,1,0,0,0,529,530,7,5,0,0,530,550,3,86,43,15,
-	531,543,5,36,0,0,532,537,3,86,43,0,533,534,5,18,0,0,534,536,3,86,43,0,535,
-	533,1,0,0,0,536,539,1,0,0,0,537,535,1,0,0,0,537,538,1,0,0,0,538,541,1,0,
-	0,0,539,537,1,0,0,0,540,542,5,18,0,0,541,540,1,0,0,0,541,542,1,0,0,0,542,
-	544,1,0,0,0,543,532,1,0,0,0,543,544,1,0,0,0,544,545,1,0,0,0,545,550,5,37,
-	0,0,546,550,5,85,0,0,547,550,5,86,0,0,548,550,3,94,47,0,549,482,1,0,0,0,
-	549,487,1,0,0,0,549,495,1,0,0,0,549,513,1,0,0,0,549,514,1,0,0,0,549,517,
-	1,0,0,0,549,523,1,0,0,0,549,529,1,0,0,0,549,531,1,0,0,0,549,546,1,0,0,0,
-	549,547,1,0,0,0,549,548,1,0,0,0,550,628,1,0,0,0,551,552,10,14,0,0,552,553,
-	7,6,0,0,553,627,3,86,43,15,554,555,10,13,0,0,555,556,7,7,0,0,556,627,3,
-	86,43,14,557,558,10,12,0,0,558,559,7,8,0,0,559,627,3,86,43,13,560,561,10,
-	11,0,0,561,562,7,9,0,0,562,627,3,86,43,12,563,564,10,10,0,0,564,565,7,10,
-	0,0,565,627,3,86,43,11,566,567,10,9,0,0,567,568,5,65,0,0,568,627,3,86,43,
-	10,569,570,10,8,0,0,570,571,5,4,0,0,571,627,3,86,43,9,572,573,10,7,0,0,
-	573,574,5,66,0,0,574,627,3,86,43,8,575,576,10,6,0,0,576,577,5,67,0,0,577,
-	627,3,86,43,7,578,579,10,5,0,0,579,580,5,68,0,0,580,627,3,86,43,6,581,582,
-	10,23,0,0,582,583,5,36,0,0,583,584,5,73,0,0,584,627,5,37,0,0,585,586,10,
-	20,0,0,586,627,7,11,0,0,587,588,10,19,0,0,588,589,5,51,0,0,589,590,5,17,
-	0,0,590,591,3,86,43,0,591,592,5,19,0,0,592,627,1,0,0,0,593,594,10,18,0,
-	0,594,595,5,52,0,0,595,596,5,17,0,0,596,597,3,86,43,0,597,598,5,18,0,0,
-	598,599,3,86,43,0,599,600,5,19,0,0,600,627,1,0,0,0,601,602,10,17,0,0,602,
-	603,5,53,0,0,603,604,5,17,0,0,604,616,5,13,0,0,605,610,3,88,44,0,606,607,
-	5,18,0,0,607,609,3,88,44,0,608,606,1,0,0,0,609,612,1,0,0,0,610,608,1,0,
-	0,0,610,611,1,0,0,0,611,614,1,0,0,0,612,610,1,0,0,0,613,615,5,18,0,0,614,
-	613,1,0,0,0,614,615,1,0,0,0,615,617,1,0,0,0,616,605,1,0,0,0,616,617,1,0,
-	0,0,617,618,1,0,0,0,618,619,5,14,0,0,619,627,5,19,0,0,620,624,10,16,0,0,
-	621,622,5,54,0,0,622,625,5,86,0,0,623,625,3,90,45,0,624,621,1,0,0,0,624,
-	623,1,0,0,0,625,627,1,0,0,0,626,551,1,0,0,0,626,554,1,0,0,0,626,557,1,0,
-	0,0,626,560,1,0,0,0,626,563,1,0,0,0,626,566,1,0,0,0,626,569,1,0,0,0,626,
-	572,1,0,0,0,626,575,1,0,0,0,626,578,1,0,0,0,626,581,1,0,0,0,626,585,1,0,
-	0,0,626,587,1,0,0,0,626,593,1,0,0,0,626,601,1,0,0,0,626,620,1,0,0,0,627,
-	630,1,0,0,0,628,626,1,0,0,0,628,629,1,0,0,0,629,87,1,0,0,0,630,628,1,0,
-	0,0,631,632,5,86,0,0,632,633,5,23,0,0,633,634,3,86,43,0,634,89,1,0,0,0,
-	635,636,7,4,0,0,636,91,1,0,0,0,637,638,7,12,0,0,638,93,1,0,0,0,639,645,
-	5,71,0,0,640,645,3,96,48,0,641,645,5,80,0,0,642,645,5,81,0,0,643,645,5,
-	82,0,0,644,639,1,0,0,0,644,640,1,0,0,0,644,641,1,0,0,0,644,642,1,0,0,0,
-	644,643,1,0,0,0,645,95,1,0,0,0,646,648,5,73,0,0,647,649,5,72,0,0,648,647,
-	1,0,0,0,648,649,1,0,0,0,649,97,1,0,0,0,650,651,7,13,0,0,651,99,1,0,0,0,
-	652,653,7,14,0,0,653,101,1,0,0,0,62,105,111,117,131,134,148,156,175,180,
+	0,0,510,511,1,0,0,0,511,512,5,14,0,0,512,556,5,19,0,0,513,514,5,89,0,0,
+	514,515,5,35,0,0,515,556,3,84,42,0,516,517,5,89,0,0,517,518,5,36,0,0,518,
+	556,3,84,42,0,519,556,3,82,41,0,520,521,5,37,0,0,521,522,5,89,0,0,522,556,
+	3,84,42,0,523,524,5,40,0,0,524,525,5,38,0,0,525,526,3,86,43,0,526,527,5,
+	39,0,0,527,528,7,3,0,0,528,556,1,0,0,0,529,530,5,46,0,0,530,531,5,38,0,
+	0,531,532,3,86,43,0,532,533,5,39,0,0,533,534,7,4,0,0,534,556,1,0,0,0,535,
+	536,7,5,0,0,536,556,3,86,43,15,537,549,5,38,0,0,538,543,3,86,43,0,539,540,
+	5,18,0,0,540,542,3,86,43,0,541,539,1,0,0,0,542,545,1,0,0,0,543,541,1,0,
+	0,0,543,544,1,0,0,0,544,547,1,0,0,0,545,543,1,0,0,0,546,548,5,18,0,0,547,
+	546,1,0,0,0,547,548,1,0,0,0,548,550,1,0,0,0,549,538,1,0,0,0,549,550,1,0,
+	0,0,550,551,1,0,0,0,551,556,5,39,0,0,552,556,5,87,0,0,553,556,5,89,0,0,
+	554,556,3,94,47,0,555,482,1,0,0,0,555,487,1,0,0,0,555,495,1,0,0,0,555,513,
+	1,0,0,0,555,516,1,0,0,0,555,519,1,0,0,0,555,520,1,0,0,0,555,523,1,0,0,0,
+	555,529,1,0,0,0,555,535,1,0,0,0,555,537,1,0,0,0,555,552,1,0,0,0,555,553,
+	1,0,0,0,555,554,1,0,0,0,556,634,1,0,0,0,557,558,10,14,0,0,558,559,7,6,0,
+	0,559,633,3,86,43,15,560,561,10,13,0,0,561,562,7,7,0,0,562,633,3,86,43,
+	14,563,564,10,12,0,0,564,565,7,8,0,0,565,633,3,86,43,13,566,567,10,11,0,
+	0,567,568,7,9,0,0,568,633,3,86,43,12,569,570,10,10,0,0,570,571,7,10,0,0,
+	571,633,3,86,43,11,572,573,10,9,0,0,573,574,5,67,0,0,574,633,3,86,43,10,
+	575,576,10,8,0,0,576,577,5,4,0,0,577,633,3,86,43,9,578,579,10,7,0,0,579,
+	580,5,68,0,0,580,633,3,86,43,8,581,582,10,6,0,0,582,583,5,69,0,0,583,633,
+	3,86,43,7,584,585,10,5,0,0,585,586,5,70,0,0,586,633,3,86,43,6,587,588,10,
+	23,0,0,588,589,5,38,0,0,589,590,5,75,0,0,590,633,5,39,0,0,591,592,10,20,
+	0,0,592,633,7,11,0,0,593,594,10,19,0,0,594,595,5,53,0,0,595,596,5,17,0,
+	0,596,597,3,86,43,0,597,598,5,19,0,0,598,633,1,0,0,0,599,600,10,18,0,0,
+	600,601,5,54,0,0,601,602,5,17,0,0,602,603,3,86,43,0,603,604,5,18,0,0,604,
+	605,3,86,43,0,605,606,5,19,0,0,606,633,1,0,0,0,607,608,10,17,0,0,608,609,
+	5,55,0,0,609,610,5,17,0,0,610,622,5,13,0,0,611,616,3,88,44,0,612,613,5,
+	18,0,0,613,615,3,88,44,0,614,612,1,0,0,0,615,618,1,0,0,0,616,614,1,0,0,
+	0,616,617,1,0,0,0,617,620,1,0,0,0,618,616,1,0,0,0,619,621,5,18,0,0,620,
+	619,1,0,0,0,620,621,1,0,0,0,621,623,1,0,0,0,622,611,1,0,0,0,622,623,1,0,
+	0,0,623,624,1,0,0,0,624,625,5,14,0,0,625,633,5,19,0,0,626,630,10,16,0,0,
+	627,628,5,56,0,0,628,631,5,89,0,0,629,631,3,90,45,0,630,627,1,0,0,0,630,
+	629,1,0,0,0,631,633,1,0,0,0,632,557,1,0,0,0,632,560,1,0,0,0,632,563,1,0,
+	0,0,632,566,1,0,0,0,632,569,1,0,0,0,632,572,1,0,0,0,632,575,1,0,0,0,632,
+	578,1,0,0,0,632,581,1,0,0,0,632,584,1,0,0,0,632,587,1,0,0,0,632,591,1,0,
+	0,0,632,593,1,0,0,0,632,599,1,0,0,0,632,607,1,0,0,0,632,626,1,0,0,0,633,
+	636,1,0,0,0,634,632,1,0,0,0,634,635,1,0,0,0,635,87,1,0,0,0,636,634,1,0,
+	0,0,637,638,5,89,0,0,638,639,5,23,0,0,639,640,3,86,43,0,640,89,1,0,0,0,
+	641,642,7,12,0,0,642,91,1,0,0,0,643,644,7,13,0,0,644,93,1,0,0,0,645,651,
+	5,73,0,0,646,651,3,96,48,0,647,651,5,82,0,0,648,651,5,83,0,0,649,651,5,
+	84,0,0,650,645,1,0,0,0,650,646,1,0,0,0,650,647,1,0,0,0,650,648,1,0,0,0,
+	650,649,1,0,0,0,651,95,1,0,0,0,652,654,5,75,0,0,653,655,5,74,0,0,654,653,
+	1,0,0,0,654,655,1,0,0,0,655,97,1,0,0,0,656,657,7,14,0,0,657,99,1,0,0,0,
+	658,659,7,15,0,0,659,101,1,0,0,0,62,105,111,117,131,134,148,156,175,180,
 	198,212,223,227,229,237,246,251,257,268,278,283,289,301,312,318,324,330,
 	339,343,345,354,363,367,374,383,392,406,411,439,445,453,457,459,472,476,
-	478,491,503,507,509,537,541,543,549,610,614,616,624,626,628,644,648];
+	478,491,503,507,509,543,547,549,555,616,620,622,630,632,634,650,654];
 
 	private static __ATN: ATN;
 	public static get _ATN(): ATN {
@@ -4937,6 +4975,46 @@ export class TupleIndexOpContext extends ExpressionContext {
 		}
 	}
 }
+export class UnsafeStructCastContext extends ExpressionContext {
+	constructor(parser: CashScriptParser, ctx: ExpressionContext) {
+		super(parser, ctx.parentCtx, ctx.invokingState);
+		super.copyFrom(ctx);
+	}
+	public Identifier(): TerminalNode {
+		return this.getToken(CashScriptParser.Identifier, 0);
+	}
+	public expressionList(): ExpressionListContext {
+		return this.getTypedRuleContext(ExpressionListContext, 0) as ExpressionListContext;
+	}
+	// @Override
+	public accept<Result>(visitor: CashScriptVisitor<Result>): Result {
+		if (visitor.visitUnsafeStructCast) {
+			return visitor.visitUnsafeStructCast(this);
+		} else {
+			return visitor.visitChildren(this);
+		}
+	}
+}
+export class CheckedStructCastContext extends ExpressionContext {
+	constructor(parser: CashScriptParser, ctx: ExpressionContext) {
+		super(parser, ctx.parentCtx, ctx.invokingState);
+		super.copyFrom(ctx);
+	}
+	public Identifier(): TerminalNode {
+		return this.getToken(CashScriptParser.Identifier, 0);
+	}
+	public expressionList(): ExpressionListContext {
+		return this.getTypedRuleContext(ExpressionListContext, 0) as ExpressionListContext;
+	}
+	// @Override
+	public accept<Result>(visitor: CashScriptVisitor<Result>): Result {
+		if (visitor.visitCheckedStructCast) {
+			return visitor.visitCheckedStructCast(this);
+		} else {
+			return visitor.visitChildren(this);
+		}
+	}
+}
 export class InstantiationContext extends ExpressionContext {
 	constructor(parser: CashScriptParser, ctx: ExpressionContext) {
 		super(parser, ctx.parentCtx, ctx.invokingState);
@@ -5068,6 +5146,9 @@ export class MemberTokenContext extends ParserRuleContext {
 	constructor(parser?: CashScriptParser, parent?: ParserRuleContext, invokingState?: number) {
 		super(parent, invokingState);
     	this.parser = parser;
+	}
+	public MemberName(): TerminalNode {
+		return this.getToken(CashScriptParser.MemberName, 0);
 	}
     public get ruleIndex(): number {
     	return CashScriptParser.RULE_memberToken;

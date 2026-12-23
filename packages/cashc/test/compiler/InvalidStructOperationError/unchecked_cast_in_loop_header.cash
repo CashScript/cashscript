@@ -7,7 +7,7 @@ struct NullDataView {
 contract Test() {
     function spend(byte a, byte b) {
         int i = 0;
-        while (i < 1 && NullDataView(new LockingBytecodeNullData([a, b])).opReturn == 0x6a) {
+        while (i < 1 && NullDataView.check(new LockingBytecodeNullData([a, b])).opReturn == 0x6a) {
             i++;
         }
         require(i == 1);

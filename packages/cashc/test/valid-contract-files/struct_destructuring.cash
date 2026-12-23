@@ -6,7 +6,7 @@ struct LoanState {
 
 contract StructDestructuring() {
     function repay(int payment) {
-        LoanState { constant id, debt, redeemed } = tx.inputs[0].nftCommitment;
+        LoanState { constant id, debt, redeemed } = LoanState.check(tx.inputs[0].nftCommitment);
         require(redeemed == 0x00);
         int newDebt = int(debt) - payment;
         require(newDebt >= 0);

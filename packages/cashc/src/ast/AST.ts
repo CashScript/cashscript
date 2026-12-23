@@ -108,6 +108,7 @@ export class ImportNode extends Node {
 
 export class ContractNode extends Node implements Named {
   symbolTable?: SymbolTable;
+  referencedStructs?: Set<string>;
 
   constructor(
     public name: string,
@@ -131,6 +132,9 @@ export class FunctionDefinitionNode extends Node implements Named {
 
   // Source provenance for debugging. Set on imported functions, left undefined for functions in the contract's own file.
   sourceFile?: string;
+
+  // Names of structs referenced by this global function (signature or body), used for post-DCE artifact filtering.
+  referencedStructs?: Set<string>;
 
   constructor(
     public kind: FunctionKind,
@@ -397,6 +401,11 @@ export class CastNode extends ExpressionNode implements Typed {
 }
 
 export class FunctionCallNode extends ExpressionNode {
+  // Set when this call is a `<StructName>.unsafe(expr)` escape-hatch cast.
+  isUnsafeStructCast?: boolean;
+  // Set when this call is a `<StructName>.check(expr)` runtime-checked cast.
+  isCheckedStructCast?: boolean;
+
   constructor(
     public identifier: IdentifierNode,
     public parameters: ExpressionNode[],

@@ -314,6 +314,11 @@ export default class OutputSourceCodeTraversal extends AstTraversal {
 
   visitFunctionCall(node: FunctionCallNode): Node {
     node.identifier = this.visit(node.identifier) as IdentifierNode;
+    if (node.isUnsafeStructCast) {
+      this.addOutput('.unsafe');
+    } else if (node.isCheckedStructCast) {
+      this.addOutput('.check');
+    }
 
     this.addOutput('(');
     node.parameters = this.visitCommaList(node.parameters);

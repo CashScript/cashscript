@@ -68,6 +68,7 @@ import { Class, GlobalFunction } from '../ast/Globals.js';
 import { Symbol, SymbolType } from '../ast/SymbolTable.js';
 import { Location } from '../ast/Location.js';
 import { functionReturnType, getCompileTimeByteLength, resultingTypeForBinaryOp } from '../utils.js';
+import { destructuringReachesFixedSize, needsRuntimeLengthCheck } from './LowerStructsTraversal.js';
 
 export default class TypeCheckTraversal extends AstTraversal {
   private currentFunctionReturnTypes: Type[] = [];
@@ -114,6 +115,18 @@ export default class TypeCheckTraversal extends AstTraversal {
         structType,
         `Cannot destructure type '${node.expression.type}' as struct '${structType.name}'`,
       );
+    }
+
+    if (
+      needsRuntimeLengthCheck(node.expression.type, structType) &&
+      !destructuringReachesFixedSize(structType, node.targets)
+    ) {
+      const message = structType.hasDynamicTail
+        ? `Cannot partially destructure unbounded 'bytes' as struct '${structType.name}' (requires at least ${structType.fixedSize} bytes) without reaching the fixed prefix boundary; ` +
+          `use '${structType.name}.check(...)' for a runtime length check or '${structType.name}.unsafe(...)' for an unchecked cast`
+        : `Cannot destructure unbounded 'bytes' as struct '${structType.name}' (requires ${structType.fixedSize} bytes) without an explicit length policy; ` +
+          `use '${structType.name}.check(...)' for a runtime length check, '${structType.name}.unsafe(...)' for an unchecked cast, or narrow the value to 'bytes${structType.fixedSize}' first`;
+      throw new InvalidStructOperationError(node, message);
     }
 
     return node;
@@ -262,9 +275,45 @@ export default class TypeCheckTraversal extends AstTraversal {
     const { symbol, type } = node.identifier;
     if (!symbol) return node; // already checked in symbol table
 
-    // Explicit struct cast: StructName(bytesExpr)
+    // Explicit struct cast: StructName(bytesExpr), StructName.check(bytesExpr), or StructName.unsafe(bytesExpr)
     if (symbol.symbolType === SymbolType.STRUCT) {
       const structType = symbol.type as StructType;
+      if (node.isUnsafeStructCast) {
+        if (node.parameters.length !== 1) {
+          throw new InvalidStructOperationError(
+            node,
+            `Unsafe struct cast '${structType.name}.unsafe(...)' expects 1 bytes argument`,
+          );
+        }
+
+        if (!implicitlyCastable(node.parameters[0].type, new BytesType())) {
+          const syntheticCast = new CastNode(structType, node.parameters[0], true);
+          syntheticCast.location = node.location;
+          throw new CastTypeError(syntheticCast);
+        }
+
+        node.type = structType;
+        return node;
+      }
+
+      if (node.isCheckedStructCast) {
+        if (node.parameters.length !== 1) {
+          throw new InvalidStructOperationError(
+            node,
+            `Checked struct cast '${structType.name}.check(...)' expects 1 bytes argument`,
+          );
+        }
+
+        if (!explicitlyCastable(node.parameters[0].type, structType)) {
+          const syntheticCast = new CastNode(structType, node.parameters[0], false);
+          syntheticCast.location = node.location;
+          throw new CastTypeError(syntheticCast);
+        }
+
+        node.type = structType;
+        return node;
+      }
+
       if (node.parameters.length !== 1) {
         throw new InvalidStructOperationError(
           node,
@@ -276,6 +325,15 @@ export default class TypeCheckTraversal extends AstTraversal {
         const syntheticCast = new CastNode(structType, node.parameters[0], false);
         syntheticCast.location = node.location;
         throw new CastTypeError(syntheticCast);
+      }
+
+      if (needsRuntimeLengthCheck(node.parameters[0].type, structType)) {
+        const message = structType.hasDynamicTail
+          ? `Cannot cast unbounded 'bytes' to struct '${structType.name}' (requires at least ${structType.fixedSize} bytes) without an explicit length policy; ` +
+            `use '${structType.name}.check(...)' for a runtime length check or '${structType.name}.unsafe(...)' for an unchecked cast`
+          : `Cannot cast unbounded 'bytes' to struct '${structType.name}' (requires ${structType.fixedSize} bytes) without an explicit length policy; ` +
+            `use '${structType.name}.check(...)' for a runtime length check, '${structType.name}.unsafe(...)' for an unchecked cast, or narrow the value to 'bytes${structType.fixedSize}' first`;
+        throw new InvalidStructOperationError(node, message);
       }
 
       node.type = structType;
@@ -491,7 +549,7 @@ export default class TypeCheckTraversal extends AstTraversal {
         // Infer new bounded bytes type if both operands are bounded bytes (or fixed-size struct) types
         const leftBytes = toBytesType(node.left.type);
         const rightBytes = toBytesType(node.right.type);
-        if (leftBytes && rightBytes && leftBytes.bound && rightBytes.bound) {
+        if (leftBytes?.bound !== undefined && rightBytes?.bound !== undefined) {
           node.type = new BytesType(leftBytes.bound + rightBytes.bound);
         }
         return node;

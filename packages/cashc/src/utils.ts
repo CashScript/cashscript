@@ -16,13 +16,11 @@ export function resultingTypeForBinaryOp(operator: BinaryOperator, left: Type, r
   if (left instanceof BytesType && right instanceof BytesType) {
     return new BytesType();
   }
-  if (
-    operator === BinaryOperator.PLUS &&
-    (left instanceof BytesType || left instanceof StructType) &&
-    (right instanceof BytesType || right instanceof StructType)
-  ) {
-    return new BytesType();
-  }
+
+  // Structs can be used as bytes, but two different structs can only be concatenated
+  const isBytesLike = [left, right].every((type) => type instanceof BytesType || type instanceof StructType);
+  const areBothStructs = left instanceof StructType && right instanceof StructType;
+  if (isBytesLike && (operator === BinaryOperator.PLUS || !areBothStructs)) return new BytesType();
 
   return undefined;
 }
