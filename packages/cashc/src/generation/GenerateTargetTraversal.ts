@@ -10,6 +10,7 @@ import {
   LogEntry,
   Op,
   PrimitiveType,
+  ProofObligation,
   RequireStatement,
   SourceTagKind,
   StackItem,
@@ -64,6 +65,7 @@ export default class GenerateTargetTraversal extends AstTraversal {
   consoleLogs: LogEntry[] = [];
   requires: RequireStatement[] = [];
   inlineRanges: CompilerInlineRange[] = [];
+  proofObligations: ProofObligation[] = [];
 
   private finalStackUsage: Record<string, StackItem> = {};
   private scopeDepth = 0;
@@ -473,6 +475,9 @@ export default class GenerateTargetTraversal extends AstTraversal {
   visitCast(node: CastNode): Node {
     node.expression = this.visit(node.expression);
     this.emitter.emit(compileCast(node.expression.type as PrimitiveType, node.type, node.isUnsafe), end(node));
+    if (node.proofObligation) {
+      this.proofObligations.push({ ip: this.emitter.nextIp, stackIndex: 0, ...node.proofObligation });
+    }
     return node;
   }
 
