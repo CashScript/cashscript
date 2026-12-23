@@ -141,7 +141,11 @@ function buildDebugFrame(node: FunctionDefinitionNode, optimised: OptimiseByteco
     id: functionId,
     name: node.name,
     kind: node.constant ? ('constant' as const) : undefined,
-    inputs: node.parameters.map((parameter) => ({ name: parameter.name, type: parameter.type.toString() })),
+    inputs: node.parameters.map((parameter) => ({
+      name: parameter.name,
+      type: parameter.type.toString(),
+      ...(parameter.structName ? { struct: parameter.structName } : {}),
+    })),
     bytecode: binToHex(scriptToBytecode(optimised.script)),
     sourceMap: generateSourceMap(optimised.locationData),
     sourceTags: generateSourceTags(optimised.sourceTags) || undefined,

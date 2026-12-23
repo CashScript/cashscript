@@ -270,6 +270,12 @@ export class ConstantModificationError extends CashScriptError {
 
 export class InvalidModifierError extends CashScriptError {}
 
+export class InvalidStructDefinitionError extends CashScriptError {}
+
+export class InvalidStructLiteralError extends CashScriptError {}
+
+export class InvalidStructOperationError extends CashScriptError {}
+
 export class ArrayElementError extends CashScriptError {
   constructor(node: ArrayNode) {
     super(node, 'Incorrect elements in array');

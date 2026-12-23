@@ -1,0 +1,15 @@
+struct LoanState {
+    byte id;
+    bytes6 debt;
+}
+
+struct OtherState {
+    bytes7 raw;
+}
+
+contract Test() {
+    function spend(LoanState a) {
+        OtherState b = a;
+        require(b.raw == 0x00000000000000);
+    }
+}

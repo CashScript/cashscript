@@ -30,9 +30,11 @@ import {
 export class FoldGlobalConstantsTraversal extends AstTraversal {
   private foldedConstants: Map<string, ConstantDefinitionNode> = new Map();
   private functionNames: Set<string> = new Set();
+  private structNames: Set<string> = new Set();
 
   visitSourceFile(node: SourceFileNode): Node {
     this.functionNames = new Set(node.functions.map((func) => func.name));
+    this.structNames = new Set(node.structs.map((struct) => struct.name));
     node.constants = this.visitList(node.constants) as ConstantDefinitionNode[];
     return node;
   }
@@ -56,7 +58,7 @@ export class FoldGlobalConstantsTraversal extends AstTraversal {
     if (constant) return cloneConstantValue(constant, node);
 
     // Existing names (except previously declared constants) are invalid in a constant initialiser
-    if (this.functionNames.has(node.name) || GLOBAL_SYMBOL_TABLE.get(node.name)) {
+    if (this.functionNames.has(node.name) || this.structNames.has(node.name) || GLOBAL_SYMBOL_TABLE.get(node.name)) {
       throw new InvalidConstantExpressionError(node);
     }
 

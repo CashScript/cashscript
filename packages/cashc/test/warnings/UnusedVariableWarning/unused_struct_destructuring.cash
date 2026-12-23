@@ -1,0 +1,11 @@
+struct Pair {
+    byte a;
+    bytes4 b;
+}
+
+contract Test() {
+    function spend(Pair p) {
+        Pair { a, b } = p;
+        require(b == 0x01020304);
+    }
+}

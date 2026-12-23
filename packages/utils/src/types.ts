@@ -1,4 +1,34 @@
-export type Type = PrimitiveType | ArrayType | TupleType | BytesType;
+export type Type = PrimitiveType | ArrayType | TupleType | BytesType | StructType;
+
+export interface StructFieldLayout {
+  name: string;
+  type: Type;
+  size?: number;
+  offset: number;
+  intWidth?: number;
+  intUnsigned?: boolean;
+}
+
+export class StructType {
+  constructor(
+    public name: string,
+    public fields: StructFieldLayout[] = [],
+    public fixedSize: number = 0,
+    public hasDynamicTail: boolean = false,
+  ) {}
+
+  get underlyingType(): BytesType {
+    return this.hasDynamicTail ? new BytesType() : new BytesType(this.fixedSize);
+  }
+
+  getField(name: string): StructFieldLayout | undefined {
+    return this.fields.find((field) => field.name === name);
+  }
+
+  toString(): string {
+    return this.name;
+  }
+}
 
 export class ArrayType {
   constructor(
@@ -72,6 +102,22 @@ export function explicitlyCastable(from?: Type, to?: Type): boolean {
   // Can't cast between Array and non-Array
   if (from instanceof ArrayType || to instanceof ArrayType) return false;
 
+  if (from instanceof StructType && to instanceof StructType) {
+    return from.name === to.name;
+  }
+
+  if (from instanceof StructType) {
+    return explicitlyCastable(from.underlyingType, to);
+  }
+
+  if (to instanceof StructType) {
+    if (from instanceof BytesType) {
+      if (from.bound === undefined) return true;
+      return to.hasDynamicTail ? from.bound >= to.fixedSize : from.bound === to.fixedSize;
+    }
+    return false;
+  }
+
   if (to instanceof BytesType) {
     // Can't cast bool to bytes
     if (from === PrimitiveType.BOOL) return false;
@@ -79,11 +125,11 @@ export function explicitlyCastable(from?: Type, to?: Type): boolean {
     if (from === PrimitiveType.INT) return true;
 
     // Can freely cast to unbounded bytes
-    if (!to.bound) return true;
+    if (to.bound === undefined) return true;
 
     if (from instanceof BytesType) {
-      // Can freely cast from unbounded bytes
-      if (!from.bound) return true;
+      // Can freely cast from unbounded bytes, and from empty bytes (e.g. `unsafe_bytes32(0x)` for "no token category")
+      if (from.bound === undefined || from.bound === 0) return true;
       // Can only cast bounded bytes to bounded bytes if bounds are equal
       return from.bound === to.bound;
     }
@@ -135,6 +181,20 @@ export function implicitlyCastable(actual?: Type, expected?: Type): boolean {
   // Anything can be implicitly cast to ANY
   if (expected === PrimitiveType.ANY) return true;
 
+  if (actual instanceof StructType && expected instanceof StructType) {
+    return actual.name === expected.name;
+  }
+
+  if (expected instanceof StructType) return false;
+
+  if (actual instanceof StructType) {
+    if (expected instanceof BytesType) {
+      if (expected.bound === undefined) return true;
+      return !actual.hasDynamicTail && actual.fixedSize === expected.bound;
+    }
+    return false;
+  }
+
   if (expected instanceof BytesType) {
     // Can't implicitly cast bool, int, string to bytes
     if (actual === PrimitiveType.BOOL) return false;
@@ -142,11 +202,11 @@ export function implicitlyCastable(actual?: Type, expected?: Type): boolean {
     if (actual === PrimitiveType.STRING) return false;
 
     // Can freely cast to unbounded bytes
-    if (!expected.bound) return true;
+    if (expected.bound === undefined) return true;
 
     if (actual instanceof BytesType) {
       // Cannot implicitly cast from unbounded bytes
-      if (!actual.bound) return false;
+      if (actual.bound === undefined) return false;
       // Can only cast bounded bytes to bounded bytes if bounds are equal
       return actual.bound === expected.bound;
     }
@@ -164,7 +224,10 @@ function resultingTypeForArrayElements(left: Type | undefined, right: Type | und
 
   if (implicitlyCastable(left, right)) return right;
   if (implicitlyCastable(right, left)) return left;
-  if (left instanceof BytesType && right instanceof BytesType) {
+  if (
+    (left instanceof BytesType || left instanceof StructType) &&
+    (right instanceof BytesType || right instanceof StructType)
+  ) {
     return new BytesType();
   }
   return undefined;

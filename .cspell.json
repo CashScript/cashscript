@@ -289,7 +289,11 @@
         "withtime",
         "XBVJRKV",
         "zapit",
-        "zwets"
+        "zwets",
+        "throughs",
+        "ffffffffffcafe",
+        "destr",
+        "aabbccdd"
     ],
     "ignorePaths": [
         // Do not spellcheck NPM files

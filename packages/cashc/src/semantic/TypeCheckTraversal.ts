@@ -7,6 +7,7 @@ import {
   ArrayType,
   TupleType,
   BytesType,
+  StructType,
   Type,
 } from '@cashscript/utils';
 import {
@@ -17,6 +18,10 @@ import {
   FunctionCallStatementNode,
   FunctionDefinitionNode,
   ConstantDefinitionNode,
+  StructDestructuringNode,
+  StructLiteralNode,
+  StructFieldAccessNode,
+  StructWithNode,
   LiteralNode,
   ParameterNode,
   UnaryOpNode,
@@ -55,11 +60,15 @@ import {
   NullDataChunkTooLargeError,
   UnusedFunctionReturnError,
   ReturnTypeError,
+  InvalidStructLiteralError,
+  InvalidStructOperationError,
 } from '../Errors.js';
 import { BinaryOperator, NullaryOperator, UnaryOperator } from '../ast/Operator.js';
 import { Class, GlobalFunction } from '../ast/Globals.js';
-import { Symbol } from '../ast/SymbolTable.js';
+import { Symbol, SymbolType } from '../ast/SymbolTable.js';
+import { Location } from '../ast/Location.js';
 import { functionReturnType, getCompileTimeByteLength, resultingTypeForBinaryOp } from '../utils.js';
+import { destructuringReachesFixedSize, needsRuntimeLengthCheck } from './LowerStructsTraversal.js';
 
 export default class TypeCheckTraversal extends AstTraversal {
   private currentFunctionReturnTypes: Type[] = [];
@@ -89,6 +98,35 @@ export default class TypeCheckTraversal extends AstTraversal {
       const syntheticAssignment = new VariableDefinitionNode(targetsType, [], targetNames, node.tuple);
       syntheticAssignment.location = node.location;
       throw new AssignTypeError(syntheticAssignment);
+    }
+
+    return node;
+  }
+
+  visitStructDestructuring(node: StructDestructuringNode): Node {
+    node.structIdentifier = this.visit(node.structIdentifier) as IdentifierNode;
+    node.expression = this.visit(node.expression);
+
+    const structType = node.structIdentifier.symbol!.type as StructType;
+    if (!explicitlyCastable(node.expression.type, structType)) {
+      throw new TypeError(
+        node,
+        node.expression.type,
+        structType,
+        `Cannot destructure type '${node.expression.type}' as struct '${structType.name}'`,
+      );
+    }
+
+    if (
+      needsRuntimeLengthCheck(node.expression.type, structType) &&
+      !destructuringReachesFixedSize(structType, node.targets)
+    ) {
+      const message = structType.hasDynamicTail
+        ? `Cannot partially destructure unbounded 'bytes' as struct '${structType.name}' (requires at least ${structType.fixedSize} bytes) without reaching the fixed prefix boundary; ` +
+          `use '${structType.name}.check(...)' for a runtime length check or '${structType.name}.unsafe(...)' for an unchecked cast`
+        : `Cannot destructure unbounded 'bytes' as struct '${structType.name}' (requires ${structType.fixedSize} bytes) without an explicit length policy; ` +
+          `use '${structType.name}.check(...)' for a runtime length check, '${structType.name}.unsafe(...)' for an unchecked cast, or narrow the value to 'bytes${structType.fixedSize}' first`;
+      throw new InvalidStructOperationError(node, message);
     }
 
     return node;
@@ -235,7 +273,74 @@ export default class TypeCheckTraversal extends AstTraversal {
     node.parameters = this.visitList(node.parameters);
 
     const { symbol, type } = node.identifier;
-    if (!symbol || !symbol.parameters) return node; // already checked in symbol table
+    if (!symbol) return node; // already checked in symbol table
+
+    // Explicit struct cast: StructName(bytesExpr), StructName.check(bytesExpr), or StructName.unsafe(bytesExpr)
+    if (symbol.symbolType === SymbolType.STRUCT) {
+      const structType = symbol.type as StructType;
+      if (node.isUnsafeStructCast) {
+        if (node.parameters.length !== 1) {
+          throw new InvalidStructOperationError(
+            node,
+            `Unsafe struct cast '${structType.name}.unsafe(...)' expects 1 bytes argument`,
+          );
+        }
+
+        if (!implicitlyCastable(node.parameters[0].type, new BytesType())) {
+          const syntheticCast = new CastNode(structType, node.parameters[0], true);
+          syntheticCast.location = node.location;
+          throw new CastTypeError(syntheticCast);
+        }
+
+        node.type = structType;
+        return node;
+      }
+
+      if (node.isCheckedStructCast) {
+        if (node.parameters.length !== 1) {
+          throw new InvalidStructOperationError(
+            node,
+            `Checked struct cast '${structType.name}.check(...)' expects 1 bytes argument`,
+          );
+        }
+
+        if (!explicitlyCastable(node.parameters[0].type, structType)) {
+          const syntheticCast = new CastNode(structType, node.parameters[0], false);
+          syntheticCast.location = node.location;
+          throw new CastTypeError(syntheticCast);
+        }
+
+        node.type = structType;
+        return node;
+      }
+
+      if (node.parameters.length !== 1) {
+        throw new InvalidStructOperationError(
+          node,
+          `Struct cast '${structType.name}(...)' expects 1 bytes argument; use '${structType.name}({ ... })' for named field construction`,
+        );
+      }
+
+      if (!explicitlyCastable(node.parameters[0].type, structType)) {
+        const syntheticCast = new CastNode(structType, node.parameters[0], false);
+        syntheticCast.location = node.location;
+        throw new CastTypeError(syntheticCast);
+      }
+
+      if (needsRuntimeLengthCheck(node.parameters[0].type, structType)) {
+        const message = structType.hasDynamicTail
+          ? `Cannot cast unbounded 'bytes' to struct '${structType.name}' (requires at least ${structType.fixedSize} bytes) without an explicit length policy; ` +
+            `use '${structType.name}.check(...)' for a runtime length check or '${structType.name}.unsafe(...)' for an unchecked cast`
+          : `Cannot cast unbounded 'bytes' to struct '${structType.name}' (requires ${structType.fixedSize} bytes) without an explicit length policy; ` +
+            `use '${structType.name}.check(...)' for a runtime length check, '${structType.name}.unsafe(...)' for an unchecked cast, or narrow the value to 'bytes${structType.fixedSize}' first`;
+        throw new InvalidStructOperationError(node, message);
+      }
+
+      node.type = structType;
+      return node;
+    }
+
+    if (!symbol.parameters) return node;
 
     const parameterTypes = node.parameters.map((p) => p.type!);
     expectParameters(node, parameterTypes, symbol.parameters);
@@ -256,6 +361,124 @@ export default class TypeCheckTraversal extends AstTraversal {
       node.type = inferPaddedBytesType(node);
     }
 
+    return node;
+  }
+
+  visitStructLiteral(node: StructLiteralNode): Node {
+    node.identifier = this.visit(node.identifier) as IdentifierNode;
+    const structType = node.identifier.symbol!.type as StructType;
+
+    const seenFields = new Set<string>();
+    node.fields = node.fields.map((fieldInit) => {
+      const expression = this.visit(fieldInit.expression) as ExpressionNode;
+
+      if (seenFields.has(fieldInit.name)) {
+        throw new InvalidStructLiteralError(
+          atLocation(node, fieldInit.location),
+          `Duplicate field '${fieldInit.name}' in struct literal '${structType.name}'`,
+        );
+      }
+      seenFields.add(fieldInit.name);
+
+      const fieldLayout = structType.getField(fieldInit.name);
+      if (!fieldLayout) {
+        throw new InvalidStructLiteralError(
+          atLocation(node, fieldInit.location),
+          `Unknown field '${fieldInit.name}' in struct literal '${structType.name}'`,
+        );
+      }
+
+      if (!implicitlyCastable(expression.type, fieldLayout.type)) {
+        throw new TypeError(
+          expression,
+          expression.type,
+          fieldLayout.type,
+          `Type '${expression.type}' is not assignable to field '${fieldInit.name}' of type '${fieldLayout.type}' in struct '${structType.name}'`,
+        );
+      }
+
+      return { ...fieldInit, expression };
+    });
+
+    const missingFields = structType.fields.filter((field) => !seenFields.has(field.name)).map((field) => `'${field.name}'`);
+    if (missingFields.length > 0) {
+      throw new InvalidStructLiteralError(
+        node,
+        `Missing required field(s) ${missingFields.join(', ')} in struct literal '${structType.name}'`,
+      );
+    }
+
+    node.type = structType;
+    return node;
+  }
+
+  visitStructFieldAccess(node: StructFieldAccessNode): Node {
+    node.target = this.visit(node.target) as ExpressionNode;
+
+    if (!(node.target.type instanceof StructType)) {
+      throw new InvalidStructOperationError(
+        node,
+        `Cannot access field '.${node.fieldName}' on non-struct type '${node.target.type}'`,
+      );
+    }
+
+    const fieldLayout = node.target.type.getField(node.fieldName);
+    if (!fieldLayout) {
+      throw new InvalidStructOperationError(node, `Struct '${node.target.type.name}' has no field '${node.fieldName}'`);
+    }
+
+    node.type = fieldLayout.type;
+    return node;
+  }
+
+  visitStructWith(node: StructWithNode): Node {
+    node.target = this.visit(node.target) as ExpressionNode;
+
+    if (!(node.target.type instanceof StructType)) {
+      throw new InvalidStructOperationError(node, `Cannot call '.with()' on non-struct type '${node.target.type}'`);
+    }
+
+    const structType = node.target.type;
+    if (node.updates.length === 0) {
+      throw new InvalidStructOperationError(
+        node,
+        `Struct '.with()' update on '${structType.name}' must specify at least one field`,
+      );
+    }
+
+    const seenFields = new Set<string>();
+    node.updates = node.updates.map((update) => {
+      const expression = this.visit(update.expression) as ExpressionNode;
+
+      if (seenFields.has(update.name)) {
+        throw new InvalidStructOperationError(
+          atLocation(node, update.location),
+          `Duplicate field '${update.name}' in '.with()' update on struct '${structType.name}'`,
+        );
+      }
+      seenFields.add(update.name);
+
+      const fieldLayout = structType.getField(update.name);
+      if (!fieldLayout) {
+        throw new InvalidStructOperationError(
+          atLocation(node, update.location),
+          `Unknown field '${update.name}' in '.with()' update on struct '${structType.name}'`,
+        );
+      }
+
+      if (!implicitlyCastable(expression.type, fieldLayout.type)) {
+        throw new TypeError(
+          expression,
+          expression.type,
+          fieldLayout.type,
+          `Type '${expression.type}' is not assignable to field '${update.name}' of type '${fieldLayout.type}' in struct '${structType.name}'`,
+        );
+      }
+
+      return { ...update, expression };
+    });
+
+    node.type = structType;
     return node;
   }
 
@@ -320,16 +543,17 @@ export default class TypeCheckTraversal extends AstTraversal {
     }
 
     switch (node.operator) {
-      case BinaryOperator.PLUS:
+      case BinaryOperator.PLUS: {
         expectAnyOfTypes(node, resType, [PrimitiveType.INT, PrimitiveType.STRING, new BytesType()]);
-        node.type = resType;
-        // Infer new bounded bytes type if both operands are bounded bytes types
-        if (node.left.type instanceof BytesType && node.right.type instanceof BytesType) {
-          if (node.left.type.bound && node.right.type.bound) {
-            node.type = new BytesType(node.left.type.bound + node.right.type.bound);
-          }
+        node.type = resType instanceof StructType ? resType.underlyingType : resType;
+        // Infer new bounded bytes type if both operands are bounded bytes (or fixed-size struct) types
+        const leftBytes = toBytesType(node.left.type);
+        const rightBytes = toBytesType(node.right.type);
+        if (leftBytes?.bound !== undefined && rightBytes?.bound !== undefined) {
+          node.type = new BytesType(leftBytes.bound + rightBytes.bound);
         }
         return node;
+      }
       case BinaryOperator.MUL:
       case BinaryOperator.DIV:
       case BinaryOperator.MOD:
@@ -359,7 +583,7 @@ export default class TypeCheckTraversal extends AstTraversal {
       case BinaryOperator.BIT_OR:
       case BinaryOperator.BIT_XOR:
         expectSameSizeBytes(node, node.left.type, node.right.type);
-        node.type = node.left.type;
+        node.type = widenStructToBytes(node.left.type);
         return node;
       case BinaryOperator.SHIFT_LEFT:
       case BinaryOperator.SHIFT_RIGHT:
@@ -368,7 +592,7 @@ export default class TypeCheckTraversal extends AstTraversal {
         if (node.right instanceof IntLiteralNode && Number(node.right.value) < 0) {
           throw new BitshiftBitcountNegativeError(node, Number(node.right.value));
         }
-        node.type = node.left.type;
+        node.type = widenStructToBytes(node.left.type);
         return node;
       case BinaryOperator.SPLIT:
         expectAnyOfTypes(node, node.left.type, [new BytesType(), PrimitiveType.STRING]);
@@ -394,7 +618,7 @@ export default class TypeCheckTraversal extends AstTraversal {
         return node;
       case UnaryOperator.INVERT:
         expectBytes(node, node.expression.type);
-        node.type = node.expression.type;
+        node.type = widenStructToBytes(node.expression.type);
         return node;
       case UnaryOperator.SIZE:
         expectAnyOfTypes(node, node.expression.type, [new BytesType(), PrimitiveType.STRING]);
@@ -402,8 +626,8 @@ export default class TypeCheckTraversal extends AstTraversal {
         return node;
       case UnaryOperator.REVERSE:
         expectAnyOfTypes(node, node.expression.type, [new BytesType(), PrimitiveType.STRING]);
-        // Type is preserved
-        node.type = node.expression.type;
+        // Type is preserved (structs widen to their underlying bytes type)
+        node.type = widenStructToBytes(node.expression.type);
         return node;
       case UnaryOperator.INPUT_VALUE:
       case UnaryOperator.INPUT_OUTPOINT_INDEX:
@@ -495,12 +719,29 @@ function expectBytes(node: ExpectedNode, actual?: Type): void {
   expectAnyOfTypes(node, actual, [new BytesType()]);
 }
 
+function toBytesType(type?: Type): BytesType | undefined {
+  if (type instanceof BytesType) return type;
+  if (type instanceof StructType) return type.underlyingType;
+  return undefined;
+}
+
+function widenStructToBytes(type?: Type): Type | undefined {
+  return type instanceof StructType ? type.underlyingType : type;
+}
+
+function atLocation(node: Node, location: Location): Node {
+  const located = Object.create(Object.getPrototypeOf(node)) as Node;
+  return Object.assign(located, node, { location });
+}
+
 function expectSameSizeBytes(node: BinaryOpNode, left?: Type, right?: Type): void {
-  if (!(left instanceof BytesType) || !(right instanceof BytesType)) {
+  const leftBytes = toBytesType(left);
+  const rightBytes = toBytesType(right);
+  if (!leftBytes || !rightBytes) {
     throw new UnsupportedTypeError(node, left, new BytesType());
   }
 
-  if (left.bound !== right.bound) {
+  if (leftBytes.bound !== rightBytes.bound) {
     throw new UnequalTypeError(node);
   }
 }
@@ -508,9 +749,11 @@ function expectSameSizeBytes(node: BinaryOpNode, left?: Type, right?: Type): voi
 // Two bounded bytes types are only comparable when their bounds match. Unbounded sides are
 // allowed since they can match any size at runtime (and narrowing may refine them later).
 function expectCompatibleBytesBounds(node: BinaryOpNode, left?: Type, right?: Type): void {
-  if (!(left instanceof BytesType) || !(right instanceof BytesType)) return;
-  if (left.bound === undefined || right.bound === undefined) return;
-  if (left.bound !== right.bound) throw new UnequalTypeError(node);
+  const leftBytes = toBytesType(left);
+  const rightBytes = toBytesType(right);
+  if (!leftBytes || !rightBytes) return;
+  if (leftBytes.bound === undefined || rightBytes.bound === undefined) return;
+  if (leftBytes.bound !== rightBytes.bound) throw new UnequalTypeError(node);
 }
 
 function expectTuple(node: ExpectedNode, actual?: Type): void {
@@ -555,7 +798,7 @@ function inferTupleType(node: BinaryOpNode): Type {
 
   // If the expression is not a bytes type, then it must be a different compatible type (e.g. sig/pubkey)
   // We treat this as an unbounded bytes type for the purposes of splitting
-  const expressionType = node.left.type instanceof BytesType ? node.left.type : new BytesType();
+  const expressionType = toBytesType(node.left.type) ?? new BytesType();
 
   // bytes.split(variable) -> bytes, bytes
   if (!(node.right instanceof IntLiteralNode)) {
@@ -592,7 +835,7 @@ function inferSliceType(node: SliceNode): Type {
   }
 
   // If the expression is not a bytes type, then it must be a different compatible type (e.g. sig/pubkey)
-  const expressionType = node.element.type instanceof BytesType ? node.element.type : new BytesType();
+  const expressionType = toBytesType(node.element.type) ?? new BytesType();
 
   if (expressionType.bound !== undefined) {
     if (node.start instanceof IntLiteralNode && Number(node.start.value) >= expressionType.bound) {

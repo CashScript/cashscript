@@ -9,6 +9,12 @@ import {
   VariableDefinitionNode,
   FunctionDefinitionNode,
   ConstantDefinitionNode,
+  StructDefinitionNode,
+  StructFieldNode,
+  StructDestructuringNode,
+  StructLiteralNode,
+  StructFieldAccessNode,
+  StructWithNode,
   AssignNode,
   IdentifierNode,
   BranchNode,
@@ -69,6 +75,7 @@ export default class OutputSourceCodeTraversal extends AstTraversal {
 
   visitSourceFile(node: SourceFileNode): Node {
     node.imports = this.visitList(node.imports) as ImportNode[];
+    node.structs = this.visitList(node.structs) as StructDefinitionNode[];
     node.constants = this.visitList(node.constants) as ConstantDefinitionNode[];
     node.functions = this.visitList(node.functions) as FunctionDefinitionNode[];
     if (node.contract) node.contract = this.visit(node.contract) as ContractNode;
@@ -116,6 +123,20 @@ export default class OutputSourceCodeTraversal extends AstTraversal {
     return node;
   }
 
+  visitStructDefinition(node: StructDefinitionNode): Node {
+    this.addOutput(`struct ${node.name} {\n`, true);
+    this.indent();
+    node.fields = this.visitList(node.fields) as StructFieldNode[];
+    this.unindent();
+    this.addOutput('}\n', true);
+    return node;
+  }
+
+  visitStructField(node: StructFieldNode): Node {
+    this.addOutput(`${node.type} ${node.name};\n`, true);
+    return node;
+  }
+
   visitCommaList(list: Node[]): Node[] {
     return list.map((e, i) => {
       const visited = this.visit(e);
@@ -151,6 +172,21 @@ export default class OutputSourceCodeTraversal extends AstTraversal {
     this.addOutput(`${targets} = `, true);
     this.visit(node.tuple);
 
+    return node;
+  }
+
+  visitStructDestructuring(node: StructDestructuringNode): Node {
+    const targets = node.targets
+      .map((target) => {
+        const modifiers = target.modifiers.length > 0 ? `${target.modifiers.join(' ')} ` : '';
+        if (target.fieldName === target.identifier.name) {
+          return `${modifiers}${target.fieldName}`;
+        }
+        return `${target.fieldName}: ${modifiers}${target.identifier.name}`;
+      })
+      .join(', ');
+    this.addOutput(`${node.structIdentifier.name} { ${targets} } = `, true);
+    this.visit(node.expression);
     return node;
   }
 
@@ -278,11 +314,46 @@ export default class OutputSourceCodeTraversal extends AstTraversal {
 
   visitFunctionCall(node: FunctionCallNode): Node {
     node.identifier = this.visit(node.identifier) as IdentifierNode;
+    if (node.isUnsafeStructCast) {
+      this.addOutput('.unsafe');
+    } else if (node.isCheckedStructCast) {
+      this.addOutput('.check');
+    }
 
     this.addOutput('(');
     node.parameters = this.visitCommaList(node.parameters);
     this.addOutput(')');
 
+    return node;
+  }
+
+  visitStructLiteral(node: StructLiteralNode): Node {
+    node.identifier = this.visit(node.identifier) as IdentifierNode;
+    this.addOutput('({ ');
+    node.fields.forEach((field, i) => {
+      this.addOutput(`${field.name}: `);
+      field.expression = this.visit(field.expression) as ExpressionNode;
+      if (i !== node.fields.length - 1) this.addOutput(', ');
+    });
+    this.addOutput(' })');
+    return node;
+  }
+
+  visitStructFieldAccess(node: StructFieldAccessNode): Node {
+    node.target = this.visit(node.target) as ExpressionNode;
+    this.addOutput(`.${node.fieldName}`);
+    return node;
+  }
+
+  visitStructWith(node: StructWithNode): Node {
+    node.target = this.visit(node.target) as ExpressionNode;
+    this.addOutput('.with({ ');
+    node.updates.forEach((update, i) => {
+      this.addOutput(`${update.name}: `);
+      update.expression = this.visit(update.expression) as ExpressionNode;
+      if (i !== node.updates.length - 1) this.addOutput(', ');
+    });
+    this.addOutput(' })');
     return node;
   }
 

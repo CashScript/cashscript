@@ -1,0 +1,15 @@
+struct DynInner {
+    byte tag;
+    bytes tail;
+}
+
+struct BadOuter {
+    DynInner inner;
+    byte trailing;
+}
+
+contract Test() {
+    function spend() {
+        require(true);
+    }
+}

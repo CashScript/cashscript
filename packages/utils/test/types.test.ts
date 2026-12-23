@@ -7,6 +7,7 @@ import {
   implicitlyCastableSignature,
   parseType,
   PrimitiveType,
+  StructType,
   TupleType,
 } from '../src/index.js';
 
@@ -97,6 +98,44 @@ describe('type utilities', () => {
       expect(explicitlyCastable(new BytesType(), PrimitiveType.BOOL)).toEqual(false);
       expect(explicitlyCastable(new BytesType(), PrimitiveType.STRING)).toEqual(false);
     });
+
+    it('handles StructType explicit casts', () => {
+      const fixed = new StructType(
+        'LoanState',
+        [
+          { name: 'id', type: new BytesType(1), size: 1, offset: 0 },
+          { name: 'debt', type: new BytesType(6), size: 6, offset: 1 },
+        ],
+        7,
+        false,
+      );
+      const dynamic = new StructType(
+        'Packet',
+        [
+          { name: 'kind', type: new BytesType(1), size: 1, offset: 0 },
+          { name: 'payload', type: new BytesType(), offset: 1 },
+        ],
+        1,
+        true,
+      );
+      const other = new StructType('Other', [{ name: 'raw', type: new BytesType(7), size: 7, offset: 0 }], 7, false);
+
+      expect(explicitlyCastable(new BytesType(), fixed)).toEqual(true);
+      expect(explicitlyCastable(new BytesType(7), fixed)).toEqual(true);
+      expect(explicitlyCastable(new BytesType(8), fixed)).toEqual(false);
+      expect(explicitlyCastable(PrimitiveType.INT, fixed)).toEqual(false);
+
+      expect(explicitlyCastable(new BytesType(), dynamic)).toEqual(true);
+      expect(explicitlyCastable(new BytesType(1), dynamic)).toEqual(true);
+      expect(explicitlyCastable(new BytesType(10), dynamic)).toEqual(true);
+
+      expect(explicitlyCastable(fixed, fixed)).toEqual(true);
+      expect(explicitlyCastable(fixed, other)).toEqual(false);
+      expect(explicitlyCastable(fixed, new BytesType())).toEqual(true);
+      expect(explicitlyCastable(fixed, new BytesType(7))).toEqual(true);
+      expect(explicitlyCastable(fixed, new BytesType(8))).toEqual(false);
+      expect(explicitlyCastable(fixed, PrimitiveType.INT)).toEqual(true);
+    });
   });
 
   describe('implicitlyCastable()', () => {
@@ -170,6 +209,39 @@ describe('type utilities', () => {
     it('cannot cast between array and non-array', () => {
       expect(implicitlyCastable(new ArrayType(PrimitiveType.INT), PrimitiveType.INT)).toEqual(false);
       expect(implicitlyCastable(PrimitiveType.INT, new ArrayType(PrimitiveType.INT))).toEqual(false);
+    });
+
+    it('handles StructType implicit casts', () => {
+      const fixed = new StructType(
+        'LoanState',
+        [
+          { name: 'id', type: new BytesType(1), size: 1, offset: 0 },
+          { name: 'debt', type: new BytesType(6), size: 6, offset: 1 },
+        ],
+        7,
+        false,
+      );
+      const dynamic = new StructType(
+        'Packet',
+        [
+          { name: 'kind', type: new BytesType(1), size: 1, offset: 0 },
+          { name: 'payload', type: new BytesType(), offset: 1 },
+        ],
+        1,
+        true,
+      );
+      const other = new StructType('Other', [{ name: 'raw', type: new BytesType(7), size: 7, offset: 0 }], 7, false);
+
+      expect(implicitlyCastable(fixed, fixed)).toEqual(true);
+      expect(implicitlyCastable(fixed, other)).toEqual(false);
+      expect(implicitlyCastable(fixed, new BytesType())).toEqual(true);
+      expect(implicitlyCastable(fixed, new BytesType(7))).toEqual(true);
+      expect(implicitlyCastable(fixed, new BytesType(8))).toEqual(false);
+      expect(implicitlyCastable(fixed, PrimitiveType.ANY)).toEqual(true);
+      expect(implicitlyCastable(dynamic, new BytesType())).toEqual(true);
+      expect(implicitlyCastable(dynamic, new BytesType(1))).toEqual(false);
+      expect(implicitlyCastable(new BytesType(), fixed)).toEqual(false);
+      expect(implicitlyCastable(new BytesType(7), fixed)).toEqual(false);
     });
   });
 

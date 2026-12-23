@@ -1,4 +1,4 @@
-import { BytesType, encodeString, implicitlyCastable, PrimitiveType, TupleType, Type } from '@cashscript/utils';
+import { BytesType, encodeString, implicitlyCastable, PrimitiveType, StructType, TupleType, Type } from '@cashscript/utils';
 import { CastNode, ExpressionNode, HexLiteralNode, StringLiteralNode } from './ast/AST.js';
 import { BinaryOperator } from './ast/Operator.js';
 
@@ -17,6 +17,11 @@ export function resultingTypeForBinaryOp(operator: BinaryOperator, left: Type, r
     return new BytesType();
   }
 
+  // Structs can be used as bytes, but two different structs can only be concatenated
+  const isBytesLike = [left, right].every((type) => type instanceof BytesType || type instanceof StructType);
+  const areBothStructs = left instanceof StructType && right instanceof StructType;
+  if (isBytesLike && (operator === BinaryOperator.PLUS || !areBothStructs)) return new BytesType();
+
   return undefined;
 }
 
@@ -34,5 +39,6 @@ export function getCompileTimeBytes(node: ExpressionNode): Uint8Array | undefine
 
 // The length of a bytes expression if it is known at compile time, from its value or its type (e.g. bytes20)
 export function getCompileTimeByteLength(node: ExpressionNode): number | undefined {
-  return getCompileTimeBytes(node)?.byteLength ?? (node.type instanceof BytesType ? node.type.bound : undefined);
+  const bytesType = node.type instanceof StructType ? node.type.underlyingType : node.type;
+  return getCompileTimeBytes(node)?.byteLength ?? (bytesType instanceof BytesType ? bytesType.bound : undefined);
 }

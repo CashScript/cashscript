@@ -1,0 +1,10 @@
+struct LoanState {
+    byte id;
+    bytes6 debt;
+}
+
+contract Test() {
+    function spend(LoanState s) {
+        require(s.with({ nope: 0x01 }) == s);
+    }
+}
