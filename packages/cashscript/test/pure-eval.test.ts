@@ -11,6 +11,7 @@ import {
   TypeError as CashScriptTypeError,
   createPureEvaluator,
   evalPureFunction,
+  getPureFunctionOperationCost,
   randomUtxo,
 } from '../src/index.js';
 import { alicePriv, alicePub } from './fixture/vars.js';
@@ -634,5 +635,45 @@ describe('End-to-end cashc -> cashscript #546 integration', () => {
     const contract = new Contract(artifact, [], { provider });
     expect(contract.eval.usedDouble(21n)).toBe(42n);
     expect('unusedTriple' in contract.eval).toBe(false);
+  });
+});
+
+describe('operation cost of pure functions', () => {
+  const artifact = compileString(
+    `
+    function sumTo(int n) returns (int) {
+      int sum = 0;
+      for (int i = 0; i < n; i++) { sum += i; }
+      return sum;
+    }
+    contract Test() { function spend(int n, int total) { require(sumTo(n) == total); } }`,
+    { exportPureFunctions: true },
+  );
+
+  const spend = (n: bigint): (() => unknown) => {
+    const provider = new MockNetworkProvider();
+    const contract = new Contract(artifact, [], { provider });
+    const utxo = provider.addUtxo(contract.address, randomUtxo({ satoshis: 100_000_000n }));
+    return () =>
+      new TransactionBuilder({ provider })
+        .addInput(utxo, contract.unlock.spend(n, (n * (n - 1n)) / 2n))
+        .addOutput({ to: contract.address, amount: 1000n })
+        .debug();
+  };
+
+  it('grows with the work that a function does', () => {
+    const cost = getPureFunctionOperationCost(artifact, 'sumTo', [5n]);
+    expect(cost).toBeGreaterThan(5 * 100);
+    expect(getPureFunctionOperationCost(artifact, 'sumTo', [10n])).toBeGreaterThan(cost + 5 * 100);
+  });
+
+  it('shows that a call which works off-chain is too expensive on-chain', () => {
+    // An input gets a budget of 800 for every byte of its unlocking script (under 100 here), plus 41 bytes
+    const budget = 800 * (100 + 41);
+
+    expect(evalPureFunction(artifact, 'sumTo', [200n])).toBe(19_900n);
+    expect(getPureFunctionOperationCost(artifact, 'sumTo', [200n])).toBeGreaterThan(budget);
+    expect(spend(200n)).toThrow(/operation cost/i);
+    expect(spend(5n)).not.toThrow();
   });
 });

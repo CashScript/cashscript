@@ -8,7 +8,13 @@ export {
   type EncodedFunctionArgument,
   encodeFunctionArgument,
 } from './Argument.js';
-export { evalPureFunction, createPureEvaluator, PureFunctionEvaluationError, type PureFunctionSource } from './pure-eval.js';
+export {
+  evalPureFunction,
+  getPureFunctionOperationCost,
+  createPureEvaluator,
+  PureFunctionEvaluationError,
+  type PureFunctionSource,
+} from './pure-eval.js';
 export type { PureFunctionsToEvalMap, PureFunctionReturnType } from './types/type-inference.js';
 export type {
   Artifact,
