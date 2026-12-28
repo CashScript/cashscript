@@ -1,0 +1,11 @@
+struct State {
+    uint8 version;
+    uint32 count;
+}
+
+contract Test() {
+    function spend(State s) {
+        State next = s.with({ version: -1 });
+        require(tx.outputs[0].nftCommitment == next);
+    }
+}

@@ -1,4 +1,16 @@
-import { ArrayType, BytesType, PrimitiveType, StructFieldLayout, StructType, TupleType, Type } from '@cashscript/utils';
+import {
+  ArrayType,
+  BytesType,
+  encodeInt,
+  encodeIntAsFixedBytes,
+  Op,
+  PrimitiveType,
+  scriptToBytecode,
+  StructFieldLayout,
+  StructType,
+  TupleType,
+  Type,
+} from '@cashscript/utils';
 import {
   ArrayNode,
   AssignNode,
@@ -40,7 +52,7 @@ import {
   WhileNode,
 } from '../ast/AST.js';
 import AstTraversal from '../ast/AstTraversal.js';
-import { Class, GLOBAL_SYMBOL_TABLE, GlobalFunction } from '../ast/Globals.js';
+import { Class, GLOBAL_SYMBOL_TABLE, GlobalFunction, Modifier } from '../ast/Globals.js';
 import { Location } from '../ast/Location.js';
 import { BinaryOperator, UnaryOperator } from '../ast/Operator.js';
 import { ReferenceKind, Symbol, SymbolType } from '../ast/SymbolTable.js';
@@ -431,9 +443,10 @@ export class LowerStructsTraversal extends AstTraversal {
   // or a dynamic-tail struct whose OP_SPLIT chain reaches `fixedSize`.
   private lowerStructDestructuring(node: StructDestructuringNode): StatementNode[] {
     const structType = node.structIdentifier.symbol!.type as StructType;
+    const targets = getTargetsToRead(node, structType);
     const loweredExpr = this.visit(node.expression) as ExpressionNode;
 
-    const selected = node.targets
+    const selected = targets
       .map((target) => {
         if (target.type) target.type = lowerType(target.type);
         if (target.identifier.symbol) {
@@ -548,6 +561,9 @@ export class LowerStructsTraversal extends AstTraversal {
     ownerNode: Node,
   ): ExpressionNode {
     const width = field.intWidth!;
+    // The type checker already made sure that number literals fit in the field
+    if (expression instanceof IntLiteralNode) return createIntFieldLiteral(expression, width, location);
+
     if (!isUnsignedIntField(field)) {
       return createToPaddedBytes(expression, width, location);
     }
@@ -700,6 +716,28 @@ export function destructuringReachesFixedSize(structType: StructType, targets: r
     rightmostLayout.offset === structType.fixedSize ||
     (rightmostLayout.size !== undefined && rightmostLayout.offset + rightmostLayout.size === structType.fixedSize)
   );
+}
+
+// Fields marked `unused` are not read, unless reading them is what checks the length of the value. If all fields are
+// unused, they are kept so that the destructured expression is still evaluated. This has to be determined before the
+// expression is lowered, because lowering changes its type.
+function getTargetsToRead(node: StructDestructuringNode, structType: StructType): StructDestructuringTarget[] {
+  const usedTargets = node.targets.filter((target) => !target.modifiers.includes(Modifier.UNUSED));
+  if (usedTargets.length === 0) return node.targets;
+
+  const readingChecksLength = needsRuntimeLengthCheck(node.expression.type, structType);
+  if (readingChecksLength && !destructuringReachesFixedSize(structType, usedTargets)) return node.targets;
+
+  return usedTargets;
+}
+
+export function getIntFieldRange(field: StructFieldLayout): { min: bigint; max: bigint } {
+  const bits = BigInt(field.intWidth! * 8);
+  if (isUnsignedIntField(field)) return { min: 0n, max: 2n ** bits - 1n };
+
+  // Script numbers use a sign bit, so the lowest value is the negated highest value
+  const max = 2n ** (bits - 1n) - 1n;
+  return { min: -max, max };
 }
 
 function isKeyOrSignatureType(type: Type): boolean {
@@ -868,6 +906,23 @@ function createToPaddedBytes(expression: ExpressionNode, width: number, location
   call.location = location;
   call.type = new BytesType(width);
   return call;
+}
+
+// Writes a number literal in a fixed number of bytes, using the shortest of `<bytes>` and `<number> <width> OP_NUM2BIN`
+function createIntFieldLiteral(literal: IntLiteralNode, width: number, location: Location): ExpressionNode {
+  const minimalBytes = encodeInt(literal.value);
+  // An unsigned value that uses the highest bit needs an extra byte as a number, which is always 0x00
+  const fitsAsNumber = minimalBytes.length <= width;
+  const bytes = fitsAsNumber ? encodeIntAsFixedBytes(literal.value, width) : minimalBytes.slice(0, width);
+
+  const bytesSize = scriptToBytecode([bytes]).length;
+  const paddedSize = scriptToBytecode([minimalBytes, encodeInt(BigInt(width)), Op.OP_NUM2BIN]).length;
+  if (fitsAsNumber && paddedSize < bytesSize) return createToPaddedBytes(literal, width, location);
+
+  const hexLiteral = new HexLiteralNode(bytes);
+  hexLiteral.location = location;
+  hexLiteral.type = new BytesType(width);
+  return hexLiteral;
 }
 
 function createTempTupleTarget(symbol: Symbol, location: Location): TupleAssignmentTarget {
