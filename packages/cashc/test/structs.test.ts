@@ -1829,6 +1829,108 @@ contract Test() {
       }
     });
 
+    it('writes number literals in the fewest bytes, with the same result as the runtime conversion', () => {
+      const widths = [1, 2, 3, 4, 5, 6, 7, 8];
+      const compileField = (type: string, value: string): Artifact =>
+        compileString(`
+          struct S { ${type} a; }
+          contract Test() { function spend(int n, bytes expected) { require(S({ a: ${value} }) == expected); require(n == n); } }
+        `);
+      const cases = widths.flatMap((width) => {
+        const limit = 1n << BigInt(8 * width);
+        const unsignedValues = [0n, 1n, 16n, 17n, limit / 2n - 1n, limit / 2n, limit - 1n];
+        const signedValues = [0n, 1n, -1n, 17n, limit / 2n - 1n, 1n - limit / 2n];
+        return [
+          { type: `uint${8 * width}`, values: unsignedValues, invalid: [-1n, limit] },
+          { type: `int${8 * width}`, values: signedValues, invalid: [limit / 2n, -limit / 2n] },
+        ];
+      });
+
+      cases.forEach(({ type, values, invalid }) => {
+        const width = Number(type.replace(/\D/g, '')) / 8;
+        const runtime = compileField(type, 'n');
+        values.forEach((value) => {
+          const literal = compileField(type, String(value));
+          const magnitude = value < 0n ? -value : value;
+          const expected = Uint8Array.from({ length: width }, (_, i) => Number((magnitude >> BigInt(8 * i)) & 0xffn));
+          if (value < 0n) expected[width - 1] |= 0x80;
+
+          const args = [bigIntToVmNumber(value), expected];
+          expect(spend(literal, args), `${type} ${value}`).toBe('accepted');
+          expect(spend(runtime, args), `${type} ${value}`).toBe('accepted');
+          expect(countOp(literal.bytecode, 'OP_SPLIT')).toBe(0);
+          const asBytes = scriptToBytecode([expected]).length;
+          const asNumber = scriptToBytecode([
+            bigIntToVmNumber(value),
+            bigIntToVmNumber(BigInt(width)),
+            Op.OP_NUM2BIN,
+          ]).length;
+          const comparison = bytecodeSize(compileField('int8', '1').bytecode) - 1;
+          expect(bytecodeSize(literal.bytecode) - comparison, `${type} ${value}`).toBe(Math.min(asBytes, asNumber));
+        });
+        invalid.forEach((value) => expect(() => compileField(type, String(value))).toThrow(/does not fit in field 'a'/));
+      });
+
+      expect(compileField('uint8', '1').bytecode).toMatch(/^OP_1 /);
+      expect(compileField('uint32', '1').bytecode).toMatch(/^OP_1 OP_4 OP_NUM2BIN /);
+      expect(compileField('uint32', '4294967295').bytecode).toMatch(/^ffffffff /);
+    });
+
+    it('allows number literals for uintN fields in a loop header', () => {
+      const source = `
+        struct S { uint32 a; }
+        contract Test() {
+          function spend(int n) {
+            int i = 0;
+            while (i < n && S({ a: 1 }).length == 4) { i++; }
+            require(i == n);
+          }
+        }
+      `;
+      expect(spend(compileString(source), [bigIntToVmNumber(3n)])).toBe('accepted');
+    });
+
+    it('does not read unused fields, unless that is what checks the length', () => {
+      const compileTargets = (targets: string, source = 'S.check(raw)', options = {}, parameter = 'bytes raw'): Artifact =>
+        compileString(
+          `
+          struct S { uint8 a; uint32 b; bytes2 c; uint8 d; }
+          struct D { uint8 a; bytes4 b; bytes tail; }
+          contract Test() { function spend(${parameter}) { ${targets} = ${source}; require(a == 1); } }
+          `,
+          options,
+        );
+      const bytecodeOf = (...args: Parameters<typeof compileTargets>): string => compileTargets(...args).bytecode;
+
+      expect(bytecodeOf('S { a, unused b, unused c, unused d }')).toBe(bytecodeOf('S { a }'));
+      expect(bytecodeOf('S { unused d, a }', 'S.unsafe(raw)')).toBe(bytecodeOf('S { a }', 'S.unsafe(raw)'));
+      expect(bytecodeOf('D { a, unused b, unused tail }', 'D.check(raw)')).toBe(bytecodeOf('D { a }', 'D.check(raw)'));
+
+      // `D { a }` is not allowed on plain bytes, because reading `b` is what makes sure that there are at least 5 bytes
+      const bare = compileTargets('D { a, unused b }', 'raw');
+      expect(spend(bare, [hexToBin('0111223344')])).toBe('accepted');
+      expect(spend(bare, [hexToBin('01112233')])).toBe('OP_SPLIT');
+
+      // Without parameter checks the length is not checked by reading unused fields either, same as leaving them out
+      const unchecked = { enforceFunctionParameterTypes: false };
+      const uncheckedParameter = compileTargets('D { a, unused b }', 'raw', unchecked, 'D raw');
+      expect(uncheckedParameter.bytecode).toBe(bytecodeOf('D { a }', 'raw', unchecked, 'D raw'));
+      expect(spend(uncheckedParameter, [hexToBin('01')])).toBe('accepted');
+      expect(spend(compileTargets('D { a, unused b }', 'raw', {}, 'D raw'), [hexToBin('01')])).toBe(
+        "Struct 'D' requires at least 5 bytes",
+      );
+    });
+
+    it('still evaluates the source when all destructured fields are unused', () => {
+      const source = `
+        struct S { uint8 a; uint8 b; }
+        function parse(bytes2 raw) returns (S) { require(raw != 0x0000, "empty state"); return S(raw); }
+        contract Test() { function spend(bytes2 raw) { S { unused a, unused b } = parse(raw); require(true); } }
+      `;
+      expect(spend(compileString(source), [hexToBin('0102')])).toBe('accepted');
+      expect(spend(compileString(source), [hexToBin('0000')])).not.toBe('accepted');
+    });
+
     it('enforces explicit StructName.check(expr) on fixed-size and dynamic-tail structs with live VM validation', () => {
       const fixedCheckedSrc = `
         struct LoanState {

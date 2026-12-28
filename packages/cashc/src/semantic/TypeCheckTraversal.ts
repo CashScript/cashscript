@@ -7,6 +7,7 @@ import {
   ArrayType,
   TupleType,
   BytesType,
+  StructFieldLayout,
   StructType,
   Type,
 } from '@cashscript/utils';
@@ -68,7 +69,7 @@ import { Class, GlobalFunction } from '../ast/Globals.js';
 import { Symbol, SymbolType } from '../ast/SymbolTable.js';
 import { Location } from '../ast/Location.js';
 import { functionReturnType, getCompileTimeByteLength, resultingTypeForBinaryOp } from '../utils.js';
-import { destructuringReachesFixedSize, needsRuntimeLengthCheck } from './LowerStructsTraversal.js';
+import { destructuringReachesFixedSize, getIntFieldRange, needsRuntimeLengthCheck } from './LowerStructsTraversal.js';
 
 export default class TypeCheckTraversal extends AstTraversal {
   private currentFunctionReturnTypes: Type[] = [];
@@ -397,6 +398,9 @@ export default class TypeCheckTraversal extends AstTraversal {
         );
       }
 
+      const rangeError = getIntFieldRangeError(expression, fieldLayout, structType);
+      if (rangeError) throw new InvalidStructLiteralError(atLocation(node, fieldInit.location), rangeError);
+
       return { ...fieldInit, expression };
     });
 
@@ -474,6 +478,9 @@ export default class TypeCheckTraversal extends AstTraversal {
           `Type '${expression.type}' is not assignable to field '${update.name}' of type '${fieldLayout.type}' in struct '${structType.name}'`,
         );
       }
+
+      const rangeError = getIntFieldRangeError(expression, fieldLayout, structType);
+      if (rangeError) throw new InvalidStructOperationError(atLocation(node, update.location), rangeError);
 
       return { ...update, expression };
     });
@@ -727,6 +734,16 @@ function toBytesType(type?: Type): BytesType | undefined {
 
 function widenStructToBytes(type?: Type): Type | undefined {
   return type instanceof StructType ? type.underlyingType : type;
+}
+
+// Only number literals (and named constants) are checked here, other values are checked at runtime
+function getIntFieldRangeError(value: ExpressionNode, field: StructFieldLayout, structType: StructType): string | undefined {
+  if (field.intWidth === undefined || !(value instanceof IntLiteralNode)) return undefined;
+
+  const { min, max } = getIntFieldRange(field);
+  if (value.value >= min && value.value <= max) return undefined;
+
+  return `Value ${value.value} does not fit in field '${field.name}' of struct '${structType.name}' (allowed range: ${min} to ${max})`;
 }
 
 function atLocation(node: Node, location: Location): Node {

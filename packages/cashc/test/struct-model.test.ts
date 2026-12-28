@@ -176,7 +176,12 @@ class ProgramGenerator {
   private destructure(struct: Struct): Statement {
     const selected = this.random.subset(struct.fields).map((field) => ({ field, variable: this.variable() }));
     const numbers = selected.filter(({ field }) => isNumber(field));
-    const targets = this.random.shuffle(selected).map(({ field, variable }) => `${field.name}: ${variable}`);
+    const others = struct.fields.filter((field) => !selected.some((target) => target.field === field));
+    const unused = others.filter(() => this.random.chance(0.5));
+    const targets = this.random.shuffle([
+      ...selected.map(({ field, variable }) => `${field.name}: ${variable}`),
+      ...unused.map((field) => `${field.name}: unused ${this.variable()}`),
+    ]);
     const checks = selected.map(({ field, variable }) => `require(${variable} == o.${field.name});`);
     const sums = numbers.map(({ variable }) => `total = total + ${variable};`);
     return {
@@ -250,7 +255,8 @@ class ProgramGenerator {
     ]);
     const currentNumber = (env: State): bigint => decodeNumber(field, current.evaluate(env) as string);
     const [source, evaluate] = this.random.pick<[string, (env: State) => bigint]>([
-      [String(constant), () => constant],
+      // A literal that does not fit is a compile error, so it is written as a sum to test the check at runtime
+      [fitsInField(field, constant) ? String(constant) : `(${constant} + 0)`, () => constant],
       ['n', ({ n }) => n],
       [current.source, currentNumber],
       [`${current.source} + n`, (env) => currentNumber(env) + env.n],
@@ -258,6 +264,11 @@ class ProgramGenerator {
     return { source, evaluate: (env) => encodeNumber(field, evaluate(env)) };
   }
 }
+
+const fitsInField = (field: Field, value: bigint): boolean => {
+  const limit = 1n << BigInt(8 * field.size!);
+  return field.kind === 'uint' ? value >= 0n && value < limit : value > -limit / 2n && value < limit / 2n;
+};
 
 interface FieldValue {
   field: Field;
