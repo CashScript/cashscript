@@ -1,0 +1,9 @@
+struct UnsupportedField {
+    int amount;
+}
+
+contract Test() {
+    function spend() {
+        require(true);
+    }
+}

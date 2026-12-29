@@ -1,9 +1,10 @@
-import { DebugFrame, Type, Script, Op, encodeInt } from '@cashscript/utils';
+import { DebugFrame, Type, Script, Op, encodeInt, StructType } from '@cashscript/utils';
 import {
   VariableDefinitionNode,
   ParameterNode,
   FunctionDefinitionNode,
   ConstantDefinitionNode,
+  StructDefinitionNode,
   IdentifierNode,
   DefinitionNode,
 } from './AST.js';
@@ -38,6 +39,7 @@ export class Symbol {
     return (
       this.definition !== undefined &&
       !(this.definition instanceof FunctionDefinitionNode) &&
+      !(this.definition instanceof StructDefinitionNode) &&
       this.definition.modifiers.includes(modifier)
     );
   }
@@ -85,6 +87,10 @@ export class Symbol {
     return new Symbol(name, type, SymbolType.CLASS, undefined, parameters);
   }
 
+  static struct(node: StructDefinitionNode, type: StructType): Symbol {
+    return new Symbol(node.name, type, SymbolType.STRUCT, node);
+  }
+
   toString(): string {
     let str = `${this.type} ${this.name}`;
     if (this.parameters) {
@@ -98,6 +104,7 @@ export enum SymbolType {
   VARIABLE = 'variable',
   FUNCTION = 'function',
   CLASS = 'class',
+  STRUCT = 'struct',
 }
 
 export class SymbolTable {

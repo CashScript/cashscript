@@ -1,0 +1,14 @@
+struct Packet {
+    byte kind;
+    bytes4 sequence;
+    bytes payload;
+}
+
+contract StructDynamicTail() {
+    function forward(Packet incoming, bytes4 nextSeq) {
+        require(incoming.kind == 0x01);
+        Packet next = incoming.with({ sequence: nextSeq });
+        require(next.payload == incoming.payload);
+        require(tx.outputs[0].nftCommitment == next);
+    }
+}

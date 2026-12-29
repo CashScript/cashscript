@@ -1,0 +1,7 @@
+struct Empty {}
+
+contract Test() {
+    function spend() {
+        require(true);
+    }
+}

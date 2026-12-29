@@ -1,0 +1,18 @@
+struct VaultState {
+    byte version;
+    bytes6 debt;
+    pubkey owner;
+}
+
+contract StructBasic(VaultState initial) {
+    function verify(VaultState next, sig ownerSig) {
+        VaultState rebuilt = VaultState({
+            owner: next.owner,
+            version: initial.version,
+            debt: next.debt,
+        });
+        require(rebuilt == next);
+        require(int(next.debt) > 0);
+        require(checkSig(ownerSig, next.owner));
+    }
+}

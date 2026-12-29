@@ -1,0 +1,14 @@
+struct State {
+    pubkey owner;
+    byte flag;
+}
+
+contract Test(pubkey owner) {
+    function spend() {
+        int i = 0;
+        while (i < 1 && State({ owner: owner, flag: 0x00 }).flag == 0x00) {
+            i++;
+        }
+        require(i == 1);
+    }
+}

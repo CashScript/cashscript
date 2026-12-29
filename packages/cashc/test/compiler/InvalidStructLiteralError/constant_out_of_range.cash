@@ -1,0 +1,12 @@
+int constant LOWEST = -128;
+
+struct State {
+    int8 change;
+}
+
+contract Test() {
+    function spend() {
+        State next = State({ change: LOWEST });
+        require(tx.outputs[0].nftCommitment == next);
+    }
+}

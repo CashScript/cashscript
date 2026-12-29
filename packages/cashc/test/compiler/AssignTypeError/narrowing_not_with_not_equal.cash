@@ -1,0 +1,10 @@
+contract Test() {
+    function hello(bytes data, int x) {
+        if (data.length != 20) {
+            bytes20 narrowed = data;
+            require(narrowed == data);
+        } else {
+            require(x > 0);
+        }
+    }
+}

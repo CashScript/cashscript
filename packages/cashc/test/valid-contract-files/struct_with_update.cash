@@ -1,0 +1,17 @@
+struct LoanState {
+    byte id;
+    bytes6 debt;
+    byte redeemed;
+}
+
+contract StructWithUpdate() {
+    function updateMiddle(LoanState loan, bytes6 newDebt) {
+        require(tx.outputs[0].nftCommitment == loan.with({ debt: newDebt }));
+    }
+
+    function updateEdges(LoanState loan, byte newId, byte newRedeemed) {
+        LoanState a = loan.with({ id: newId });
+        LoanState b = a.with({ redeemed: newRedeemed });
+        require(tx.outputs[0].nftCommitment == b);
+    }
+}

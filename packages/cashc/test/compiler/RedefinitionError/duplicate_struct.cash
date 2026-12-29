@@ -1,0 +1,13 @@
+struct Foo {
+    byte a;
+}
+
+struct Foo {
+    byte b;
+}
+
+contract Test() {
+    function spend() {
+        require(true);
+    }
+}

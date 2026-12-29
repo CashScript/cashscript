@@ -1,4 +1,4 @@
-// Generated from src/grammar/CashScript.g4 by ANTLR 4.13.1
+// Generated from src/grammar/CashScript.g4 by ANTLR 4.13.2
 
 import {ParseTreeVisitor} from 'antlr4';
 
@@ -11,6 +11,8 @@ import { VersionConstraintContext } from "./CashScriptParser.js";
 import { VersionOperatorContext } from "./CashScriptParser.js";
 import { ImportDirectiveContext } from "./CashScriptParser.js";
 import { TopLevelDefinitionContext } from "./CashScriptParser.js";
+import { StructDefinitionContext } from "./CashScriptParser.js";
+import { StructFieldDefinitionContext } from "./CashScriptParser.js";
 import { GlobalFunctionDefinitionContext } from "./CashScriptParser.js";
 import { ConstantDefinitionContext } from "./CashScriptParser.js";
 import { ContractDefinitionContext } from "./CashScriptParser.js";
@@ -27,6 +29,8 @@ import { ControlStatementContext } from "./CashScriptParser.js";
 import { VariableDefinitionContext } from "./CashScriptParser.js";
 import { TupleAssignmentContext } from "./CashScriptParser.js";
 import { TupleTargetContext } from "./CashScriptParser.js";
+import { StructDestructuringContext } from "./CashScriptParser.js";
+import { StructDestructuringTargetContext } from "./CashScriptParser.js";
 import { AssignStatementContext } from "./CashScriptParser.js";
 import { TimeOpStatementContext } from "./CashScriptParser.js";
 import { RequireStatementContext } from "./CashScriptParser.js";
@@ -43,6 +47,7 @@ import { ConsoleParameterListContext } from "./CashScriptParser.js";
 import { FunctionCallContext } from "./CashScriptParser.js";
 import { ExpressionListContext } from "./CashScriptParser.js";
 import { CastContext } from "./CashScriptParser.js";
+import { StructLiteralContext } from "./CashScriptParser.js";
 import { UnaryIntrospectionOpContext } from "./CashScriptParser.js";
 import { UnaryOpContext } from "./CashScriptParser.js";
 import { LiteralExpressionContext } from "./CashScriptParser.js";
@@ -50,11 +55,17 @@ import { FunctionCallExpressionContext } from "./CashScriptParser.js";
 import { ArrayContext } from "./CashScriptParser.js";
 import { IdentifierContext } from "./CashScriptParser.js";
 import { SliceContext } from "./CashScriptParser.js";
+import { StructWithContext } from "./CashScriptParser.js";
 import { TupleIndexOpContext } from "./CashScriptParser.js";
+import { UnsafeStructCastContext } from "./CashScriptParser.js";
+import { CheckedStructCastContext } from "./CashScriptParser.js";
 import { InstantiationContext } from "./CashScriptParser.js";
+import { FieldAccessContext } from "./CashScriptParser.js";
 import { NullaryOpContext } from "./CashScriptParser.js";
 import { ParenthesisedContext } from "./CashScriptParser.js";
 import { BinaryOpContext } from "./CashScriptParser.js";
+import { StructFieldInitContext } from "./CashScriptParser.js";
+import { MemberTokenContext } from "./CashScriptParser.js";
 import { ModifierContext } from "./CashScriptParser.js";
 import { LiteralContext } from "./CashScriptParser.js";
 import { NumberLiteralContext } from "./CashScriptParser.js";
@@ -118,6 +129,18 @@ export default class CashScriptVisitor<Result> extends ParseTreeVisitor<Result> 
 	 * @return the visitor result
 	 */
 	visitTopLevelDefinition?: (ctx: TopLevelDefinitionContext) => Result;
+	/**
+	 * Visit a parse tree produced by `CashScriptParser.structDefinition`.
+	 * @param ctx the parse tree
+	 * @return the visitor result
+	 */
+	visitStructDefinition?: (ctx: StructDefinitionContext) => Result;
+	/**
+	 * Visit a parse tree produced by `CashScriptParser.structFieldDefinition`.
+	 * @param ctx the parse tree
+	 * @return the visitor result
+	 */
+	visitStructFieldDefinition?: (ctx: StructFieldDefinitionContext) => Result;
 	/**
 	 * Visit a parse tree produced by `CashScriptParser.globalFunctionDefinition`.
 	 * @param ctx the parse tree
@@ -214,6 +237,18 @@ export default class CashScriptVisitor<Result> extends ParseTreeVisitor<Result> 
 	 * @return the visitor result
 	 */
 	visitTupleTarget?: (ctx: TupleTargetContext) => Result;
+	/**
+	 * Visit a parse tree produced by `CashScriptParser.structDestructuring`.
+	 * @param ctx the parse tree
+	 * @return the visitor result
+	 */
+	visitStructDestructuring?: (ctx: StructDestructuringContext) => Result;
+	/**
+	 * Visit a parse tree produced by `CashScriptParser.structDestructuringTarget`.
+	 * @param ctx the parse tree
+	 * @return the visitor result
+	 */
+	visitStructDestructuringTarget?: (ctx: StructDestructuringTargetContext) => Result;
 	/**
 	 * Visit a parse tree produced by `CashScriptParser.assignStatement`.
 	 * @param ctx the parse tree
@@ -312,6 +347,13 @@ export default class CashScriptVisitor<Result> extends ParseTreeVisitor<Result> 
 	 */
 	visitCast?: (ctx: CastContext) => Result;
 	/**
+	 * Visit a parse tree produced by the `StructLiteral`
+	 * labeled alternative in `CashScriptParser.expression`.
+	 * @param ctx the parse tree
+	 * @return the visitor result
+	 */
+	visitStructLiteral?: (ctx: StructLiteralContext) => Result;
+	/**
 	 * Visit a parse tree produced by the `UnaryIntrospectionOp`
 	 * labeled alternative in `CashScriptParser.expression`.
 	 * @param ctx the parse tree
@@ -361,6 +403,13 @@ export default class CashScriptVisitor<Result> extends ParseTreeVisitor<Result> 
 	 */
 	visitSlice?: (ctx: SliceContext) => Result;
 	/**
+	 * Visit a parse tree produced by the `StructWith`
+	 * labeled alternative in `CashScriptParser.expression`.
+	 * @param ctx the parse tree
+	 * @return the visitor result
+	 */
+	visitStructWith?: (ctx: StructWithContext) => Result;
+	/**
 	 * Visit a parse tree produced by the `TupleIndexOp`
 	 * labeled alternative in `CashScriptParser.expression`.
 	 * @param ctx the parse tree
@@ -368,12 +417,33 @@ export default class CashScriptVisitor<Result> extends ParseTreeVisitor<Result> 
 	 */
 	visitTupleIndexOp?: (ctx: TupleIndexOpContext) => Result;
 	/**
+	 * Visit a parse tree produced by the `UnsafeStructCast`
+	 * labeled alternative in `CashScriptParser.expression`.
+	 * @param ctx the parse tree
+	 * @return the visitor result
+	 */
+	visitUnsafeStructCast?: (ctx: UnsafeStructCastContext) => Result;
+	/**
+	 * Visit a parse tree produced by the `CheckedStructCast`
+	 * labeled alternative in `CashScriptParser.expression`.
+	 * @param ctx the parse tree
+	 * @return the visitor result
+	 */
+	visitCheckedStructCast?: (ctx: CheckedStructCastContext) => Result;
+	/**
 	 * Visit a parse tree produced by the `Instantiation`
 	 * labeled alternative in `CashScriptParser.expression`.
 	 * @param ctx the parse tree
 	 * @return the visitor result
 	 */
 	visitInstantiation?: (ctx: InstantiationContext) => Result;
+	/**
+	 * Visit a parse tree produced by the `FieldAccess`
+	 * labeled alternative in `CashScriptParser.expression`.
+	 * @param ctx the parse tree
+	 * @return the visitor result
+	 */
+	visitFieldAccess?: (ctx: FieldAccessContext) => Result;
 	/**
 	 * Visit a parse tree produced by the `NullaryOp`
 	 * labeled alternative in `CashScriptParser.expression`.
@@ -395,6 +465,18 @@ export default class CashScriptVisitor<Result> extends ParseTreeVisitor<Result> 
 	 * @return the visitor result
 	 */
 	visitBinaryOp?: (ctx: BinaryOpContext) => Result;
+	/**
+	 * Visit a parse tree produced by `CashScriptParser.structFieldInit`.
+	 * @param ctx the parse tree
+	 * @return the visitor result
+	 */
+	visitStructFieldInit?: (ctx: StructFieldInitContext) => Result;
+	/**
+	 * Visit a parse tree produced by `CashScriptParser.memberToken`.
+	 * @param ctx the parse tree
+	 * @return the visitor result
+	 */
+	visitMemberToken?: (ctx: MemberTokenContext) => Result;
 	/**
 	 * Visit a parse tree produced by `CashScriptParser.modifier`.
 	 * @param ctx the parse tree

@@ -1,0 +1,13 @@
+struct NodeA {
+    NodeB next;
+}
+
+struct NodeB {
+    NodeA back;
+}
+
+contract Test() {
+    function spend() {
+        require(true);
+    }
+}

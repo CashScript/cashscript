@@ -1,0 +1,12 @@
+struct Packet {
+    byte kind;
+    bytes4 seq;
+    bytes payload;
+}
+
+contract Test() {
+    function spend(bytes raw) {
+        Packet { kind } = raw;
+        require(kind == 0x01);
+    }
+}

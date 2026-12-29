@@ -1,0 +1,12 @@
+struct LoanState {
+    byte id;
+    bytes6 debt;
+    byte redeemed;
+}
+
+contract Test() {
+    function spend(LoanState loan, bytes8 mask) {
+        LoanState masked = loan & mask;
+        require(masked.id == 0x01);
+    }
+}
