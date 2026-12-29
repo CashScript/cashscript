@@ -24,6 +24,7 @@ import {
   TokenDetails,
   AddressType,
   UnlockableUtxo,
+  InputOptions,
   LibauthTokenDetails,
   ContractType,
   SighashType,
@@ -61,6 +62,29 @@ export function validateInput(utxo: Utxo, changeLocks: Record<string, boolean>):
   }
 
   validateChangeLocks(changeLocks, utxo.token?.category);
+}
+
+const SEQUENCE_LOCKTIME_DISABLE_FLAG = 0x80000000;
+// BIP68 only uses the type flag (bit 22) and the 16-bit value
+const SEQUENCE_LOCKTIME_USED_BITS = 0x0040ffff;
+
+export function validateInputOptions(options?: InputOptions): void {
+  const sequence = options?.sequence;
+  if (sequence === undefined) return;
+
+  if (!Number.isInteger(sequence) || sequence < 0 || sequence > 0xffffffff) {
+    throw new Error(`Sequence number ${sequence} should be an integer between 0 and 4294967295`);
+  }
+
+  if (sequence >= SEQUENCE_LOCKTIME_DISABLE_FLAG) return;
+
+  // Ignored bits would make the network enforce a different timelock than the value suggests
+  if ((sequence & ~SEQUENCE_LOCKTIME_USED_BITS) !== 0) {
+    throw new Error(
+      `Sequence number ${sequence} enables a relative timelock but sets bits that BIP68 ignores. ` +
+        'Use a value between 0 and 65535 for blocks, or between 4194304 and 4259839 for 512-second chunks',
+    );
+  }
 }
 
 // A UTXO/unlocker mismatch would be rejected by the network, so we catch it locally with a descriptive error

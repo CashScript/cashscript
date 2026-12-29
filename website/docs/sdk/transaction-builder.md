@@ -59,6 +59,8 @@ transactionBuilder.addInput(utxo: SpendableUtxo, unlocker: Unlocker, options?: I
 
 Adds a single input UTXO to the transaction that can be unlocked using the provided unlocker. The unlocker can be derived from a `SignatureTemplate` or a `Contract` instance's spending functions. The `InputOptions` object can be used to specify the sequence number of the input. The default sequence number is `0xfffffffe` (non-final sequence number).
 
+The `sequence` must be an integer between `0` and `4294967295`. A value below `0x80000000` enables a [BIP68](https://github.com/bitcoin/bips/blob/master/bip-0068.mediawiki) relative time lock (see [`this.age`](/docs/language/globals#thisage)), so it must be between `0` and `65535` for blocks, or between `4194304` and `4259839` (`0x400000` to `0x40ffff`) for 512-second chunks. Other values below `0x80000000` set bits that the network ignores and are rejected.
+
 :::note
 It is possible to create [custom unlockers](#custom-unlockers) by implementing the `Unlocker` interface. Most use cases however are covered by the `SignatureTemplate` and `Contract` classes.
 :::

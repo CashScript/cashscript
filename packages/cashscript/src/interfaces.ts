@@ -35,6 +35,10 @@ export function isStandardUnlockableUtxo(utxo: UnlockableUtxo): utxo is Standard
 }
 
 export interface InputOptions {
+  /**
+   * The input's raw `nSequence`, an unsigned 32-bit integer. A value that enables a relative timelock
+   * (below `0x80000000`) may not set bits that BIP68 ignores. Defaults to `0xfffffffe`.
+   */
   sequence?: number;
 }
 

@@ -1,9 +1,7 @@
 // Code taken and adapted from https://github.com/bitcoinjs/bip68
-// If we make significant changes to this code, we should also take and adapt the tests from that repository.
 
 // see https://github.com/bitcoin/bips/blob/master/bip-0068.mediawiki#compatibility
 
-const SEQUENCE_FINAL = 0xffffffff;
 const SEQUENCE_LOCKTIME_DISABLE_FLAG = 1 << 31;
 const SEQUENCE_LOCKTIME_GRANULARITY = 9;
 const SEQUENCE_LOCKTIME_MASK = 0x0000ffff;
@@ -40,8 +38,9 @@ export function encodeBip68({ blocks, seconds }: DecodedSequence): number {
 
   // If the input is correct, we encode it as a sequence in seconds (using the SEQUENCE_LOCKTIME_TYPE_FLAG)
   if (seconds !== undefined) {
-    if (!Number.isFinite(seconds)) throw new TypeError('Expected Number seconds');
-    if (seconds > SECONDS_MAX) throw new TypeError('Expected Number seconds <= ' + SECONDS_MAX);
+    if (!Number.isInteger(seconds) || seconds < 0 || seconds > SECONDS_MAX) {
+      throw new TypeError(`Expected seconds to be an integer between 0 and ${SECONDS_MAX}`);
+    }
     if (seconds % SECONDS_MOD !== 0) throw new TypeError('Expected Number seconds as a multiple of ' + SECONDS_MOD);
 
     return SEQUENCE_LOCKTIME_TYPE_FLAG | (seconds >> SEQUENCE_LOCKTIME_GRANULARITY);
@@ -49,12 +48,13 @@ export function encodeBip68({ blocks, seconds }: DecodedSequence): number {
 
   // If the input is correct, we return the blocks (no further encoding needed)
   if (blocks !== undefined) {
-    if (!Number.isFinite(blocks)) throw new TypeError('Expected Number blocks');
-    if (blocks > SEQUENCE_LOCKTIME_MASK) throw new TypeError('Expected Number blocks <= ' + BLOCKS_MAX);
+    if (!Number.isInteger(blocks) || blocks < 0 || blocks > BLOCKS_MAX) {
+      throw new TypeError(`Expected blocks to be an integer between 0 and ${BLOCKS_MAX}`);
+    }
 
     return blocks;
   }
 
-  // If neither blocks nor seconds are provided, we assume the sequence is final
-  return SEQUENCE_FINAL;
+  // Encoding empty input as a final sequence number would silently disable the timelock
+  throw new TypeError('Expected either blocks or seconds');
 }

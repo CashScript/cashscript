@@ -33,6 +33,7 @@ import {
   delay,
   generateLibauthSourceOutputs,
   validateInput,
+  validateInputOptions,
   validateOutput,
   validateUnlocker,
 } from './utils.js';
@@ -110,7 +111,7 @@ export class TransactionBuilder {
    *   obtained from `contract.unlock.<functionName>(...args)` or `signatureTemplate.unlockP2PKH()`.
    * @param options - Optional per-input options such as a custom sequence number.
    * @returns This builder for chaining.
-   * @throws If the UTXO is invalid.
+   * @throws If the UTXO or its sequence number is invalid.
    */
   addInput(utxo: SpendableUtxo, unlocker: Unlocker, options?: InputOptions): this {
     return this.addInputs([utxo], unlocker, options);
@@ -123,7 +124,7 @@ export class TransactionBuilder {
    * @param unlocker - The shared unlocker used to unlock all provided UTXOs.
    * @param options - Optional per-input options applied to every added input.
    * @returns This builder for chaining.
-   * @throws If any UTXO is invalid.
+   * @throws If any UTXO or the sequence number is invalid.
    */
   addInputs(utxos: SpendableUtxo[], unlocker: Unlocker, options?: InputOptions): this;
 
@@ -132,7 +133,7 @@ export class TransactionBuilder {
    *
    * @param utxos - UTXOs that have already been paired with their individual unlockers.
    * @returns This builder for chaining.
-   * @throws If any UTXO is missing its unlocker.
+   * @throws If any UTXO is missing its unlocker or has an invalid sequence number.
    */
   addInputs(utxos: UnlockableUtxo[]): this;
 
@@ -152,10 +153,12 @@ export class TransactionBuilder {
     );
 
     if (!unlocker) {
+      (utxos as UnlockableUtxo[]).forEach((utxo) => validateInputOptions(utxo.options));
       this.inputs = this.inputs.concat(utxos as UnlockableUtxo[]);
       return this;
     }
 
+    validateInputOptions(options);
     this.inputs = this.inputs.concat(utxos.map((utxo) => ({ ...utxo, unlocker, options })));
     return this;
   }
