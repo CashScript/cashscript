@@ -409,6 +409,51 @@ describe('Transaction Builder', () => {
     expect(transaction.setLocktime(2 ** 32 - 1).locktime).toBe(2 ** 32 - 1);
   });
 
+  describe('sequence numbers', () => {
+    const mockProvider = new MockNetworkProvider();
+    const unlocker = new SignatureTemplate(bobPriv).unlockP2PKH();
+    const utxo = mockProvider.addUtxo(bobAddress, randomUtxo());
+
+    const addInputWithSequence = (sequence?: number): TransactionBuilder =>
+      new TransactionBuilder({ provider: mockProvider }).addInput(utxo, unlocker, { sequence });
+
+    it('should accept valid relative timelocks and sequence numbers with the disable flag', () => {
+      const validSequences = [0, 144, 0xffff, 0x400000, 0x40ffff, 0x80000000, 0x80010000, 0xfffffffe, 0xffffffff];
+      for (const sequence of [undefined, ...validSequences]) {
+        const transaction = addInputWithSequence(sequence).addOutput({ to: bobAddress, amount: 10_000n }).build();
+        expect(decodeTransactionUnsafe(hexToBin(transaction)).inputs[0].sequenceNumber).toBe(sequence ?? 0xfffffffe);
+      }
+    });
+
+    it('should only accept unsigned 32-bit integer sequence numbers', () => {
+      expect(() => addInputWithSequence(-1)).toThrow('Sequence number -1 should be an integer between 0 and 4294967295');
+      for (const sequence of [2 ** 32, 1.5, NaN, Infinity]) {
+        expect(() => addInputWithSequence(sequence)).toThrow('should be an integer between 0 and 4294967295');
+      }
+    });
+
+    it('should reject relative timelocks that set bits ignored by BIP68', () => {
+      expect(() => addInputWithSequence(2592000)).toThrow(
+        'Sequence number 2592000 enables a relative timelock but sets bits that BIP68 ignores',
+      );
+      for (const sequence of [0x10000, 0x200000, 0x410000, 0x800000, 0x40000000]) {
+        expect(() => addInputWithSequence(sequence)).toThrow('sets bits that BIP68 ignores');
+      }
+    });
+
+    it('should validate sequence numbers in addInputs', () => {
+      const transaction = new TransactionBuilder({ provider: mockProvider });
+      const options = { sequence: 2592000 };
+
+      expect(() => transaction.addInputs([utxo], unlocker, options)).toThrow('sets bits that BIP68 ignores');
+      expect(() => transaction.addInputs([{ ...utxo, unlocker, options }])).toThrow('sets bits that BIP68 ignores');
+      expect(transaction.inputs).toHaveLength(0);
+
+      transaction.addInputs([{ ...utxo, unlocker, options: { sequence: 144 } }]);
+      expect(transaction.inputs[0].options?.sequence).toBe(144);
+    });
+  });
+
   it('should not report a failed transaction when the transaction cannot be retrieved after broadcasting', async () => {
     class LookupFailingMockNetworkProvider extends MockNetworkProvider {
       async getRawTransaction(): Promise<string> {
