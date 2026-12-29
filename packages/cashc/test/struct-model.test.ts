@@ -27,6 +27,7 @@ interface StructValue {
 }
 interface State {
   state: StructValue;
+  copies: Record<string, StructValue>; // struct variables that are never reassigned
   key: string;
   n: bigint;
   choice: bigint;
@@ -112,12 +113,13 @@ const isNumber = ({ kind }: Field): boolean => kind === 'int' || kind === 'uint'
 
 class ProgramGenerator {
   private variableCount = 0;
+  private source = 'o'; // the struct variable that is read
 
   constructor(private random: Random) {}
 
   struct(name: string, depth: number, hasTail: boolean): Struct {
     const kinds: FieldKind[] = ['bytes', 'int', 'uint', 'pubkey', ...(depth > 0 ? (['struct', 'struct'] as const) : [])];
-    const fields = Array.from({ length: 1 + this.random.below(4) }, (_, i): Field => {
+    const fields = Array.from({ length: 1 + this.random.below(6) }, (_, i): Field => {
       const kind = this.random.pick(kinds);
       const fieldName = `${name.toLowerCase()}${i}`;
       if (kind === 'pubkey') return { name: fieldName, kind, type: 'pubkey', size: 33 };
@@ -142,7 +144,13 @@ class ProgramGenerator {
 
   private statement(struct: Struct, depth: number): Statement {
     const simple = [() => this.assignUpdate(struct), () => this.assignLiteral(struct)];
-    const nested = [() => this.branch(struct, depth), () => this.loop(struct, depth), () => this.destructure(struct)];
+    const nested = [
+      () => this.branch(struct, depth),
+      () => this.loop(struct, depth),
+      () => this.destructure(struct),
+      () => this.copy(struct, depth),
+      () => this.copy(struct, depth),
+    ];
     return this.random.pick(depth > 0 ? [...simple, ...nested] : simple)();
   }
 
@@ -173,7 +181,27 @@ class ProgramGenerator {
     };
   }
 
+  // `o` is reassigned everywhere, so this adds struct variables that keep their value while `o` changes
+  private copy(struct: Struct, depth: number): Statement {
+    const [outerSource, variable] = [this.source, this.variable()];
+    this.source = variable;
+    const body = this.block(struct, depth - 1);
+    const checkedFields = this.random.chance(0.5) ? this.random.subset(struct.fields) : [];
+    const checks = checkedFields.map(({ name }) => `require(${variable}.${name} == ${outerSource}.${name});`);
+    const useAsWhole = this.random.chance(0.2) ? `require(bytes(${variable}).length < 1000);` : '';
+    const log = this.random.chance(0.3) ? `console.log(${variable});` : '';
+    this.source = outerSource;
+    return {
+      source: `${struct.name} ${variable} = ${outerSource}; ${checks.join(' ')} ${useAsWhole} ${body.source} ${log}`,
+      execute: (env) => {
+        env.copies[variable] = read(env, outerSource, []) as StructValue;
+        body.execute(env);
+      },
+    };
+  }
+
   private destructure(struct: Struct): Statement {
+    const { source } = this;
     const selected = this.random.subset(struct.fields).map((field) => ({ field, variable: this.variable() }));
     const numbers = selected.filter(({ field }) => isNumber(field));
     const others = struct.fields.filter((field) => !selected.some((target) => target.field === field));
@@ -182,12 +210,12 @@ class ProgramGenerator {
       ...selected.map(({ field, variable }) => `${field.name}: ${variable}`),
       ...unused.map((field) => `${field.name}: unused ${this.variable()}`),
     ]);
-    const checks = selected.map(({ field, variable }) => `require(${variable} == o.${field.name});`);
+    const checks = selected.map(({ field, variable }) => `require(${variable} == ${source}.${field.name});`);
     const sums = numbers.map(({ variable }) => `total = total + ${variable};`);
     return {
-      source: `${struct.name} { ${targets.join(', ')} } = o; ${checks.join(' ')} ${sums.join(' ')}`,
+      source: `${struct.name} { ${targets.join(', ')} } = ${source}; ${checks.join(' ')} ${sums.join(' ')}`,
       execute: (env) => {
-        numbers.forEach(({ field }) => (env.total += decodeNumber(field, env.state[field.name] as string)));
+        numbers.forEach(({ field }) => (env.total += decodeNumber(field, read(env, source, [field.name]) as string)));
       },
     };
   }
@@ -198,10 +226,11 @@ class ProgramGenerator {
   }
 
   private update(struct: Struct, path: string[]): Expression {
+    const { source } = this;
     const updates = this.random.shuffle(this.fieldValues(this.random.subset(struct.fields), path));
     return {
-      source: `${['o', ...path].join('.')}.with({ ${fieldList(updates)} })`,
-      evaluate: (env) => ({ ...(read(env, path) as StructValue), ...evaluateFields(updates, env) }),
+      source: `${[source, ...path].join('.')}.with({ ${fieldList(updates)} })`,
+      evaluate: (env) => ({ ...(read(env, source, path) as StructValue), ...evaluateFields(updates, env) }),
     };
   }
 
@@ -220,7 +249,8 @@ class ProgramGenerator {
       const value = this.random.hex(field.size ?? this.random.below(4));
       return { source: `0x${value}`, evaluate: () => value };
     }
-    const current: Expression = { source: ['o', ...path].join('.'), evaluate: (env) => read(env, path) };
+    const { source } = this;
+    const current: Expression = { source: [source, ...path].join('.'), evaluate: (env) => read(env, source, path) };
     if (field.struct) {
       return this.random.pick([
         () => current,
@@ -281,8 +311,8 @@ const fieldList = (values: FieldValue[]): string =>
 const evaluateFields = (values: FieldValue[], env: State): StructValue =>
   Object.fromEntries(values.map(({ field, value }) => [field.name, value.evaluate(env)]));
 
-const read = (env: State, path: string[]): Value =>
-  path.reduce<Value>((value, field) => (value as StructValue)[field], env.state);
+const read = (env: State, variable: string, path: string[]): Value =>
+  path.reduce<Value>((value, field) => (value as StructValue)[field], variable === 'o' ? env.state : env.copies[variable]);
 
 const assignState = ({ source, evaluate }: Expression): Statement => ({
   source: `o = ${source};`,
@@ -365,7 +395,7 @@ const spendRandomly = (random: Random, struct: Struct, body: Statement, asm: str
   const choice = BigInt(random.below(3));
 
   const start = { key, n, choice, total: 0n };
-  const end = isRightLength(struct, length) ? runModel(body, { ...start, state: parse(struct, x) }) : undefined;
+  const end = isRightLength(struct, length) ? runModel(body, { ...start, state: parse(struct, x), copies: {} }) : undefined;
   const result = end ? serialise(struct, end.state) : '';
 
   const spend = (expected: string): boolean =>
