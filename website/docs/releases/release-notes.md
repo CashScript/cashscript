@@ -2,6 +2,12 @@
 title: Release Notes
 ---
 
+## v0.14.2
+
+#### CashScript SDK
+- :bug: Fix bug where `addInput()` and `addInputs()` accepted invalid `sequence` numbers.
+- :bug: Fix bug where `encodeBip68()` accepted negative, fractional or empty input.
+
 ## v0.14.1
 
 #### cashc compiler
