@@ -30,6 +30,8 @@ import InjectLocktimeGuardTraversal from './semantic/InjectLocktimeGuardTraversa
 import DeadCodeEliminationTraversal from './semantic/DeadCodeEliminationTraversal.js';
 import { LowerGlobalConstantsTraversal } from './semantic/LowerGlobalConstantsTraversal.js';
 import { LowerStructsTraversal } from './semantic/LowerStructsTraversal.js';
+import UncheckedPathWarningsTraversal from './semantic/UncheckedPathWarningsTraversal.js';
+import RecordUnsafeCastsTraversal from './semantic/RecordUnsafeCastsTraversal.js';
 
 export const DEFAULT_COMPILER_OPTIONS: CompilerOptions = {
   enforceFunctionParameterTypes: true,
@@ -121,9 +123,13 @@ function compileCode(
   ast = ast.accept(new TypeCheckTraversal()) as Ast;
   ast = ast.accept(new EnsureFunctionsSafeTraversal()) as Ast;
   ast = ast.accept(new EnsureFinalRequireTraversal()) as Ast;
+  ast = ast.accept(new UncheckedPathWarningsTraversal(warningListener ?? defaultWarningListener)) as Ast;
   if (mergedCompilerOptions.enforceLocktimeGuard) {
     ast = ast.accept(new InjectLocktimeGuardTraversal()) as Ast;
   }
+
+  // Record the lengths that unsafe casts rely on, which formal verifiers can prove
+  ast = ast.accept(new RecordUnsafeCastsTraversal()) as Ast;
 
   // Lower packed commitment structs into standard bytes operations before code generation
   ast = ast.accept(new LowerStructsTraversal(mergedCompilerOptions.enforceFunctionParameterTypes)) as Ast;
@@ -147,6 +153,8 @@ function compileCode(
     generated.sourceTags,
     generated.inlineRanges,
     constructorParamLength,
+    undefined,
+    generated.proofObligations,
   );
 
   const debug = {
@@ -158,6 +166,7 @@ function compileCode(
     functions: generated.frames.length > 0 ? generated.frames : undefined,
     sources: Object.keys(sources).length > 0 ? sources : undefined,
     inlineRanges: generateInlineRanges(optimisationResult.inlineRanges) || undefined,
+    ...(optimisationResult.proofObligations.length > 0 ? { proofObligations: optimisationResult.proofObligations } : {}),
   };
 
   const fingerprint = computeBytecodeFingerprintWithConstructorArgs(optimisationResult.script, constructorParamLength);

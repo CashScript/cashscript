@@ -1,0 +1,5 @@
+contract Test() {
+    function hello(int a) {
+        if (a == 1) { require(a == 2); }
+    }
+}

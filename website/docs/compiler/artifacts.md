@@ -30,6 +30,7 @@ interface Artifact {
     functions?: DebugFrame[] // debug metadata for each global definition (defined frames first, then inlined ones)
     sources?: Record<string, string> // source code of every imported file, in the format of compileString's `files` option
     inlineRanges?: string // "startIp:endIp:name;..." — runs where inlined callables' bodies were emitted
+    proofObligations?: ProofObligation[] // lengths that unsafe casts rely on, for formal verifiers
   }
   updatedAt: string // Last datetime this artifact was updated (in ISO format)
   fingerprint?: string // SHA256 of the normalized bytecode pattern (BCH bytecode fingerprinting standard)
@@ -76,6 +77,18 @@ interface DebugFrame {
   logs: LogEntry[]; // log entries within the function body
   requires: RequireStatement[]; // messages for failing `require` statements within the function body
   inlineRanges?: string; // runs where inlined callables' bodies were emitted within this body (frame-local ips)
+  proofObligations?: ProofObligation[]; // lengths that unsafe casts in the function body rely on
+}
+
+interface ProofObligation {
+  ip: number; // instruction pointer at which the value is on the stack
+  stackIndex: number; // index of the value on the stack (-1 if unknown)
+  type: string; // the type that was cast to, e.g. `bytes4` or the name of a struct
+  kind: 'exactLength' | 'minLength'; // whether the value should have exactly or at least the given length
+  bytes: number; // the length that is not checked by the contract
+  sourceFile?: string; // key of the file in `debug.sources` (absent for the contract's own file)
+  line: number; // line in the source code
+  column: number; // column in the source code
 }
 
 interface CompilerOptions {

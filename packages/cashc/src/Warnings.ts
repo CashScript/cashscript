@@ -1,4 +1,4 @@
-import { IdentifierNode, Node } from './ast/AST.js';
+import { FunctionDefinitionNode, IdentifierNode, Node } from './ast/AST.js';
 import { Symbol } from './ast/SymbolTable.js';
 
 export class CashScriptWarning {
@@ -27,6 +27,15 @@ export class UnusedVariableWarning extends CashScriptWarning {
 export class UnusedAssignmentWarning extends CashScriptWarning {
   constructor(public identifier: IdentifierNode) {
     super(identifier, `Value assigned to '${identifier.name}' is never read`);
+  }
+}
+
+export class UncheckedPathWarning extends CashScriptWarning {
+  constructor(public functionDefinition: FunctionDefinitionNode) {
+    super(
+      functionDefinition,
+      `Function '${functionDefinition.name}' may be spendable without passing any require statement`,
+    );
   }
 }
 

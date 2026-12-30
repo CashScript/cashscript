@@ -17,6 +17,7 @@ export const fixtures: Fixture[] = [
         sourceMap: '4:43:4:49;5:16:5:28:1;;:32::33:0;:8::35:1',
         logs: [],
         requires: [{ ip: 5, line: 5 }],
+        proofObligations: [{ ip: 1, stackIndex: 0, type: 'bytes3', kind: 'exactLength', bytes: 3, line: 4, column: 23 }],
       },
     },
   },

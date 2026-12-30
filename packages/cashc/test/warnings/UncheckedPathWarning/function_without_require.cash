@@ -1,0 +1,7 @@
+function require_nothing(int a) { if (a == 3) { require(a == 4); } }
+
+contract Test() {
+    function hello(int a) {
+        require_nothing(a); if (a == 1) { require(a == 2); }
+    }
+}
